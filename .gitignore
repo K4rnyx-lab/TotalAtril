@@ -2,3 +2,6 @@
 *.pdf
 !app/assets/ejemplo.pdf
 /privado/
+
+# Compilación de Android
+app/android/build/

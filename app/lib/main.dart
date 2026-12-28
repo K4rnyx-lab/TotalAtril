@@ -16,7 +16,7 @@ class TotalAtril extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
         title: 'TotalAtril',
         debugShowCheckedModeBanner: false,
-        theme: ThemeData(colorSchemeSeed: const Color(0xff0f766e)),
+        theme: ThemeData(colorSchemeSeed: const Color(0xff2f6fd0)),
         home: const Visor(),
       );
 }
