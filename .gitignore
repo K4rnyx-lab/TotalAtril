@@ -1,0 +1,4 @@
+# Partituras y archivos personales: nunca se suben.
+*.pdf
+!app/assets/ejemplo.pdf
+/privado/

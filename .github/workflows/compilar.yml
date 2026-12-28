@@ -1,0 +1,93 @@
+name: Compilar y probar
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Android (APK)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # La última versión que admite Android 5 (API 21).
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.32.8
+          channel: stable
+          cache: true
+
+      - name: NDK de Android
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" --install "ndk;28.2.13676358" > /dev/null
+
+      - name: Análisis y pruebas
+        working-directory: app
+        run: |
+          mkdir -p "$RUNNER_TEMP/pdfium"
+          curl -sSfL https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F7202/pdfium-linux-x64.tgz | tar xz -C "$RUNNER_TEMP/pdfium"
+          flutter pub get
+          flutter analyze
+          PDFIUM_LIB="$RUNNER_TEMP/pdfium/lib/libpdfium.so" flutter test
+
+      - name: Compilar
+        working-directory: app
+        run: |
+          flutter build apk --release
+          mkdir -p ../apk
+          cp build/app/outputs/flutter-apk/app-release.apk "../apk/TotalAtril-prueba-n${{ github.run_number }}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TotalAtril-prueba-n${{ github.run_number }}-Android
+          path: apk/
+          retention-days: 14
+
+  windows:
+    name: Windows 64 bits (portátil)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Las versiones antiguas no dan la presión del lápiz en Windows.
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.4
+          channel: stable
+          cache: true
+
+      - name: Compilar
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter build windows --release
+
+      # Con las bibliotecas de Visual C++ dentro, por si el PC no las tiene.
+      - name: Preparar la portátil
+        shell: pwsh
+        run: |
+          $dest = "portatil/TotalAtril-prueba-n${{ github.run_number }}"
+          New-Item -ItemType Directory -Force $dest | Out-Null
+          Copy-Item -Recurse app/build/windows/x64/runner/Release/* $dest
+          $vs = & "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath
+          $crt = Get-ChildItem "$vs/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT" -Directory | Sort-Object FullName | Select-Object -Last 1
+          if (-not $crt) { throw "No se encuentran las bibliotecas de Visual C++" }
+          Copy-Item "$($crt.FullName)/*.dll" $dest
+          Get-ChildItem $dest | Select-Object Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TotalAtril-prueba-n${{ github.run_number }}-Windows
+          path: portatil/
+          retention-days: 14

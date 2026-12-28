@@ -1,0 +1,90 @@
+import 'dart:math' as math;
+import 'dart:ui';
+
+import 'analisis.dart';
+
+enum ModoVista { automatico, hojaEntera, mediaHoja }
+
+/// Trozo de una página que se ve en pantalla y dónde se coloca. [origen] va en puntos de la página y [destino], en
+/// píxeles lógicos de la pantalla sin zoom.
+class Encaje {
+  const Encaje(this.origen, this.destino);
+  final Rect origen, destino;
+
+  double get ex => destino.width / origen.width;
+  double get ey => destino.height / origen.height;
+
+  Offset aPagina(Offset p) =>
+      Offset(origen.left + (p.dx - destino.left) / ex, origen.top + (p.dy - destino.top) / ey);
+  Offset aBase(Offset p) =>
+      Offset(destino.left + (p.dx - origen.left) * ex, destino.top + (p.dy - origen.top) * ey);
+}
+
+/// Calcula qué se ve. [mitad]: 0 la hoja entera, 1 la mitad de arriba, 2 la de abajo.
+/// [llenar]: 0 sin deformar, 1 llena la pantalla.
+Encaje encajar({
+  required Size pagina,
+  required Analisis analisis,
+  required bool recortar,
+  required int mitad,
+  required double llenar,
+  required Size pantalla,
+}) {
+  final r = recortar ? analisis.recorte : const Rect.fromLTWH(0, 0, 1, 1);
+  final hoja = Rect.fromLTRB(
+      r.left * pagina.width, r.top * pagina.height, r.right * pagina.width, r.bottom * pagina.height);
+  final corte = analisis.corte * pagina.height;
+  final origen = switch (mitad) {
+    1 => Rect.fromLTRB(hoja.left, hoja.top, hoja.right, corte),
+    2 => Rect.fromLTRB(hoja.left, corte, hoja.right, hoja.bottom),
+    _ => hoja,
+  };
+  // Las dos mitades llevan la misma escala, para que la música no cambie de tamaño al pasar.
+  final altoMayor = mitad == 0 ? hoja.height : math.max(corte - hoja.top, hoja.bottom - corte);
+  final e = math.min(pantalla.width / hoja.width, pantalla.height / altoMayor);
+  final ex = e + (pantalla.width / hoja.width - e) * llenar;
+  final ey = e + (pantalla.height / origen.height - e) * llenar;
+  final tam = Size(origen.width * ex, origen.height * ey);
+  return Encaje(
+      origen, Offset((pantalla.width - tam.width) / 2, (pantalla.height - tam.height) / 2) & tam);
+}
+
+/// Zoom sobre la vista: pantalla = desplazamiento + zoom × base.
+class Zoom {
+  double z = 1;
+  Offset d = Offset.zero;
+
+  static const minimo = 0.5, maximo = 8.0;
+
+  void ajustar() {
+    z = 1;
+    d = Offset.zero;
+  }
+
+  bool get ajustado => (z - 1).abs() < 0.01 && d.distance < 1;
+
+  Offset aBase(Offset p) => (p - d) / z;
+
+  /// Amplía dejando quieto el punto [foco] de la pantalla.
+  void ampliar(double factor, Offset foco, Rect contenido, Size pantalla) {
+    final nuevo = (z * factor).clamp(minimo, maximo);
+    d = foco - (foco - d) * (nuevo / z);
+    z = nuevo;
+    limitar(contenido, pantalla);
+  }
+
+  void mover(Offset delta, Rect contenido, Size pantalla) {
+    d += delta;
+    limitar(contenido, pantalla);
+  }
+
+  /// Si la hoja cabe, se queda centrada; si no, no se puede sacar de la pantalla.
+  void limitar(Rect c, Size pantalla) {
+    double eje(double d, double ini, double largo, double total) {
+      if (largo * z <= total) return (total - largo * z) / 2 - ini * z;
+      return d.clamp(total - (ini + largo) * z, -ini * z);
+    }
+
+    d = Offset(eje(d.dx, c.left, c.width, pantalla.width), eje(d.dy, c.top, c.height, pantalla.height));
+  }
+}
