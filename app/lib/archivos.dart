@@ -32,12 +32,24 @@ abstract class Archivos {
 
   /// null si se cancela.
   Future<List<Elemento>?> elegirArchivos({String? desde});
-  Future<Elemento?> elegirCarpeta({String? desde, Unidad? unidad});
+  Future<Elemento?> elegirCarpeta({String? desde, Unidad? unidad, bool escribir = false});
   Future<List<Elemento>> listar(String carpeta);
 
   /// Ruta que se puede leer directamente.
   Future<String> preparar(String id);
   Future<bool> existe(String id);
+
+  // Solo para las copias anotadas: los originales no se tocan nunca.
+
+  /// La carpeta [nombre] dentro de [donde]; si ya está, esa misma.
+  Future<String> crearCarpeta(String donde, String nombre);
+
+  /// Un archivo nuevo con lo que hay en [ruta]. Si el nombre está ocupado, se le pone un número.
+  Future<Elemento> guardarEn(String ruta, String carpeta, String nombre);
+  Future<void> sobrescribir(String ruta, String id);
+
+  /// «Guardar como…»: el sistema pregunta dónde (también Drive o Dropbox) y avisa si ya existe. null si se cancela.
+  Future<Elemento?> elegirDestino(String nombre, {String? desde});
 
   /// Ya no se va a usar: se devuelve el permiso a Android, que tiene un máximo.
   Future<void> soltar(String id) async {}
@@ -67,8 +79,23 @@ class ArchivosAndroid extends Archivos {
   Future<List<Elemento>?> elegirArchivos({String? desde}) => _elegir('elegirArchivos', {'id': desde});
 
   @override
-  Future<Elemento?> elegirCarpeta({String? desde, Unidad? unidad}) async =>
-      (await _elegir('elegirCarpeta', {'id': desde, 'uuid': unidad?.uuid}))?.firstOrNull;
+  Future<Elemento?> elegirCarpeta({String? desde, Unidad? unidad, bool escribir = false}) async =>
+      (await _elegir('elegirCarpeta', {'id': desde, 'uuid': unidad?.uuid, 'escribir': escribir}))?.firstOrNull;
+
+  @override
+  Future<String> crearCarpeta(String donde, String nombre) async =>
+      (await _canal.invokeMethod<String>('crearCarpeta', {'id': donde, 'nombre': nombre}))!;
+
+  @override
+  Future<Elemento> guardarEn(String ruta, String carpeta, String nombre) async => _elemento(
+      (await _canal.invokeMapMethod<Object?, Object?>('guardarEn', {'ruta': ruta, 'id': carpeta, 'nombre': nombre}))!);
+
+  @override
+  Future<void> sobrescribir(String ruta, String id) => _canal.invokeMethod('sobrescribir', {'ruta': ruta, 'id': id});
+
+  @override
+  Future<Elemento?> elegirDestino(String nombre, {String? desde}) async =>
+      (await _elegir('elegirDestino', {'nombre': nombre, 'id': desde}))?.firstOrNull;
 
   @override
   Future<List<Elemento>> listar(String carpeta) async => await _elegir('listar', {'id': carpeta}) ?? const [];
@@ -122,9 +149,52 @@ class ArchivosDisco extends Archivos {
   }
 
   @override
-  Future<Elemento?> elegirCarpeta({String? desde, Unidad? unidad}) async {
+  Future<Elemento?> elegirCarpeta({String? desde, Unidad? unidad, bool escribir = false}) async {
     final r = await getDirectoryPath(initialDirectory: desde);
     return r == null ? null : Elemento(r, nombreDe(r), carpeta: true);
+  }
+
+  static String unir(String a, String b) => RegExp(r'[/\\]$').hasMatch(a) ? '$a$b' : '$a${Platform.pathSeparator}$b';
+
+  @override
+  Future<String> crearCarpeta(String donde, String nombre) async => (await Directory(unir(donde, nombre)).create()).path;
+
+  @override
+  Future<Elemento> guardarEn(String ruta, String carpeta, String nombre) async {
+    final p = nombre.lastIndexOf('.'), base = nombre.substring(0, p), ext = nombre.substring(p);
+    var n = nombre;
+    for (var i = 2; await FileSystemEntity.type(unir(carpeta, n)) != FileSystemEntityType.notFound; i++) {
+      n = '$base ($i)$ext';
+    }
+    await sobrescribir(ruta, unir(carpeta, n));
+    return Elemento(unir(carpeta, n), n);
+  }
+
+  /// Primero entero al lado y luego se cambia por el otro: si se corta a medias, queda el anterior.
+  @override
+  Future<void> sobrescribir(String ruta, String id) async {
+    final t = File('$id.nuevo');
+    try {
+      await t.writeAsBytes(await File(ruta).readAsBytes(), flush: true);
+      await t.rename(id);
+    } catch (_) {
+      if (await t.exists()) await t.delete();
+      rethrow;
+    }
+  }
+
+  @override
+  Future<Elemento?> elegirDestino(String nombre, {String? desde}) async {
+    final l = await getSaveLocation(
+      suggestedName: nombre,
+      initialDirectory: desde,
+      acceptedTypeGroups: const [XTypeGroup(label: 'PDF', extensions: ['pdf'])],
+    );
+    if (l == null) return null;
+    final r = l.path;
+    if (r.toLowerCase().endsWith('.pdf')) return Elemento(r, nombreDe(r));
+    if (await File('$r.pdf').exists()) throw FormatException('Ya hay un archivo «${nombreDe(r)}.pdf» en esa carpeta.');
+    return Elemento('$r.pdf', '${nombreDe(r)}.pdf');
   }
 
   @override
@@ -174,6 +244,16 @@ String lugarDe(String id) {
   if (a == 'com.android.providers.downloads.documents') return 'Descargas';
   if (a == 'com.android.providers.media.documents') return 'Imágenes del aparato';
   return 'Otra aplicación';
+}
+
+/// En Android, el mismo archivo tiene direcciones distintas según se haya elegido suelto o desde una carpeta.
+bool mismoArchivo(String a, String b) {
+  if (a == b) return true;
+  final ca = a.startsWith('content:'), cb = b.startsWith('content:');
+  if (ca != cb) return false;
+  if (!ca) return Platform.isWindows && a.replaceAll('/', r'\').toLowerCase() == b.replaceAll('/', r'\').toLowerCase();
+  final x = Uri.parse(a), y = Uri.parse(b);
+  return x.authority == y.authority && x.pathSegments.last == y.pathSegments.last;
 }
 
 String tamanoTexto(int b) {

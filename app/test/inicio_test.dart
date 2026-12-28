@@ -33,7 +33,7 @@ class Falsos extends Archivos {
   @override
   Future<List<Elemento>?> elegirArchivos({String? desde}) async => elegidos;
   @override
-  Future<Elemento?> elegirCarpeta({String? desde, Unidad? unidad}) async =>
+  Future<Elemento?> elegirCarpeta({String? desde, Unidad? unidad, bool escribir = false}) async =>
       const Elemento(usb, 'Partituras', carpeta: true);
   @override
   Future<List<Elemento>> listar(String carpeta) async => carpeta == usb
@@ -50,6 +50,15 @@ class Falsos extends Archivos {
     if (faltan.contains(id)) throw PlatformException(code: 'x', message: 'No se encuentra.');
     return File('assets/ejemplo.pdf').absolute.path;
   }
+
+  @override
+  Future<String> crearCarpeta(String donde, String nombre) async => throw UnimplementedError();
+  @override
+  Future<Elemento> guardarEn(String ruta, String carpeta, String nombre) async => throw UnimplementedError();
+  @override
+  Future<void> sobrescribir(String ruta, String id) async => throw UnimplementedError();
+  @override
+  Future<Elemento?> elegirDestino(String nombre, {String? desde}) async => throw UnimplementedError();
 
   @override
   Future<bool> existe(String id) async => !faltan.contains(id);
@@ -87,7 +96,7 @@ Future<void> poner(WidgetTester t, Falsos f, Ajustes a, Size s) async {
   t.view.physicalSize = s;
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
-  await t.pumpWidget(RepaintBoundary(key: const Key('foto'), child: TotalAtril(abridor: Abridor(f, a))));
+  await t.pumpWidget(RepaintBoundary(key: const Key('foto'), child: TotalAtril(abridor: Abridor(f, a, Directory('${Directory.systemTemp.path}/atril-pruebas-nada')))));
   await esperar(t);
 }
 
@@ -178,7 +187,7 @@ void main() {
       expect(find.textContaining('página 3 de 4'), findsOneWidget);
       expect(find.textContaining('No se encuentra'), findsOneWidget);
       await foto(t, 'inicio-$n');
-      await t.tap(find.byTooltip('Tema y color'));
+      await t.tap(find.byTooltip('Ajustes'));
       await esperar(t);
       await t.tap(find.text('Oscuro'));
       await esperar(t);

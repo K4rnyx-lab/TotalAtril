@@ -17,11 +17,13 @@ import android.view.WindowManager
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.io.FileOutputStream
 import java.util.concurrent.Executors
 
 /**
  * Archivos y carpetas elegidos con el selector del sistema (memoria, tarjetas, pendrives, Drive…). Se conserva el
- * permiso para volver a abrirlos desde los recientes. Los originales solo se leen: se trabaja con una copia en la caché.
+ * permiso para volver a abrirlos desde los recientes. Los originales solo se leen: se trabaja con una copia en la caché,
+ * y solo se escribe en las copias anotadas.
  */
 class Archivos(private val actividad: Activity) {
     private val hilos = Executors.newFixedThreadPool(3)
@@ -39,7 +41,25 @@ class Archivos(private val actividad: Activity) {
                 putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                 empezarEn(id)
             })
-            "elegirCarpeta" -> lanzar(resultado, PEDIR_CARPETA, carpetaDe(llamada.argument<String>("uuid")).apply { empezarEn(id) })
+            "elegirCarpeta" -> lanzar(resultado, PEDIR_CARPETA, carpetaDe(llamada.argument<String>("uuid")).apply {
+                empezarEn(id)
+                if (llamada.argument<Boolean>("escribir") == true) addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            })
+            "elegirDestino" -> lanzar(resultado, PEDIR_DESTINO, Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = PDF
+                putExtra(Intent.EXTRA_TITLE, llamada.argument<String>("nombre") ?: "Partitura.pdf")
+                empezarEn(id)
+                addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            })
+            "crearCarpeta" -> enSegundoPlano(resultado) { crearCarpeta(Uri.parse(id), llamada.argument<String>("nombre")!!) }
+            "guardarEn" -> enSegundoPlano(resultado) {
+                guardarEn(File(llamada.argument<String>("ruta")!!), Uri.parse(id), llamada.argument<String>("nombre")!!)
+            }
+            "sobrescribir" -> enSegundoPlano(resultado) {
+                escribir(File(llamada.argument<String>("ruta")!!), Uri.parse(id))
+                null
+            }
             "listar" -> enSegundoPlano(resultado) { listar(Uri.parse(id)) }
             "preparar" -> enSegundoPlano(resultado) { preparar(Uri.parse(id)) }
             "existe" -> enSegundoPlano(resultado) { existe(Uri.parse(id)) }
@@ -89,7 +109,7 @@ class Archivos(private val actividad: Activity) {
     }
 
     fun alResultado(codigo: Int, estado: Int, datos: Intent?): Boolean {
-        if (codigo != PEDIR_ARCHIVOS && codigo != PEDIR_CARPETA) return false
+        if (codigo != PEDIR_ARCHIVOS && codigo != PEDIR_CARPETA && codigo != PEDIR_DESTINO) return false
         val resultado = pendiente ?: return true
         pendiente = null
         if (estado != Activity.RESULT_OK || datos == null) {
@@ -98,10 +118,14 @@ class Archivos(private val actividad: Activity) {
         }
         val uris = datos.clipData?.let { c -> List(c.itemCount) { c.getItemAt(it).uri } } ?: listOfNotNull(datos.data)
         for (u in uris) {
-            try {
-                resolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            } catch (_: Exception) {
-                // Algunas nubes no lo dan: se abre ahora, pero quizá no desde los recientes.
+            // Algunas nubes no lo dan: vale para ahora, pero quizá no desde los recientes.
+            for (modo in listOf(LEER_Y_ESCRIBIR, Intent.FLAG_GRANT_READ_URI_PERMISSION)) {
+                if (modo and datos.flags != modo) continue
+                try {
+                    resolver.takePersistableUriPermission(u, modo)
+                    break
+                } catch (_: Exception) {
+                }
             }
         }
         enSegundoPlano(resultado) { uris.map { mapOf("id" to it.toString(), "nombre" to datosDe(it).nombre) } }
@@ -150,7 +174,7 @@ class Archivos(private val actividad: Activity) {
     }
 
     private fun soltar(uri: Uri): Boolean = try {
-        resolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        resolver.releasePersistableUriPermission(uri, LEER_Y_ESCRIBIR)
         true
     } catch (_: Exception) {
         false
@@ -215,6 +239,58 @@ class Archivos(private val actividad: Activity) {
         l.forEachIndexed { i, f ->
             total += f.listFiles()?.sumOf { it.length() } ?: 0L
             if (i >= 30 && total > 300L * 1024 * 1024) f.deleteRecursively()
+        }
+    }
+
+    // ---- Guardar (solo copias anotadas) ---------------------------------------
+
+    private fun crearCarpeta(donde: Uri, nombre: String): String {
+        listar(donde).firstOrNull { it["carpeta"] == true && (it["nombre"] as String).equals(nombre, ignoreCase = true) }
+            ?.let { return it["id"] as String }
+        return DocumentsContract.createDocument(resolver, documentoDe(donde), Document.MIME_TYPE_DIR, nombre)?.toString()
+            ?: throw IllegalStateException("No se puede crear la carpeta «$nombre» en ese sitio.")
+    }
+
+    /** Un archivo nuevo. Si ya hay uno con ese nombre no se toca: Android le pone un número a este. */
+    private fun guardarEn(local: File, carpeta: Uri, nombre: String): Map<String, String> {
+        val u = DocumentsContract.createDocument(resolver, documentoDe(carpeta), PDF, nombre)
+            ?: throw IllegalStateException("No se puede guardar en esa carpeta.")
+        try {
+            escribir(local, u)
+        } catch (e: Exception) {
+            // Se quita el archivo a medias que se acaba de crear.
+            try {
+                DocumentsContract.deleteDocument(resolver, u)
+            } catch (_: Exception) {
+            }
+            throw e
+        }
+        return mapOf("id" to u.toString(), "nombre" to datosDe(u).nombre)
+    }
+
+    private fun escribir(local: File, uri: Uri) {
+        val salida = resolver.openOutputStream(uri, "wt") ?: throw IllegalStateException("No se puede escribir ahí.")
+        salida.use { s ->
+            local.inputStream().use { it.copyTo(s, 1 shl 18) }
+            s.flush()
+            // Que llegue de verdad a la tarjeta o al pendrive, no solo a la memoria.
+            try {
+                (s as? FileOutputStream)?.fd?.sync()
+            } catch (_: Exception) {
+            }
+        }
+        if (uri.authority == "com.android.externalstorage.documents") {
+            val n = resolver.openInputStream(uri)?.use { e ->
+                val b = ByteArray(1 shl 18)
+                var t = 0L
+                while (true) {
+                    val k = e.read(b)
+                    if (k < 0) break
+                    t += k
+                }
+                t
+            }
+            if (n != local.length()) throw IllegalStateException("La copia no se ha escrito entera.")
         }
     }
 
@@ -291,5 +367,8 @@ class Archivos(private val actividad: Activity) {
     private companion object {
         const val PEDIR_ARCHIVOS = 4101
         const val PEDIR_CARPETA = 4102
+        const val PEDIR_DESTINO = 4103
+        const val PDF = "application/pdf"
+        const val LEER_Y_ESCRIBIR = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
     }
 }

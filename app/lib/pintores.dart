@@ -87,18 +87,16 @@ class PintorTrazos extends CustomPainter {
     }
     // Sin cambios de presión, un solo camino: es mucho más rápido.
     final pr = t.presiones;
-    if (pr.every((v) => (v - pr.first).abs() < 0.02)) {
-      p.strokeWidth = t.grosor * escala * _factor(pr.first);
+    if (t.grosorFijo) {
+      p.strokeWidth = t.grosor * escala * Trazo.factor(pr.first);
       c.drawPath(_curva(q), p);
       return;
     }
     for (var i = 1; i < q.length; i++) {
-      p.strokeWidth = t.grosor * escala * _factor((pr[i] + pr[i - 1]) / 2);
+      p.strokeWidth = t.grosor * escala * Trazo.factor((pr[i] + pr[i - 1]) / 2);
       c.drawLine(q[i - 1], q[i], p);
     }
   }
-
-  static double _factor(double presion) => 0.4 + presion * 1.2;
 
   /// Curva suave por los puntos medios.
   static Path _curva(List<Offset> q) {

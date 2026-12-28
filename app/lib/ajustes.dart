@@ -16,22 +16,38 @@ const coloresTema = <(String, String, Color)>[
 
 /// Una partitura abierta hace poco: un PDF o varias imágenes.
 class Reciente {
-  Reciente(this.ids, this.nombre, {this.pagina = 0, this.paginas = 0});
+  Reciente(this.ids, this.nombre, {this.pagina = 0, this.paginas = 0, this.sub = const []});
   final List<String> ids;
   final String nombre;
   int pagina, paginas;
+
+  /// Subcarpetas desde la carpeta en la que se empezó a mirar: la copia anotada se guarda en las mismas.
+  final List<String> sub;
 
   String get clave => ids.join('\n');
 
   static Reciente? leer(Object? j) => switch (j) {
         {'ids': final List<dynamic> ids, 'nombre': final String n} when ids.isNotEmpty && ids.every((x) => x is String) =>
-          Reciente(ids.cast(), n, pagina: _entero(j['pagina']), paginas: _entero(j['paginas'])),
+          Reciente(ids.cast(), n, pagina: _entero(j['pagina']), paginas: _entero(j['paginas']), sub: _textos(j['sub'])),
         _ => null,
       };
-  Map<String, Object?> get json => {'ids': ids, 'nombre': nombre, 'pagina': pagina, 'paginas': paginas};
+  Map<String, Object?> get json => {'ids': ids, 'nombre': nombre, 'pagina': pagina, 'paginas': paginas, if (sub.isNotEmpty) 'sub': sub};
 }
 
 int _entero(Object? x) => x is int && x >= 0 ? x : 0;
+List<String> _textos(Object? x) => x is List ? [...x.whereType<String>()] : const [];
+
+/// La copia anotada de una partitura. [dia]: 2026-12-28.
+class Copia {
+  const Copia(this.id, this.nombre, this.dia);
+  final String id, nombre, dia;
+
+  static Copia? leer(Object? j) => switch (j) {
+        {'id': final String id, 'nombre': final String n, 'dia': final String d} => Copia(id, n, d),
+        _ => null,
+      };
+  Map<String, Object?> get json => {'id': id, 'nombre': nombre, 'dia': dia};
+}
 
 /// Un sitio usado hace poco. Si [carpeta], se puede recorrer; si no, es de donde salió un archivo
 /// ([id]) y se vuelve a él con el selector del sistema.
@@ -58,6 +74,32 @@ class Ajustes extends ChangeNotifier {
   final List<Reciente> recientes = [];
   final List<Ubicacion> ubicaciones = [];
   static const maxRecientes = 30, maxUbicaciones = 12;
+
+  /// Dónde se guardan las copias anotadas. null: aún no se ha elegido.
+  Ubicacion? _anotadas;
+  Ubicacion? get anotadas => _anotadas;
+  set anotadas(Ubicacion? u) {
+    _anotadas = u;
+    _cambio();
+  }
+
+  /// Ya se ofreció crear la carpeta y se dejó para más tarde.
+  bool _carpetaOfrecida = false;
+  bool get carpetaOfrecida => _carpetaOfrecida;
+  void ofrecida() {
+    _carpetaOfrecida = true;
+    _cambio();
+  }
+
+  /// La última copia anotada de cada partitura (por la clave de sus originales).
+  final Map<String, Copia> _copias = {};
+  Copia? copiaDe(Reciente r) => _copias[r.clave];
+  void ponerCopia(Reciente r, Copia? c) {
+    _copias.remove(r.clave);
+    if (c != null) _copias[r.clave] = c;
+    if (_copias.length > 3000) _copias.remove(_copias.keys.first);
+    _cambio();
+  }
 
   Timer? _espera;
   Future<void> _escritura = Future.value();
@@ -91,6 +133,13 @@ class Ajustes extends ChangeNotifier {
     _tema = ThemeMode.values.asNameMap()[j['tema']] ?? ThemeMode.system;
     if (coloresTema.any((c) => c.$1 == j['color'])) _color = j['color'] as String;
     if (j['recientes'] case final List<dynamic> l) recientes.addAll(l.map(Reciente.leer).nonNulls);
+    _anotadas = Ubicacion.leer(j['anotadas']);
+    _carpetaOfrecida = j['carpetaOfrecida'] == true;
+    if (j['copias'] case final Map<dynamic, dynamic> m) {
+      for (final MapEntry(:key, :value) in m.entries) {
+        if (Copia.leer(value) case final c?) _copias['$key'] = c;
+      }
+    }
     if (j['ubicaciones'] case final List<dynamic> l) ubicaciones.addAll(l.map(Ubicacion.leer).nonNulls);
   }
 
@@ -128,9 +177,12 @@ class Ajustes extends ChangeNotifier {
   }
 
   /// Si algo de las listas sigue necesitando el permiso de [id]: el propio archivo o uno que se abrió desde esa carpeta.
-  bool usa(String id) =>
-      ubicaciones.any((u) => u.id == id) ||
-      recientes.any((r) => r.ids.any((x) => x == id || x.startsWith('$id/')));
+  bool usa(String id) => [
+        for (final r in recientes) ...r.ids,
+        for (final u in ubicaciones) u.id,
+        for (final c in _copias.values) c.id,
+        ?_anotadas?.id,
+      ].any((x) => x == id || x.startsWith('$id/'));
 
   void quitarReciente(Reciente r) {
     recientes.remove(r);
@@ -164,6 +216,9 @@ class Ajustes extends ChangeNotifier {
     final texto = jsonEncode({
       'tema': _tema.name,
       'color': _color,
+      'anotadas': _anotadas?.json,
+      'carpetaOfrecida': _carpetaOfrecida,
+      'copias': {for (final MapEntry(:key, :value) in _copias.entries) key: value.json},
       'recientes': [for (final r in recientes) r.json],
       'ubicaciones': [for (final u in ubicaciones) u.json],
     });

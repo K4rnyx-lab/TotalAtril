@@ -2,8 +2,8 @@
 
 Lector de partituras con anotaciones para Android y Windows. Los archivos originales no se modifican nunca.
 
-**Estado: prueba mínima (0.1).** Sirve para comprobar en aparatos reales la fluidez y los lápices. Las anotaciones aún
-no se guardan: se pierden al cerrar.
+**Estado: prueba mínima (0.1).** Sirve para comprobar en aparatos reales la fluidez y los lápices. Las anotaciones se
+guardan en una copia PDF con la fecha, en una carpeta aparte.
 
 - Abre PDF e imágenes (JPG, PNG, WebP, BMP, GIF).
 - Quita los márgenes automáticamente.

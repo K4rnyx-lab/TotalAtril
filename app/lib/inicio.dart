@@ -9,6 +9,7 @@ import 'ajustes.dart';
 import 'archivos.dart';
 import 'carpeta.dart';
 import 'dibujo.dart';
+import 'sesion.dart';
 
 /// Lo primero que se ve: abrir, recientes, ubicaciones y unidades conectadas.
 class Inicio extends StatefulWidget {
@@ -37,6 +38,9 @@ class _InicioState extends State<Inicio> {
     super.initState();
     _vida = AppLifecycleListener(onResume: () => _mirar(todo: true), onPause: () => unawaited(_ajustes.guardar()));
     _mirar(todo: true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(widget.abridor.ofrecerRecuperar(Navigator.of(context)));
+    });
     if (_archivos.tieneUnidades) _reloj = Timer.periodic(const Duration(seconds: 4), (_) => _mirar());
   }
 
@@ -206,9 +210,9 @@ class _InicioState extends State<Inicio> {
         right: 0,
         top: 0,
         child: IconButton(
-          tooltip: 'Tema y color',
+          tooltip: 'Ajustes',
           icon: const Dibujo('artist_palette', tamano: 28),
-          onPressed: () => showDialog<void>(context: context, builder: (_) => DialogoTema(ajustes: _ajustes)),
+          onPressed: () => showDialog<void>(context: context, builder: (_) => DialogoAjustes(archivos: _archivos, ajustes: _ajustes)),
         ),
       ),
     ]);
@@ -336,7 +340,7 @@ class _InicioState extends State<Inicio> {
               if (r.paginas > 0) 'página ${r.pagina + 1} de ${r.paginas}',
             ].join(' · '),
             falta: _falta(r),
-            abrir: () => widget.abridor.abrir(Navigator.of(context), Reciente(r.ids, r.nombre)),
+            abrir: () => widget.abridor.abrir(Navigator.of(context), Reciente(r.ids, r.nombre, sub: r.sub)),
             quitar: () => _quitar(r),
           ),
         if (l.length > _primeros)
@@ -396,16 +400,17 @@ class _InicioState extends State<Inicio> {
       );
 }
 
-/// Tema claro, oscuro o del sistema, y color principal.
-class DialogoTema extends StatelessWidget {
-  const DialogoTema({super.key, required this.ajustes});
+/// Tema claro, oscuro o del sistema, color principal y carpeta de las anotadas.
+class DialogoAjustes extends StatelessWidget {
+  const DialogoAjustes({super.key, required this.archivos, required this.ajustes});
+  final Archivos archivos;
   final Ajustes ajustes;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: ajustes,
         builder: (context, _) => AlertDialog(
-          title: const Text('Tema y color'),
+          title: const Text('Ajustes'),
           contentPadding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -429,6 +434,25 @@ class DialogoTema extends StatelessWidget {
                     onSelected: (_) => ajustes.color = id,
                   ),
               ]),
+              const SizedBox(height: 12),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                leading: const Dibujo('file_folder'),
+                title: const Text('Partituras anotadas'),
+                subtitle: Text(ajustes.anotadas?.nombre ?? 'Sin carpeta todavía'),
+                trailing: TextButton(
+                  onPressed: () async {
+                    final nav = Navigator.of(context);
+                    try {
+                      await elegirCarpetaAnotadas(archivos, ajustes);
+                    } catch (e) {
+                      avisar(nav, 'No se ha podido elegir la carpeta', e);
+                    }
+                  },
+                  child: Text(ajustes.anotadas == null ? 'Elegir' : 'Cambiar'),
+                ),
+              ),
             ]),
           ),
           actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Listo'))],

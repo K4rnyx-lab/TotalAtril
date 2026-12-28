@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 import 'package:pdfrx/pdfrx.dart';
 
 import 'analisis.dart';
+import 'notas_pdf.dart';
 
 /// Una partitura abierta. Los archivos solo se leen: nunca se escribe en ellos.
 abstract class Documento {
@@ -41,9 +42,9 @@ abstract class Documento {
 
   /// Un PDF, o una o varias imágenes que forman una sola partitura.
   static Future<Documento> abrir(List<String> rutas) async {
-    if (rutas.length == 1 && await _parecePdf(rutas.first)) {
+    if (rutas.length == 1 && await parecePdf(rutas.first)) {
       final n = _nombre(rutas.first);
-      return DocumentoPdf(n, await PdfDocument.openFile(rutas.first));
+      return DocumentoPdf(n, await colaPdf.hacer(() => PdfDocument.openFile(rutas.first)));
     }
     if (rutas.any(esPdf)) {
       throw const FormatException('Elige un solo PDF, o varias imágenes sin ningún PDF.');
@@ -52,7 +53,7 @@ abstract class Documento {
   }
 
   /// Por el contenido: en Android el selector puede dar nombres sin extensión.
-  static Future<bool> _parecePdf(String ruta) async {
+  static Future<bool> parecePdf(String ruta) async {
     if (esPdf(ruta)) return true;
     final f = await File(ruta).open();
     try {
@@ -69,7 +70,7 @@ class DocumentoPdf extends Documento {
   DocumentoPdf(this.nombre, this._pdf);
 
   static Future<DocumentoPdf> deDatos(String nombre, Uint8List datos) async =>
-      DocumentoPdf(nombre, await PdfDocument.openData(datos));
+      DocumentoPdf(nombre, await colaPdf.hacer(() => PdfDocument.openData(datos)));
 
   @override
   final String nombre;
@@ -85,7 +86,7 @@ class DocumentoPdf extends Documento {
   Future<ui.Image> dibujar(int pagina, ui.Rect zona, int ancho, int alto) async {
     final p = _pdf.pages[pagina];
     final ex = ancho / zona.width, ey = alto / zona.height;
-    final img = await p.render(
+    final img = await colaPdf.hacer(() => p.render(
       x: (zona.left * ex).round(),
       y: (zona.top * ey).round(),
       width: ancho,
@@ -93,7 +94,7 @@ class DocumentoPdf extends Documento {
       fullWidth: p.width * ex,
       fullHeight: p.height * ey,
       backgroundColor: 0xffffffff,
-    );
+    ));
     if (img == null) throw StateError('No se ha podido dibujar la página ${pagina + 1}.');
     try {
       final c = Completer<ui.Image>();
@@ -105,7 +106,7 @@ class DocumentoPdf extends Documento {
   }
 
   @override
-  void cerrar() => unawaited(_pdf.dispose());
+  void cerrar() => unawaited(colaPdf.hacer(_pdf.dispose));
 }
 
 class DocumentoImagenes extends Documento {
@@ -114,7 +115,7 @@ class DocumentoImagenes extends Documento {
   static Future<DocumentoImagenes> abrir(List<String> rutas) async {
     final tam = <ui.Size>[];
     for (final r in rutas) {
-      final i = await _leer(r);
+      final i = await leer(r);
       tam.add(ui.Size(i.width.toDouble(), i.height.toDouble()));
       i.dispose();
     }
@@ -122,7 +123,7 @@ class DocumentoImagenes extends Documento {
   }
 
   /// Como mucho 3500 píxeles por lado: una foto de móvil entera no cabe en la memoria de una tableta antigua.
-  static Future<ui.Image> _leer(String ruta) async {
+  static Future<ui.Image> leer(String ruta) async {
     final b = await ui.ImmutableBuffer.fromUint8List(await File(ruta).readAsBytes());
     final c = await ui.instantiateImageCodecWithSize(b, getTargetSize: (w, h) {
       final e = math.min(1.0, 3500 / math.max(w, h));
@@ -155,7 +156,7 @@ class DocumentoImagenes extends Documento {
     if (_pagina != pagina) {
       unawaited(_imagen?.then((i) => i.dispose(), onError: (_) {}));
       _pagina = pagina;
-      _imagen = _leer(_rutas[pagina]);
+      _imagen = leer(_rutas[pagina]);
     }
     // Copia propia: otra petición puede cambiar de página mientras tanto.
     final img = await _imagen!.then((i) => i.clone());

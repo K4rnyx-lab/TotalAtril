@@ -1,16 +1,23 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'ajustes.dart';
 import 'archivos.dart';
+import 'dibujo.dart';
 import 'documento.dart';
+import 'recuperacion.dart';
+import 'sesion.dart';
 import 'visor.dart';
 
 /// Abre partituras desde Inicio, desde una carpeta o desde el propio visor, y las anota en los recientes.
 class Abridor {
-  Abridor(this.archivos, this.ajustes);
+  Abridor(this.archivos, this.ajustes, this.recuperacion);
+
+  /// Donde se apuntan los cambios sin guardar.
+  final Directory recuperacion;
   final Archivos archivos;
   final Ajustes ajustes;
   bool _ocupado = false;
@@ -29,18 +36,28 @@ class Abridor {
   }
 
   /// [cambiar]: ocupa el sitio del visor que ya está abierto.
-  Future<void> abrir(NavigatorState nav, Reciente r, {bool cambiar = false}) async {
+  Future<void> abrir(NavigatorState nav, Reciente r, {bool cambiar = false, Pendiente? pendiente}) async {
     if (_ocupado) return;
     _ocupado = true;
     try {
-      final doc = await _conEspera(nav, 'Abriendo ${r.nombre}…', () async {
-        final rutas = <String>[];
-        for (final id in r.ids) {
-          rutas.add(await archivos.preparar(id));
+      var copia = pendiente?.copia;
+      if (pendiente == null && ajustes.copiaDe(r) != null) {
+        final c = ajustes.copiaDe(r)!;
+        if (r.ids.first == c.id) {
+          // Es la propia copia: se abre sin más.
+        } else if (await archivos.existe(c.id)) {
+          if (!nav.mounted) return;
+          final seguir = await _cual(nav, r, c);
+          if (seguir == null) return;
+          if (seguir) copia = c;
+        } else {
+          _aviso(nav, 'Se abre el original', FormatException('No se encuentra la copia anotada «${c.nombre}».'));
         }
-        return Documento.abrir(rutas);
-      });
-      if (doc == null) return;
+      }
+      if (!nav.mounted) return;
+      final s = await _conEspera(nav, 'Abriendo ${r.nombre}…',
+          () => Sesion.abrir(archivos, ajustes, r, recuperacion, copia: copia, pendiente: pendiente));
+      if (s == null) return;
       final (queda, fuera) = ajustes.anotar(r);
       final lugar = lugarDe(r.ids.first);
       final sobran = lugar.isEmpty
@@ -51,7 +68,7 @@ class Abridor {
       for (final id in [for (final f in fuera) ...f.ids, for (final u in sobran) u.id]) {
         unawaited(soltar(id));
       }
-      _mostrar(nav, doc, queda, cambiar);
+      _mostrar(nav, s.documento, queda, cambiar, s);
     } catch (e) {
       _aviso(nav, 'No se ha podido abrir «${r.nombre}»', e);
     } finally {
@@ -62,17 +79,66 @@ class Abridor {
   Future<void> ejemplo(NavigatorState nav) async {
     try {
       final d = await rootBundle.load('assets/ejemplo.pdf');
-      _mostrar(nav, await DocumentoPdf.deDatos('Ejemplo', d.buffer.asUint8List()), null, false);
+      _mostrar(nav, await DocumentoPdf.deDatos('Ejemplo', d.buffer.asUint8List()), null, false, null);
     } catch (e) {
       _aviso(nav, 'No se ha podido abrir el ejemplo', e);
     }
   }
 
-  void _mostrar(NavigatorState nav, Documento doc, Reciente? r, bool cambiar) {
-    if (!nav.mounted) return doc.cerrar();
+  /// true: seguir con la anotada. false: el original. null: nada.
+  static Future<bool?> _cual(NavigatorState nav, Reciente r, Copia c) => showDialog<bool>(
+        context: nav.context,
+        builder: (d) => AlertDialog(
+          title: const Text('Tiene una copia anotada'),
+          content: Text('¿Quieres seguir con «${c.nombre}» o abrir el original, sin anotaciones?'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancelar')),
+            TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Abrir el original')),
+            FilledButton(autofocus: true, onPressed: () => Navigator.pop(d, true), child: const Text('Seguir con la anotada')),
+          ],
+        ),
+      );
+
+  /// Al empezar: lo que se quedó sin guardar.
+  Future<void> ofrecerRecuperar(NavigatorState nav) async {
+    for (final p in await Recuperacion.pendientes(recuperacion)) {
+      if (!nav.mounted) return;
+      final f = p.fecha;
+      String dos(int n) => '$n'.padLeft(2, '0');
+      final r = await showDialog<bool>(
+        context: nav.context,
+        barrierDismissible: false,
+        builder: (d) => AlertDialog(
+          title: const Text('Hay anotaciones sin guardar'),
+          content: Text('La aplicación se cerró sin guardar los cambios de «${p.reciente.nombre}», del '
+              '${dos(f.day)}/${dos(f.month)}/${f.year} a las ${dos(f.hour)}:${dos(f.minute)}.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d), child: const Text('Ahora no')),
+            TextButton(
+              onPressed: () async {
+                if (await confirmar(d, '¿Descartar las anotaciones?', 'Los cambios sin guardar de '
+                        '«${p.reciente.nombre}» se perderán.', 'Descartar') &&
+                    d.mounted) {
+                  Navigator.pop(d, false);
+                }
+              },
+              child: const Text('Descartar'),
+            ),
+            FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Recuperar')),
+          ],
+        ),
+      );
+      if (r == false) await p.archivo.delete();
+      if (r == true) return abrir(nav, p.reciente, pendiente: p);
+    }
+  }
+
+  void _mostrar(NavigatorState nav, Documento doc, Reciente? r, bool cambiar, Sesion? sesion) {
+    if (!nav.mounted) return sesion == null ? doc.cerrar() : sesion.cerrar();
     final ruta = MaterialPageRoute<void>(
       builder: (_) => Visor(
         inicial: doc,
+        sesion: sesion,
         pagina: r?.pagina ?? 0,
         alCambiarPagina: r == null ? null : (p, n) => ajustes.pagina(r, p, n),
         abrirOtra: () => elegir(nav, cambiar: true),
@@ -93,7 +159,7 @@ class Abridor {
   }
 
   /// Desde una nube puede tardar: se ve que está en ello y se puede cancelar.
-  Future<Documento?> _conEspera(NavigatorState nav, String texto, Future<Documento> Function() tarea) async {
+  Future<Sesion?> _conEspera(NavigatorState nav, String texto, Future<Sesion> Function() tarea) async {
     var cancelado = false;
     var abierto = true;
     final dialogo = DialogRoute<void>(

@@ -59,7 +59,8 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
 
   void _tocar(Elemento e) => e.carpeta
       ? _ir(() => _camino.add(e))
-      : widget.abridor.abrir(Navigator.of(context), Reciente([e.id], e.nombre));
+      : widget.abridor.abrir(
+          Navigator.of(context), Reciente([e.id], e.nombre, sub: [for (final c in _camino.skip(1)) c.nombre]));
 
   @override
   Widget build(BuildContext context) {

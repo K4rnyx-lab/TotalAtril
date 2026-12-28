@@ -10,7 +10,10 @@ import 'package:flutter/services.dart';
 
 import 'analisis.dart';
 import 'documento.dart';
+import 'dibujo.dart';
+import 'guardar.dart';
 import 'pintores.dart';
+import 'sesion.dart';
 import 'trazos.dart';
 import 'vista.dart';
 
@@ -20,10 +23,13 @@ enum Herramienta { lapiz, marcador, goma }
 enum Dedo { automatico, escribe, mueve }
 
 class Visor extends StatefulWidget {
-  const Visor({super.key, required this.inicial, this.pagina = 0, this.alCambiarPagina, this.abrirOtra});
+  const Visor({super.key, required this.inicial, this.sesion, this.pagina = 0, this.alCambiarPagina, this.abrirOtra});
 
   /// Documento ya abierto. El visor lo cierra al salir.
   final Documento inicial;
+
+  /// Para guardar las anotaciones. Sin ella (el ejemplo) no se guardan.
+  final Sesion? sesion;
 
   /// Página por la que se abre.
   final int pagina;
@@ -123,7 +129,7 @@ class VisorState extends State<Visor> {
     _vaciarCache();
     lienzo.quitarDetalle();
     lienzo.dispose();
-    _doc?.cerrar();
+    widget.sesion == null ? _doc?.cerrar() : widget.sesion!.cerrar();
     _foco.dispose();
     super.dispose();
   }
@@ -141,17 +147,42 @@ class VisorState extends State<Visor> {
     if (otra != null && await _puedeSalir('Abrir otra')) await otra();
   }
 
-  Future<bool> _puedeSalir(String si) async =>
-      !anotaciones.puedeDeshacer ||
-      await _confirmar('¿Salir de esta partitura?',
-          'En esta prueba las anotaciones aún no se guardan: se perderán al salir.', si);
+  Future<bool> _puedeSalir(String si) async {
+    if (!anotaciones.sinGuardar) return true;
+    if (widget.sesion case final s?) {
+      final puede = await preguntarAlSalir(context, s);
+      // Se queda aquí si se cancela el abrir otra: lo descartado ya no se ofrece recuperar, pero sigue a la vista.
+      if (mounted) setState(() {});
+      return puede;
+    }
+    return _confirmar('¿Salir del ejemplo?', 'Lo que anotas en el ejemplo no se guarda.', si);
+  }
+
+  Future<void> _guardar({bool como = false}) async {
+    final s = widget.sesion;
+    if (s == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('El ejemplo no se guarda.')));
+      return;
+    }
+    if (_punteroVivo != null || !como && !anotaciones.sinGuardar) return;
+    await guardar(context, s, como: como);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _alternarAnotar() async {
+    final s = widget.sesion;
+    if (!anotar && s != null && s.necesitaCarpeta && !s.ajustes.carpetaOfrecida) {
+      await proponerCarpeta(context, s);
+      if (!mounted) return;
+    }
+    setState(() => anotar = !anotar);
+  }
 
   Future<void> _salir() async {
     if (await _puedeSalir('Salir') && mounted) Navigator.of(context).pop();
   }
 
   void _poner(Documento d, int primera) {
-    _doc?.cerrar();
     _vaciarCache();
     lienzo
       ..imagen = null
@@ -159,7 +190,7 @@ class VisorState extends State<Visor> {
       ..quitarDetalle();
     setState(() {
       _doc = d;
-      anotaciones = Anotaciones();
+      anotaciones = widget.sesion?.anotaciones ?? Anotaciones();
       pagina = primera.clamp(0, math.max(0, d.paginas - 1));
       mitad = _quiereMitades ? 1 : 0;
       _msPeor = 0;
@@ -173,19 +204,7 @@ class VisorState extends State<Visor> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$que: $e')));
   }
 
-  Future<bool> _confirmar(String titulo, String texto, String si) async =>
-      await showDialog<bool>(
-        context: context,
-        builder: (c) => AlertDialog(
-          title: Text(titulo),
-          content: Text(texto),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(si)),
-          ],
-        ),
-      ) ??
-      false;
+  Future<bool> _confirmar(String titulo, String texto, String si) => confirmar(context, titulo, texto, si);
 
   // ---- Vista ----------------------------------------------------------------
 
@@ -619,6 +638,8 @@ class VisorState extends State<Visor> {
         _zoomCentro(0.8);
       } else if (k == LogicalKeyboardKey.digit0 || k == LogicalKeyboardKey.numpad0) {
         ajustarZoom();
+      } else if (k == LogicalKeyboardKey.keyS) {
+        _guardar(como: HardwareKeyboard.instance.isShiftPressed);
       } else if (k == LogicalKeyboardKey.keyO) {
         _abrir();
       } else {
@@ -664,7 +685,7 @@ class VisorState extends State<Visor> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-        canPop: !anotaciones.puedeDeshacer,
+        canPop: !anotaciones.sinGuardar,
         onPopInvokedWithResult: (salio, _) {
           if (!salio) _salir();
         },
@@ -766,8 +787,11 @@ class VisorState extends State<Visor> {
             _boton(Icons.fit_screen, 'Ajustar (Ctrl y 0)', ajustarZoom),
             _boton(Icons.crop, 'Quitar márgenes', () => _cambiarVista(() => recortar = !recortar), activo: recortar),
             _boton(Icons.tune, 'Vista', () => setState(() => _verVista = !_verVista), activo: _verVista),
-            _boton(Icons.edit, anotar ? 'Dejar de anotar' : 'Anotar', () => setState(() => anotar = !anotar),
-                activo: anotar),
+            _boton(Icons.edit, anotar ? 'Dejar de anotar' : 'Anotar', _alternarAnotar, activo: anotar),
+            if (widget.sesion != null) ...[
+              _boton(Icons.save, 'Guardar (Ctrl+S)', anotaciones.sinGuardar ? _guardar : null),
+              _boton(Icons.save_as, 'Guardar como… (Ctrl+Mayús+S)', () => _guardar(como: true)),
+            ],
             _boton(Icons.info_outline, 'Datos del lápiz', () {
               setState(() {
                 _verPanel = !_verPanel;

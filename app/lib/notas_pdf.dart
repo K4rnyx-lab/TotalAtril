@@ -1,0 +1,406 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:ffi' hide Size;
+import 'dart:io';
+import 'dart:isolate';
+import 'dart:math' as math;
+import 'dart:ui' show Offset, Size;
+
+import 'package:ffi/ffi.dart';
+import 'package:pdfrx/pdfrx.dart';
+
+import 'trazos.dart';
+
+/// Cola para PDFium, que no admite dos tareas a la vez: ni al dibujar, ni al abrir, ni al guardar.
+class Cola {
+  Future<void> _ultima = Future.value();
+
+  Future<T> hacer<T>(Future<T> Function() tarea) {
+    // En la zona raíz: así no depende de que siga viva la de quien la pidió. El resultado, bueno o malo, va a la suya.
+    final c = Completer<T>();
+    Zone.root.run(() => _ultima = _ultima.then((_) => tarea()).then(c.complete, onError: c.completeError));
+    return c.future;
+  }
+}
+
+final colaPdf = Cola();
+
+/// Escribe en [salida] el PDF [base] con [trazos] como anotaciones estándar de tinta. [base] no se toca.
+/// [tamanos]: el de cada página en el que están medidos los trazos.
+Future<void> escribirNotas(String base, String salida, List<Trazo> trazos, List<Size> tamanos) {
+  final lib = Pdfrx.pdfiumModulePath;
+  final datos = [for (final t in trazos) jsonEncode(t.json())];
+  final t = [for (final s in tamanos) (s.width, s.height)];
+  return colaPdf.hacer(() => Isolate.run(() => _Pdfium(lib).escribir(base, salida, datos, t)));
+}
+
+/// Los trazos de TotalAtril que hay en [ruta]. Si hay, deja en [limpio] el PDF sin ellos (y con las anotaciones de otros
+/// programas), para dibujarlos aparte y poder cambiarlos. null si no hay ninguno.
+Future<List<Trazo>?> leerNotas(String ruta, String limpio) async {
+  final lib = Pdfrx.pdfiumModulePath;
+  final l = await colaPdf.hacer(() => Isolate.run(() => _tieneMarca(ruta) ? _Pdfium(lib).leer(ruta, limpio) : null));
+  if (l == null) return null;
+  return [for (final (n, s) in l) ?Trazo.leer(jsonDecode(s), pagina: n)];
+}
+
+const _clave = 'TotalAtril';
+
+/// Mirar los bytes es mucho más rápido que abrir todas las páginas. Si otro programa ha vuelto a escribir el PDF
+/// comprimiéndolo todo, no se encuentra: las anotaciones se ven igual, pero ya no se pueden cambiar.
+bool _tieneMarca(String ruta) {
+  final f = File(ruta).openSync();
+  try {
+    final busca = ascii.encode('/$_clave');
+    const n = 1 << 20;
+    var cola = <int>[];
+    while (true) {
+      final b = f.readSync(n);
+      if (b.isEmpty) return false;
+      final t = [...cola, ...b.take(busca.length)];
+      for (final l in [t, b]) {
+        for (var i = l.indexOf(busca.first); i >= 0 && i <= l.length - busca.length; i = l.indexOf(busca.first, i + 1)) {
+          var k = 1;
+          while (k < busca.length && l[i + k] == busca[k]) {
+            k++;
+          }
+          if (k == busca.length) return true;
+        }
+      }
+      cola = b.sublist(math.max(0, b.length - busca.length));
+    }
+  } finally {
+    f.closeSync();
+  }
+}
+
+typedef _P = Pointer<Void>;
+typedef IntSize = UintPtr;
+
+final class _Escritor extends Struct {
+  @Int()
+  external int version;
+  external Pointer<NativeFunction<Int Function(Pointer<_Escritor>, Pointer<Uint8>, UnsignedLong)>> bloque;
+}
+
+final class _Punto extends Struct {
+  @Float()
+  external double x;
+  @Float()
+  external double y;
+}
+
+final class _Rect extends Struct {
+  @Float()
+  external double left;
+  @Float()
+  external double top;
+  @Float()
+  external double right;
+  @Float()
+  external double bottom;
+}
+
+/// Las funciones de PDFium que no ofrece pdfrx. La biblioteca ya está iniciada por él.
+class _Pdfium {
+  _Pdfium(String? ruta)
+      : _l = DynamicLibrary.open(ruta ??
+            (Platform.isWindows
+                ? 'pdfium.dll'
+                : Platform.isAndroid
+                    ? 'libpdfium.so'
+                    : '${File(Platform.resolvedExecutable).parent.path}/lib/libpdfium.so'));
+  final DynamicLibrary _l;
+
+  late final _abrir = _l.lookupFunction<_P Function(_P, IntSize, _P), _P Function(_P, int, _P)>('FPDF_LoadMemDocument64');
+  late final _error = _l.lookupFunction<UnsignedLong Function(), int Function()>('FPDF_GetLastError');
+  late final _cerrar = _l.lookupFunction<Void Function(_P), void Function(_P)>('FPDF_CloseDocument');
+  late final _paginas = _l.lookupFunction<Int Function(_P), int Function(_P)>('FPDF_GetPageCount');
+  late final _pagina = _l.lookupFunction<_P Function(_P, Int), _P Function(_P, int)>('FPDF_LoadPage');
+  late final _cerrarPagina = _l.lookupFunction<Void Function(_P), void Function(_P)>('FPDF_ClosePage');
+  late final _ancho = _l.lookupFunction<Float Function(_P), double Function(_P)>('FPDF_GetPageWidthF');
+  late final _aPagina = _l.lookupFunction<
+      Int Function(_P, Int, Int, Int, Int, Int, Int, Int, Pointer<Double>, Pointer<Double>),
+      int Function(_P, int, int, int, int, int, int, int, Pointer<Double>, Pointer<Double>)>('FPDF_DeviceToPage');
+  late final _nota = _l.lookupFunction<_P Function(_P, Int), _P Function(_P, int)>('FPDFPage_CreateAnnot');
+  late final _cuantas = _l.lookupFunction<Int Function(_P), int Function(_P)>('FPDFPage_GetAnnotCount');
+  late final _dame = _l.lookupFunction<_P Function(_P, Int), _P Function(_P, int)>('FPDFPage_GetAnnot');
+  late final _soltar = _l.lookupFunction<Void Function(_P), void Function(_P)>('FPDFPage_CloseAnnot');
+  late final _quitar = _l.lookupFunction<Int Function(_P, Int), int Function(_P, int)>('FPDFPage_RemoveAnnot');
+  late final _color = _l.lookupFunction<Int Function(_P, Int, UnsignedInt, UnsignedInt, UnsignedInt, UnsignedInt),
+      int Function(_P, int, int, int, int, int)>('FPDFAnnot_SetColor');
+  late final _borde = _l.lookupFunction<Int Function(_P, Float, Float, Float), int Function(_P, double, double, double)>(
+      'FPDFAnnot_SetBorder');
+  late final _rect =
+      _l.lookupFunction<Int Function(_P, Pointer<_Rect>), int Function(_P, Pointer<_Rect>)>('FPDFAnnot_SetRect');
+  late final _avisos = _l.lookupFunction<Int Function(_P, Int), int Function(_P, int)>('FPDFAnnot_SetFlags');
+  late final _tinta = _l.lookupFunction<Int Function(_P, Pointer<_Punto>, IntSize), int Function(_P, Pointer<_Punto>, int)>(
+      'FPDFAnnot_AddInkStroke');
+  late final _dibujo =
+      _l.lookupFunction<Int Function(_P, Int, Pointer<Utf16>), int Function(_P, int, Pointer<Utf16>)>('FPDFAnnot_SetAP');
+  late final _anadir = _l.lookupFunction<Int Function(_P, _P), int Function(_P, _P)>('FPDFAnnot_AppendObject');
+  late final _poner = _l.lookupFunction<Int Function(_P, Pointer<Utf8>, Pointer<Utf16>),
+      int Function(_P, Pointer<Utf8>, Pointer<Utf16>)>('FPDFAnnot_SetStringValue');
+  late final _tiene =
+      _l.lookupFunction<Int Function(_P, Pointer<Utf8>), int Function(_P, Pointer<Utf8>)>('FPDFAnnot_HasKey');
+  late final _texto = _l.lookupFunction<UnsignedLong Function(_P, Pointer<Utf8>, Pointer<Utf16>, UnsignedLong),
+      int Function(_P, Pointer<Utf8>, Pointer<Utf16>, int)>('FPDFAnnot_GetStringValue');
+  late final _camino = _l.lookupFunction<_P Function(Float, Float), _P Function(double, double)>('FPDFPageObj_CreateNewPath');
+  late final _linea =
+      _l.lookupFunction<Int Function(_P, Float, Float), int Function(_P, double, double)>('FPDFPath_LineTo');
+  late final _curva = _l.lookupFunction<Int Function(_P, Float, Float, Float, Float, Float, Float),
+      int Function(_P, double, double, double, double, double, double)>('FPDFPath_BezierTo');
+  late final _modo = _l.lookupFunction<Int Function(_P, Int, Int), int Function(_P, int, int)>('FPDFPath_SetDrawMode');
+  late final _colorLinea = _l.lookupFunction<Int Function(_P, UnsignedInt, UnsignedInt, UnsignedInt, UnsignedInt),
+      int Function(_P, int, int, int, int)>('FPDFPageObj_SetStrokeColor');
+  late final _grosor = _l.lookupFunction<Int Function(_P, Float), int Function(_P, double)>('FPDFPageObj_SetStrokeWidth');
+  late final _punta = _l.lookupFunction<Int Function(_P, Int), int Function(_P, int)>('FPDFPageObj_SetLineCap');
+  late final _union = _l.lookupFunction<Int Function(_P, Int), int Function(_P, int)>('FPDFPageObj_SetLineJoin');
+  late final _mezcla =
+      _l.lookupFunction<Void Function(_P, Pointer<Utf8>), void Function(_P, Pointer<Utf8>)>('FPDFPageObj_SetBlendMode');
+  late final _guardar = _l.lookupFunction<Int Function(_P, Pointer<_Escritor>, UnsignedLong),
+      int Function(_P, Pointer<_Escritor>, int)>('FPDF_SaveAsCopy');
+
+  /// Se lee entero en memoria: en Windows, PDFium no abre bien algunas rutas con acentos.
+  T _conDocumento<T>(String ruta, T Function(_P doc) f) {
+    final b = File(ruta).readAsBytesSync();
+    final m = malloc<Uint8>(b.isEmpty ? 1 : b.length);
+    try {
+      m.asTypedList(b.length).setAll(0, b);
+      final d = _abrir(m.cast(), b.length, nullptr);
+      if (d == nullptr) {
+        throw FormatException(_error() == 4 ? 'El PDF tiene contraseña.' : 'El PDF está dañado o no se puede leer.');
+      }
+      try {
+        return f(d);
+      } finally {
+        _cerrar(d);
+      }
+    } finally {
+      malloc.free(m);
+    }
+  }
+
+  T _conPagina<T>(_P doc, int n, T Function(_P p) f) {
+    final p = _pagina(doc, n);
+    if (p == nullptr) throw FormatException('No se puede leer la página ${n + 1} del PDF.');
+    try {
+      return f(p);
+    } finally {
+      _cerrarPagina(p);
+    }
+  }
+
+  static void _bien(int r, String que) {
+    if (r == 0) throw StateError('No se ha podido guardar una anotación ($que).');
+  }
+
+  void escribir(String base, String salida, List<String> datos, List<(double, double)> tamanos) {
+    final porPagina = <int, List<Trazo>>{};
+    for (final s in datos) {
+      final t = Trazo.leer(jsonDecode(s))!;
+      (porPagina[t.pagina] ??= []).add(t);
+    }
+    final hojas = _conDocumento(base, (doc) {
+      for (final MapEntry(key: n, value: l) in porPagina.entries) {
+        _conPagina(doc, n, (p) => using((a) {
+              // Del tamaño en que se midieron los trazos al sistema del PDF, con su giro y su recorte.
+              final x = a<Double>(), y = a<Double>();
+              Offset esquina(int dx, int dy) {
+                _bien(_aPagina(p, 0, 0, 10000, 10000, 0, dx, dy, x, y), 'medidas');
+                return Offset(x.value, y.value);
+              }
+
+              final (w, h) = tamanos[n];
+              final o = esquina(0, 0), ux = (esquina(10000, 0) - o) / w, uy = (esquina(0, 10000) - o) / h;
+              for (final t in l) {
+                _escribirTrazo(a, p, t, (q) => o + ux * q.dx + uy * q.dy, ux.distance, _ancho(p) / w);
+              }
+            }));
+      }
+      _grabar(doc, salida);
+      return _paginas(doc);
+    });
+    // Comprobación: se abre lo escrito y están todas las hojas y todas las anotaciones.
+    _conDocumento(salida, (doc) {
+      var n = 0;
+      for (final k in porPagina.keys) {
+        n += _conPagina(doc, k, (p) => _propias(p).length);
+      }
+      if (_paginas(doc) != hojas || n != datos.length) throw StateError('La copia no ha quedado completa (${_paginas(doc)}/$hojas hojas, $n/${datos.length} anotaciones).');
+    });
+  }
+
+  void _escribirTrazo(Arena a, _P p, Trazo t, Offset Function(Offset) aPdf, double escala, double tamano) {
+    final q = [for (final o in t.puntos) aPdf(o)];
+    final gordo = t.grosor * escala;
+    final nota = _nota(p, 15); // tinta
+    if (nota == nullptr) _bien(0, 'crear');
+    try {
+      final c = t.color.toARGB32();
+      final (al, r, g, b) = (c >> 24 & 255, c >> 16 & 255, c >> 8 & 255, c & 255);
+      _bien(_color(nota, 0, r, g, b, al), 'color');
+      _bien(_borde(nota, 0, 0, t.marcador ? gordo : gordo * Trazo.factor(t.presiones.first)), 'grosor');
+      final m = gordo * 1.6 + 1;
+      final rect = a<_Rect>();
+      rect.ref
+        ..left = q.map((o) => o.dx).reduce(math.min) - m
+        ..right = q.map((o) => o.dx).reduce(math.max) + m
+        ..bottom = q.map((o) => o.dy).reduce(math.min) - m
+        ..top = q.map((o) => o.dy).reduce(math.max) + m;
+      _bien(_rect(nota, rect), 'sitio');
+      _avisos(nota, 4); // que también se imprima
+      final puntos = a<_Punto>(q.length);
+      for (var i = 0; i < q.length; i++) {
+        puntos[i]
+          ..x = q[i].dx
+          ..y = q[i].dy;
+      }
+      if (_tinta(nota, puntos, q.length) < 0) _bien(0, 'trazo');
+      if (t.marcador) {
+        _marcador(a, nota, q, gordo, r, g, b, al);
+      } else {
+        _bien(_dibujo(nota, 0, _lapiz(t, q, gordo, r, g, b).toNativeUtf16(allocator: a)), 'dibujo');
+      }
+      _bien(
+          _poner(nota, _clave.toNativeUtf8(allocator: a), jsonEncode(t.json(tamano)).toNativeUtf16(allocator: a)), 'datos');
+    } finally {
+      _soltar(nota);
+    }
+  }
+
+  /// Los mismos puntos medios que en pantalla: cada tramo es (control, final) de una curva cuadrática.
+  static Iterable<(Offset, Offset)> _tramos(List<Offset> q) sync* {
+    for (var i = 1; i < q.length - 1; i++) {
+      yield (q[i], (q[i] + q[i + 1]) / 2);
+    }
+    yield (q.last, q.last);
+  }
+
+  static List<Offset> _cubica(Offset de, Offset control, Offset a) =>
+      [de + (control - de) * (2 / 3), a + (control - a) * (2 / 3), a];
+
+  static String _lapiz(Trazo t, List<Offset> q, double gordo, int r, int g, int b) {
+    String n(double v) => v.toStringAsFixed(3);
+    String o(Offset p) => '${n(p.dx)} ${n(p.dy)}';
+    final s = StringBuffer('q 1 J 1 j ${n(r / 255)} ${n(g / 255)} ${n(b / 255)} RG ');
+    if (q.length == 1 || t.grosorFijo) {
+      s.write('${n(gordo * Trazo.factor(t.presiones.first))} w ${o(q.first)} m ');
+      if (q.length == 1) {
+        s.write('${o(q.first + const Offset(0.01, 0))} l ');
+      } else {
+        var de = q.first;
+        for (final (c, a) in _tramos(q)) {
+          s.write('${_cubica(de, c, a).map(o).join(' ')} c ');
+          de = a;
+        }
+      }
+      s.write('S ');
+    } else {
+      for (var i = 1; i < q.length; i++) {
+        s.write('${n(gordo * Trazo.factor((t.presiones[i] + t.presiones[i - 1]) / 2))} w ${o(q[i - 1])} m ${o(q[i])} l S ');
+      }
+    }
+    s.write('Q');
+    return s.toString();
+  }
+
+  /// Como objeto y no como texto: así PDFium guarda también la transparencia, y las notas de debajo siguen negras.
+  void _marcador(Arena a, _P nota, List<Offset> q, double gordo, int r, int g, int b, int al) {
+    final c = _camino(q.first.dx, q.first.dy);
+    if (q.length == 1) {
+      _linea(c, q.first.dx + 0.01, q.first.dy);
+    } else {
+      var de = q.first;
+      for (final (k, f) in _tramos(q)) {
+        final x = _cubica(de, k, f);
+        _curva(c, x[0].dx, x[0].dy, x[1].dx, x[1].dy, x[2].dx, x[2].dy);
+        de = f;
+      }
+    }
+    _modo(c, 0, 1);
+    _colorLinea(c, r, g, b, al);
+    _grosor(c, gordo);
+    _punta(c, 1);
+    _union(c, 1);
+    _mezcla(c, 'Multiply'.toNativeUtf8(allocator: a));
+    _bien(_anadir(nota, c), 'marcador');
+  }
+
+  /// Índice y datos de las anotaciones de TotalAtril de una página.
+  List<(int, String)> _propias(_P p) => using((a) {
+        final k = _clave.toNativeUtf8(allocator: a);
+        final l = <(int, String)>[];
+        for (var i = 0; i < _cuantas(p); i++) {
+          final nota = _dame(p, i);
+          if (nota == nullptr) continue;
+          try {
+            if (_tiene(nota, k) == 0) continue;
+            final n = _texto(nota, k, nullptr, 0);
+            final b = a<Uint8>(n + 2).cast<Utf16>();
+            _texto(nota, k, b, n);
+            final s = b.toDartString(length: math.max(0, n ~/ 2 - 1));
+            if (_entendible(s)) l.add((i, s));
+          } finally {
+            _soltar(nota);
+          }
+        }
+        return l;
+      });
+
+  static bool _entendible(String s) {
+    try {
+      return Trazo.leer(jsonDecode(s)) != null;
+    } catch (_) {
+      return false; // se deja donde está, como la de otro programa
+    }
+  }
+
+  List<(int, String)>? leer(String ruta, String limpio) => _conDocumento(ruta, (doc) {
+        final l = <(int, String)>[];
+        for (var n = 0; n < _paginas(doc); n++) {
+          _conPagina(doc, n, (p) {
+            final x = _propias(p);
+            l.addAll([for (final (_, s) in x) (n, s)]);
+            for (final (i, _) in x.reversed) {
+              _bien(_quitar(p, i), 'leer');
+            }
+          });
+        }
+        if (l.isEmpty) return null;
+        _grabar(doc, limpio);
+        return l;
+      });
+
+  /// Siempre entero (2): añadir solo lo nuevo (1) pierde los cambios en las páginas que ya había.
+  void _grabar(_P doc, String ruta) {
+    final f = File(ruta).openSync(mode: FileMode.write);
+    Object? fallo;
+    final c = NativeCallable<Int Function(Pointer<_Escritor>, Pointer<Uint8>, UnsignedLong)>.isolateLocal(
+      (Pointer<_Escritor> _, Pointer<Uint8> d, int n) {
+        try {
+          f.writeFromSync(d.asTypedList(n));
+          return 1;
+        } catch (e) {
+          fallo = e;
+          return 0;
+        }
+      },
+      exceptionalReturn: 0,
+    );
+    final e = malloc<_Escritor>();
+    try {
+      e.ref
+        ..version = 1
+        ..bloque = c.nativeFunction;
+      final r = _guardar(doc, e, 2);
+      if (fallo != null) throw fallo!;
+      _bien(r, 'archivo');
+      f.flushSync();
+    } finally {
+      malloc.free(e);
+      c.close();
+      f.closeSync();
+    }
+  }
+}
+

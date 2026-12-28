@@ -13,3 +13,12 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
 - `lib/archivos.dart` + `Archivos.kt`: selector del sistema con permisos que duran; el PDF se lee de una copia en la caché.
   Android limita esos permisos: al salir algo de los recientes se devuelve el suyo (`Abridor.soltar`).
 - `[skip ci]` en los commits intermedios: no se mandan compilaciones nuevas hasta tener las pruebas del usuario.
+
+## Guardado
+
+- `sesion.dart` decide dónde: una copia por día («Vals 2026-12-28.pdf») en la carpeta de anotadas (`Ajustes.anotadas`). La copia de hoy solo se reescribe si se está trabajando sobre ella; si no, número nuevo. El original no se escribe nunca.
+- La copia se crea al primer guardado, no al primer trazo. Mientras, `recuperacion.dart` apunta cada cambio en un archivo interno.
+- `notas_pdf.dart`: PDFium por FFI. Cada trazo es una anotación Ink estándar con la clave `/TotalAtril` (JSON con puntos y presión) para poder volver a cambiarlo; al abrir se quitan del PDF de trabajo y se dibujan aparte.
+- PDFium no admite dos tareas a la vez: todo pasa por `colaPdf`. Guardado incremental no: pierde las anotaciones en páginas ya existentes.
+- `imagen_pdf.dart`: las fotos pasan a PDF con el JPEG tal cual y su orientación EXIF.
+- Android 11+ no deja elegir en el selector la raíz de la memoria ni Descargas.
