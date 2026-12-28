@@ -1,0 +1,295 @@
+package es.k4rnyx.totalatril
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.os.StatFs
+import android.os.storage.StorageManager
+import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
+import android.provider.Settings
+import android.view.WindowManager
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.util.concurrent.Executors
+
+/**
+ * Archivos y carpetas elegidos con el selector del sistema (memoria, tarjetas, pendrives, Drive…). Se conserva el
+ * permiso para volver a abrirlos desde los recientes. Los originales solo se leen: se trabaja con una copia en la caché.
+ */
+class Archivos(private val actividad: Activity) {
+    private val hilos = Executors.newFixedThreadPool(3)
+    private val principal = Handler(Looper.getMainLooper())
+    private var pendiente: MethodChannel.Result? = null
+    private val resolver get() = actividad.contentResolver
+
+    fun manejar(llamada: MethodCall, resultado: MethodChannel.Result) {
+        val id = llamada.argument<String>("id") ?: ""
+        when (llamada.method) {
+            "elegirArchivos" -> lanzar(resultado, PEDIR_ARCHIVOS, Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/pdf", "image/*"))
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                empezarEn(id)
+            })
+            "elegirCarpeta" -> lanzar(resultado, PEDIR_CARPETA, carpetaDe(llamada.argument<String>("uuid")).apply { empezarEn(id) })
+            "listar" -> enSegundoPlano(resultado) { listar(Uri.parse(id)) }
+            "preparar" -> enSegundoPlano(resultado) { preparar(Uri.parse(id)) }
+            "existe" -> enSegundoPlano(resultado) { existe(Uri.parse(id)) }
+            "soltar" -> resultado.success(soltar(Uri.parse(id)))
+            "unidades" -> enSegundoPlano(resultado) { unidades() }
+            "expulsar" -> resultado.success(abrirAjustes())
+            "pantallaEncendida" -> {
+                val f = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                if (llamada.argument<Boolean>("si") == true) actividad.window.addFlags(f) else actividad.window.clearFlags(f)
+                resultado.success(null)
+            }
+            else -> resultado.notImplemented()
+        }
+    }
+
+    fun cerrar() = hilos.shutdown()
+
+    // ---- Selector del sistema -------------------------------------------------
+
+    private fun Intent.empezarEn(id: String) {
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        if (id.isNotEmpty() && Build.VERSION.SDK_INT >= 26) {
+            val u = Uri.parse(id)
+            putExtra(DocumentsContract.EXTRA_INITIAL_URI, if (esSoloArbol(u)) documentoDe(u) else u)
+        }
+    }
+
+    /** El selector de carpetas, abierto en la unidad [uuid] si Android lo permite (desde Android 10). */
+    private fun carpetaDe(uuid: String?): Intent {
+        if (uuid != null && Build.VERSION.SDK_INT >= 29) {
+            val sm = actividad.getSystemService(Context.STORAGE_SERVICE) as StorageManager
+            sm.storageVolumes.firstOrNull { it.uuid == uuid }?.let { return it.createOpenDocumentTreeIntent() }
+        }
+        return Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+    }
+
+    private fun lanzar(resultado: MethodChannel.Result, codigo: Int, intento: Intent) {
+        pendiente?.success(null)
+        pendiente = resultado
+        try {
+            @Suppress("DEPRECATION")
+            actividad.startActivityForResult(intento, codigo)
+        } catch (e: Exception) {
+            pendiente = null
+            resultado.error("sin_selector", "Este aparato no tiene selector de archivos.", null)
+        }
+    }
+
+    fun alResultado(codigo: Int, estado: Int, datos: Intent?): Boolean {
+        if (codigo != PEDIR_ARCHIVOS && codigo != PEDIR_CARPETA) return false
+        val resultado = pendiente ?: return true
+        pendiente = null
+        if (estado != Activity.RESULT_OK || datos == null) {
+            resultado.success(null)
+            return true
+        }
+        val uris = datos.clipData?.let { c -> List(c.itemCount) { c.getItemAt(it).uri } } ?: listOfNotNull(datos.data)
+        for (u in uris) {
+            try {
+                resolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: Exception) {
+                // Algunas nubes no lo dan: se abre ahora, pero quizá no desde los recientes.
+            }
+        }
+        enSegundoPlano(resultado) { uris.map { mapOf("id" to it.toString(), "nombre" to datosDe(it).nombre) } }
+        return true
+    }
+
+    private fun enSegundoPlano(resultado: MethodChannel.Result, tarea: () -> Any?) {
+        hilos.execute {
+            try {
+                val r = tarea()
+                principal.post { resultado.success(r) }
+            } catch (e: Exception) {
+                principal.post { resultado.error("sin_acceso", e.message ?: e.javaClass.simpleName, null) }
+            }
+        }
+    }
+
+    // ---- Documentos -----------------------------------------------------------
+
+    private class Datos(val nombre: String, val tamano: Long, val fecha: Long)
+
+    /** /tree/x, sin /document/y detrás. */
+    private fun esSoloArbol(u: Uri) = u.pathSegments.let { it.size == 2 && it[0] == "tree" }
+
+    private fun documentoDe(u: Uri): Uri =
+        if (esSoloArbol(u)) DocumentsContract.buildDocumentUriUsingTree(u, DocumentsContract.getTreeDocumentId(u)) else u
+
+    private fun datosDe(uri: Uri): Datos {
+        val columnas = arrayOf(Document.COLUMN_DISPLAY_NAME, Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED)
+        resolver.query(documentoDe(uri), columnas, null, null, null)?.use { c ->
+            if (c.moveToFirst()) {
+                fun n(col: String) = c.getColumnIndex(col).let { if (it < 0 || c.isNull(it)) 0L else c.getLong(it) }
+                val i = c.getColumnIndex(Document.COLUMN_DISPLAY_NAME)
+                val nombre = if (i < 0 || c.isNull(i)) null else c.getString(i)
+                return Datos(nombre ?: "Sin nombre", n(Document.COLUMN_SIZE), n(Document.COLUMN_LAST_MODIFIED))
+            }
+        }
+        throw IllegalStateException("No se encuentra. Puede estar en una unidad desconectada.")
+    }
+
+    private fun existe(uri: Uri): Boolean = try {
+        datosDe(uri)
+        true
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun soltar(uri: Uri): Boolean = try {
+        resolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        true
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun listar(uri: Uri): List<Map<String, Any?>> {
+        val id = if (esSoloArbol(uri)) DocumentsContract.getTreeDocumentId(uri) else DocumentsContract.getDocumentId(uri)
+        val hijos = DocumentsContract.buildChildDocumentsUriUsingTree(uri, id)
+        val columnas = arrayOf(
+            Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE,
+            Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED,
+        )
+        val c = resolver.query(hijos, columnas, null, null, null)
+            ?: throw IllegalStateException("No se puede leer la carpeta.")
+        return c.use {
+            val out = ArrayList<Map<String, Any?>>(it.count)
+            while (it.moveToNext()) {
+                val tipo = it.getString(2) ?: ""
+                out.add(
+                    mapOf(
+                        "id" to DocumentsContract.buildDocumentUriUsingTree(uri, it.getString(0)).toString(),
+                        "nombre" to (it.getString(1) ?: "Sin nombre"),
+                        "carpeta" to (tipo == Document.MIME_TYPE_DIR),
+                        "tamano" to (if (it.isNull(3)) 0L else it.getLong(3)),
+                        "fecha" to (if (it.isNull(4)) 0L else it.getLong(4)),
+                    ),
+                )
+            }
+            out
+        }
+    }
+
+    /** Copia de trabajo en la caché de la app. Si el original no ha cambiado, sirve la de la otra vez. */
+    private fun preparar(uri: Uri): String {
+        val d = datosDe(uri)
+        val base = File(actividad.cacheDir, "abiertos")
+        val clave = "$uri ${d.tamano} ${d.fecha}".let { "${it.hashCode().toUInt().toString(16)}-${it.length}" }
+        val carpeta = File(base, clave)
+        val destino = File(carpeta, d.nombre.replace(Regex("[/\\\\:*?\"<>|]"), "_"))
+        // Sin fecha no se sabe si ha cambiado, y se vuelve a copiar.
+        if (d.fecha > 0 && destino.isFile && (d.tamano <= 0 || destino.length() == d.tamano)) {
+            carpeta.setLastModified(System.currentTimeMillis())
+            return destino.path
+        }
+        carpeta.mkdirs()
+        val parcial = File(carpeta, "parcial-${System.nanoTime()}")
+        try {
+            (resolver.openInputStream(documentoDe(uri)) ?: throw IllegalStateException("No se puede leer ${d.nombre}."))
+                .use { e -> parcial.outputStream().use { s -> e.copyTo(s, 1 shl 18) } }
+            if (!parcial.renameTo(destino)) throw IllegalStateException("No se puede preparar ${d.nombre}.")
+        } finally {
+            parcial.delete()
+        }
+        aligerar(base)
+        return destino.path
+    }
+
+    /** La caché no pasa de unos 300 MB: se van las copias más antiguas, menos las 30 últimas. */
+    private fun aligerar(base: File) {
+        val l = base.listFiles()?.sortedByDescending { it.lastModified() } ?: return
+        var total = 0L
+        l.forEachIndexed { i, f ->
+            total += f.listFiles()?.sumOf { it.length() } ?: 0L
+            if (i >= 30 && total > 300L * 1024 * 1024) f.deleteRecursively()
+        }
+    }
+
+    // ---- Unidades -------------------------------------------------------------
+
+    private fun unidades(): List<Map<String, Any?>> {
+        val sm = actividad.getSystemService(Context.STORAGE_SERVICE) as StorageManager
+        val lista: List<Any> = try {
+            if (Build.VERSION.SDK_INT >= 24) sm.storageVolumes.toList()
+            else (sm.javaClass.getMethod("getVolumeList").invoke(sm) as Array<*>).filterNotNull()
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val vistas = mutableSetOf<String>()
+        val out = mutableListOf<Map<String, Any?>>()
+        for (v in lista) {
+            val uuid = llamar(v, "getUuid") as? String
+            val principal = llamar(v, "isPrimary") as? Boolean ?: false
+            var ruta = if (Build.VERSION.SDK_INT >= 30) (llamar(v, "getDirectory") as? File)?.path else null
+            if (ruta == null) ruta = llamar(v, "getPath") as? String
+            if (ruta == null && uuid != null) ruta = "/storage/$uuid"
+            @Suppress("DEPRECATION")
+            if (ruta == null && principal) ruta = Environment.getExternalStorageDirectory().path
+            if (ruta == null || !vistas.add(ruta)) continue
+            val estado = llamar(v, "getState") as? String ?: try {
+                sm.javaClass.getMethod("getVolumeState", String::class.java).invoke(sm, ruta) as? String
+            } catch (_: Exception) {
+                null
+            }
+            if (estado != null && estado != Environment.MEDIA_MOUNTED && estado != Environment.MEDIA_MOUNTED_READ_ONLY) continue
+            if (estado == null && !File(ruta).exists()) continue
+            val nombre = try {
+                v.javaClass.getMethod("getDescription", Context::class.java).invoke(v, actividad) as? String
+            } catch (_: Exception) {
+                null
+            }
+            var capacidad = 0L
+            var libre = 0L
+            try {
+                val s = StatFs(ruta)
+                capacidad = s.blockCountLong * s.blockSizeLong
+                libre = s.availableBlocksLong * s.blockSizeLong
+            } catch (_: Exception) {
+            }
+            out.add(
+                mapOf(
+                    "nombre" to (nombre ?: File(ruta).name), "uuid" to uuid, "principal" to principal,
+                    "extraible" to (llamar(v, "isRemovable") as? Boolean ?: !principal),
+                    "capacidad" to capacidad, "libre" to libre,
+                ),
+            )
+        }
+        return out
+    }
+
+    private fun llamar(o: Any, metodo: String): Any? = try {
+        o.javaClass.getMethod(metodo).invoke(o)
+    } catch (_: Throwable) {
+        null
+    }
+
+    /** Una app normal no puede desmontar unidades: se abre la pantalla de almacenamiento de Android. */
+    private fun abrirAjustes(): Boolean {
+        for (a in listOf(Settings.ACTION_INTERNAL_STORAGE_SETTINGS, Settings.ACTION_MEMORY_CARD_SETTINGS, Settings.ACTION_SETTINGS)) {
+            try {
+                actividad.startActivity(Intent(a))
+                return true
+            } catch (_: Exception) {
+            }
+        }
+        return false
+    }
+
+    private companion object {
+        const val PEDIR_ARCHIVOS = 4101
+        const val PEDIR_CARPETA = 4102
+    }
+}

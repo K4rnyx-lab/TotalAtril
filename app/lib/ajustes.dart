@@ -1,0 +1,181 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+
+/// Colores principales que se pueden elegir. El primero es el de fábrica.
+const coloresTema = <(String, String, Color)>[
+  ('azul', 'Azul', Color(0xff2f6fd0)),
+  ('morado', 'Morado', Color(0xff8156c9)),
+  ('burdeos', 'Burdeos', Color(0xffa93a55)),
+  ('pizarra', 'Pizarra', Color(0xff54687e)),
+  ('caoba', 'Caoba', Color(0xff9a5b34)),
+  ('verde', 'Verde TotalTeca', Color(0xff0f766e)),
+];
+
+/// Una partitura abierta hace poco: un PDF o varias imágenes.
+class Reciente {
+  Reciente(this.ids, this.nombre, {this.pagina = 0, this.paginas = 0});
+  final List<String> ids;
+  final String nombre;
+  int pagina, paginas;
+
+  String get clave => ids.join('\n');
+
+  static Reciente? leer(Object? j) => switch (j) {
+        {'ids': final List<dynamic> ids, 'nombre': final String n} when ids.isNotEmpty && ids.every((x) => x is String) =>
+          Reciente(ids.cast(), n, pagina: _entero(j['pagina']), paginas: _entero(j['paginas'])),
+        _ => null,
+      };
+  Map<String, Object?> get json => {'ids': ids, 'nombre': nombre, 'pagina': pagina, 'paginas': paginas};
+}
+
+int _entero(Object? x) => x is int && x >= 0 ? x : 0;
+
+/// Un sitio usado hace poco. Si [carpeta], se puede recorrer; si no, es de donde salió un archivo
+/// ([id]) y se vuelve a él con el selector del sistema.
+class Ubicacion {
+  const Ubicacion(this.id, this.nombre, {required this.carpeta});
+  final String id, nombre;
+  final bool carpeta;
+
+  static Ubicacion? leer(Object? j) => switch (j) {
+        {'id': final String id, 'nombre': final String n, 'carpeta': final bool c} => Ubicacion(id, n, carpeta: c),
+        _ => null,
+      };
+  Map<String, Object?> get json => {'id': id, 'nombre': nombre, 'carpeta': carpeta};
+}
+
+/// Tema, color y recientes. Se guardan solos en ajustes.json.
+class Ajustes extends ChangeNotifier {
+  Ajustes([this._archivo]);
+
+  /// null: no se guarda nada (pruebas).
+  final File? _archivo;
+  ThemeMode _tema = ThemeMode.system;
+  String _color = coloresTema.first.$1;
+  final List<Reciente> recientes = [];
+  final List<Ubicacion> ubicaciones = [];
+  static const maxRecientes = 30, maxUbicaciones = 12;
+
+  Timer? _espera;
+  Future<void> _escritura = Future.value();
+
+  ThemeMode get tema => _tema;
+  set tema(ThemeMode t) {
+    _tema = t;
+    _cambio();
+  }
+
+  String get color => _color;
+  set color(String c) {
+    _color = c;
+    _cambio();
+  }
+
+  Color get semilla => coloresTema.firstWhere((c) => c.$1 == _color, orElse: () => coloresTema.first).$3;
+
+  static Future<Ajustes> cargar(File f) async {
+    final a = Ajustes(f);
+    try {
+      if (await f.exists()) a._leer(jsonDecode(await f.readAsString()));
+    } catch (_) {
+      // Un archivo de ajustes dañado no debe impedir que la app abra.
+    }
+    return a;
+  }
+
+  void _leer(Object? j) {
+    if (j is! Map) return;
+    _tema = ThemeMode.values.asNameMap()[j['tema']] ?? ThemeMode.system;
+    if (coloresTema.any((c) => c.$1 == j['color'])) _color = j['color'] as String;
+    if (j['recientes'] case final List<dynamic> l) recientes.addAll(l.map(Reciente.leer).nonNulls);
+    if (j['ubicaciones'] case final List<dynamic> l) ubicaciones.addAll(l.map(Ubicacion.leer).nonNulls);
+  }
+
+  /// La pone la primera, conservando la página en la que se dejó. Devuelve la que queda y las que salen por el máximo.
+  (Reciente, List<Reciente>) anotar(Reciente r) {
+    final i = recientes.indexWhere((x) => x.clave == r.clave);
+    if (i >= 0) {
+      final antes = recientes.removeAt(i);
+      r
+        ..pagina = antes.pagina
+        ..paginas = antes.paginas;
+    }
+    recientes.insert(0, r);
+    final fuera = recientes.skip(maxRecientes).toList();
+    recientes.length = recientes.length.clamp(0, maxRecientes);
+    _cambio();
+    return (r, fuera);
+  }
+
+  List<Ubicacion> anotarUbicacion(Ubicacion u) {
+    // Una carpeta que se puede recorrer vale más que «de aquí salió un archivo».
+    if (!u.carpeta) {
+      final c = ubicaciones.where((x) => x.carpeta && x.nombre == u.nombre).toList();
+      if (c.isNotEmpty) u = c.firstWhere((x) => u.id.startsWith('${x.id}/'), orElse: () => c.first);
+    }
+    final nueva = u;
+    ubicaciones
+      // Dos carpetas distintas pueden llamarse igual (en dos pendrives).
+      ..removeWhere((x) => x.id == nueva.id || (x.nombre == nueva.nombre && !(x.carpeta && nueva.carpeta)))
+      ..insert(0, nueva);
+    final fuera = ubicaciones.skip(maxUbicaciones).toList();
+    ubicaciones.length = ubicaciones.length.clamp(0, maxUbicaciones);
+    _cambio();
+    return fuera;
+  }
+
+  /// Si algo de las listas sigue necesitando el permiso de [id]: el propio archivo o uno que se abrió desde esa carpeta.
+  bool usa(String id) =>
+      ubicaciones.any((u) => u.id == id) ||
+      recientes.any((r) => r.ids.any((x) => x == id || x.startsWith('$id/')));
+
+  void quitarReciente(Reciente r) {
+    recientes.remove(r);
+    _cambio();
+  }
+
+  void quitarUbicacion(Ubicacion u) {
+    ubicaciones.remove(u);
+    _cambio();
+  }
+
+  void pagina(Reciente r, int pagina, int paginas) {
+    r
+      ..pagina = pagina
+      ..paginas = paginas;
+    _cambio();
+  }
+
+  void _cambio() {
+    notifyListeners();
+    if (_archivo == null) return;
+    _espera?.cancel();
+    _espera = Timer(const Duration(milliseconds: 500), guardar);
+  }
+
+  /// Primero a un archivo aparte: si se corta a medias, queda el anterior.
+  Future<void> guardar() {
+    _espera?.cancel();
+    final f = _archivo;
+    if (f == null) return Future.value();
+    final texto = jsonEncode({
+      'tema': _tema.name,
+      'color': _color,
+      'recientes': [for (final r in recientes) r.json],
+      'ubicaciones': [for (final u in ubicaciones) u.json],
+    });
+    return _escritura = _escritura.then((_) async {
+      try {
+        await f.parent.create(recursive: true);
+        final t = File('${f.path}.nuevo');
+        await t.writeAsString(texto, flush: true);
+        await t.rename(f.path);
+      } catch (e) {
+        debugPrint('No se han podido guardar los ajustes: $e');
+      }
+    });
+  }
+}

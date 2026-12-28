@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -21,10 +20,19 @@ enum Herramienta { lapiz, marcador, goma }
 enum Dedo { automatico, escribe, mueve }
 
 class Visor extends StatefulWidget {
-  const Visor({super.key, this.inicial});
+  const Visor({super.key, required this.inicial, this.pagina = 0, this.alCambiarPagina, this.abrirOtra});
 
-  /// Documento ya abierto (pruebas). Sin él se abre el ejemplo.
-  final Documento? inicial;
+  /// Documento ya abierto. El visor lo cierra al salir.
+  final Documento inicial;
+
+  /// Página por la que se abre.
+  final int pagina;
+
+  /// Para que Inicio recuerde por dónde se dejó.
+  final void Function(int pagina, int paginas)? alCambiarPagina;
+
+  /// Elegir otra partitura sin volver a Inicio (cambia este visor por otro).
+  final Future<void> Function()? abrirOtra;
 
   @override
   State<Visor> createState() => VisorState();
@@ -104,11 +112,7 @@ class VisorState extends State<Visor> {
   void initState() {
     super.initState();
     SchedulerBinding.instance.addTimingsCallback(_tiempos);
-    if (widget.inicial case final d?) {
-      _poner(d);
-    } else {
-      _ejemplo();
-    }
+    _poner(widget.inicial, widget.pagina);
   }
 
   @override
@@ -132,39 +136,21 @@ class VisorState extends State<Visor> {
 
   // ---- Abrir ----------------------------------------------------------------
 
-  Future<void> _ejemplo() async {
-    try {
-      final d = await rootBundle.load('assets/ejemplo.pdf');
-      final doc = await DocumentoPdf.deDatos('Ejemplo', d.buffer.asUint8List());
-      if (mounted) _poner(doc);
-    } catch (e) {
-      _error('No se ha podido abrir el ejemplo', e);
-    }
-  }
-
   Future<void> _abrir() async {
-    const partituras = XTypeGroup(
-      label: 'Partituras (PDF e imágenes)',
-      extensions: ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'bmp', 'gif'],
-      mimeTypes: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/bmp', 'image/gif'],
-    );
-    try {
-      final f = await openFiles(acceptedTypeGroups: [partituras]);
-      if (f.isEmpty || !mounted) return;
-      if (anotaciones.puedeDeshacer &&
-          !await _confirmar('¿Abrir otra partitura?',
-              'En esta prueba las anotaciones aún no se guardan: se perderán al abrir otra.', 'Abrir')) {
-        return;
-      }
-      final rutas = [for (final x in f) x.path]..sort();
-      final d = await Documento.abrir(rutas);
-      if (mounted) _poner(d);
-    } catch (e) {
-      _error('No se ha podido abrir', e);
-    }
+    final otra = widget.abrirOtra;
+    if (otra != null && await _puedeSalir('Abrir otra')) await otra();
   }
 
-  void _poner(Documento d) {
+  Future<bool> _puedeSalir(String si) async =>
+      !anotaciones.puedeDeshacer ||
+      await _confirmar('¿Salir de esta partitura?',
+          'En esta prueba las anotaciones aún no se guardan: se perderán al salir.', si);
+
+  Future<void> _salir() async {
+    if (await _puedeSalir('Salir') && mounted) Navigator.of(context).pop();
+  }
+
+  void _poner(Documento d, int primera) {
     _doc?.cerrar();
     _vaciarCache();
     lienzo
@@ -174,7 +160,7 @@ class VisorState extends State<Visor> {
     setState(() {
       _doc = d;
       anotaciones = Anotaciones();
-      pagina = 0;
+      pagina = primera.clamp(0, math.max(0, d.paginas - 1));
       mitad = _quiereMitades ? 1 : 0;
       _msPeor = 0;
       _mostrada = (-1, 0);
@@ -245,6 +231,7 @@ class VisorState extends State<Visor> {
       final img = await _imagen(doc, pagina, e);
       if (!mounted || turno != _turno) return;
       _analisis = a;
+      if (_mostrada.$1 != pagina) widget.alCambiarPagina?.call(pagina, doc.paginas);
       _mostrada = (pagina, mitad);
       lienzo
         ..quitarDetalle()
@@ -647,7 +634,9 @@ class VisorState extends State<Visor> {
       LogicalKeyboardKey.arrowLeft, LogicalKeyboardKey.arrowUp, LogicalKeyboardKey.pageUp,
       LogicalKeyboardKey.backspace, //
     ];
-    if (adelante.contains(k)) {
+    if (k == LogicalKeyboardKey.escape) {
+      _salir();
+    } else if (adelante.contains(k)) {
       pasar(1);
     } else if (atras.contains(k)) {
       pasar(-1);
@@ -674,7 +663,15 @@ class VisorState extends State<Visor> {
   // ---- Pantalla -------------------------------------------------------------
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => PopScope(
+        canPop: !anotaciones.puedeDeshacer,
+        onPopInvokedWithResult: (salio, _) {
+          if (!salio) _salir();
+        },
+        child: _pantallaEntera(),
+      );
+
+  Widget _pantallaEntera() => Scaffold(
         backgroundColor: const Color(0xff2b2f2e),
         body: SafeArea(
           child: Focus(
@@ -759,7 +756,8 @@ class VisorState extends State<Visor> {
           alignment: WrapAlignment.center,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            _boton(Icons.folder_open, 'Abrir (Ctrl+O)', _abrir),
+            _boton(Icons.home, 'Inicio (Esc)', _salir),
+            if (widget.abrirOtra != null) _boton(Icons.folder_open, 'Abrir (Ctrl+O)', _abrir),
             _boton(Icons.chevron_left, 'Anterior', () => pasar(-1)),
             Text(sitio),
             _boton(Icons.chevron_right, 'Siguiente', () => pasar(1)),

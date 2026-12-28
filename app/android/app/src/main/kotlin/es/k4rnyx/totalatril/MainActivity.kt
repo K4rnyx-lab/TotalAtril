@@ -1,15 +1,29 @@
 package es.k4rnyx.totalatril
 
-import android.os.Bundle
+import android.content.Intent
 import android.view.MotionEvent
-import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        // Con la partitura delante, la pantalla no se apaga.
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    private lateinit var archivos: Archivos
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        archivos = Archivos(this)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "totalatril/archivos")
+            .setMethodCallHandler { llamada, resultado -> archivos.manejar(llamada, resultado) }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        super.cleanUpFlutterEngine(flutterEngine)
+        archivos.cerrar()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (!archivos.alResultado(requestCode, resultCode, data)) super.onActivityResult(requestCode, resultCode, data)
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {

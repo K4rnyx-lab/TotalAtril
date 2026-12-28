@@ -1,0 +1,273 @@
+// Inicio, recientes, carpetas y ajustes. Con PDFIUM_LIB también abre partituras; CAPTURAS=carpeta guarda imágenes.
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pdfrx/pdfrx.dart';
+import 'package:totalatril/abridor.dart';
+import 'package:totalatril/ajustes.dart';
+import 'package:totalatril/archivos.dart';
+import 'package:totalatril/main.dart';
+import 'package:totalatril/visor.dart';
+
+final lib = Platform.environment['PDFIUM_LIB'];
+final capturas = Platform.environment['CAPTURAS'];
+const usb = 'content://com.android.externalstorage.documents/tree/1A2B-3C4D%3APartituras';
+
+class Falsos extends Archivos {
+  Falsos() : super.base();
+  List<Elemento>? elegidos;
+  final faltan = <String>{}, soltados = <String>[];
+  final encendida = <bool>[];
+
+  @override
+  bool get tieneUnidades => true;
+  @override
+  Future<List<Unidad>> unidades() async => const [
+        Unidad('Memoria interna', principal: true, capacidad: 32000000000, libre: 9000000000),
+        Unidad('Pendrive', uuid: '1A2B-3C4D', extraible: true, capacidad: 64000000000, libre: 41000000000),
+      ];
+  @override
+  Future<List<Elemento>?> elegirArchivos({String? desde}) async => elegidos;
+  @override
+  Future<Elemento?> elegirCarpeta({String? desde, Unidad? unidad}) async =>
+      const Elemento(usb, 'Partituras', carpeta: true);
+  @override
+  Future<List<Elemento>> listar(String carpeta) async => carpeta == usb
+      ? const [
+          Elemento('$usb/document/v10', 'Vals 10.pdf', tamano: 200000),
+          Elemento('$usb/document/v2', 'Vals 2.pdf', tamano: 90000),
+          Elemento('$usb/document/n', 'notas.txt'),
+          Elemento('$usb/document/c', 'Canción de cuna.pdf'),
+          Elemento('$usb/document/s', 'Sonatas', carpeta: true),
+        ]
+      : const [Elemento('$usb/document/s1', 'Sonata.pdf')];
+  @override
+  Future<String> preparar(String id) async {
+    if (faltan.contains(id)) throw PlatformException(code: 'x', message: 'No se encuentra.');
+    return File('assets/ejemplo.pdf').absolute.path;
+  }
+
+  @override
+  Future<bool> existe(String id) async => !faltan.contains(id);
+  @override
+  Future<void> soltar(String id) async => soltados.add(id);
+  @override
+  Future<void> pantallaEncendida(bool si) async => encendida.add(si);
+}
+
+Future<void> esperar(WidgetTester t) async {
+  for (var i = 0; i < 8; i++) {
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+    await t.pump(const Duration(milliseconds: 100));
+  }
+}
+
+/// Abrir un PDF de verdad lleva su tiempo.
+Future<void> hastaVer(WidgetTester t, Finder f) async {
+  for (var i = 0; i < 12 && f.evaluate().isEmpty; i++) {
+    await esperar(t);
+  }
+  await esperar(t);
+}
+
+Future<void> foto(WidgetTester t, String n) async {
+  if (capturas == null) return;
+  final b = t.renderObject<RenderRepaintBoundary>(find.byKey(const Key('foto')));
+  await t.runAsync(() async {
+    final d = await (await b.toImage()).toByteData(format: ui.ImageByteFormat.png);
+    File('$capturas/$n.png').writeAsBytesSync(d!.buffer.asUint8List());
+  });
+}
+
+Future<void> poner(WidgetTester t, Falsos f, Ajustes a, Size s) async {
+  t.view.physicalSize = s;
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+  await t.pumpWidget(RepaintBoundary(key: const Key('foto'), child: TotalAtril(abridor: Abridor(f, a))));
+  await esperar(t);
+}
+
+Ajustes conDatos() {
+  final a = Ajustes();
+  a.anotarUbicacion(const Ubicacion(usb, 'Tarjeta o USB › Partituras', carpeta: true));
+  a.anotarUbicacion(const Ubicacion('content://com.google.android.apps.docs.storage/document/1', 'Google Drive', carpeta: false));
+  a.anotar(Reciente(['$usb/document/perdida'], 'Nocturno perdido.pdf'));
+  a.anotar(Reciente(['content://com.google.android.apps.docs.storage/document/1'], 'Estudio de violín n.º 3.pdf'));
+  a.pagina(a.recientes.first, 2, 4);
+  return a;
+}
+
+void main() {
+  setUpAll(() async {
+    if (lib != null) {
+      Pdfrx.pdfiumModulePath = lib;
+      await pdfrxInitialize();
+    }
+    // Letra de verdad en las capturas.
+    final f = Platform.environment['FUENTES'];
+    if (f != null) {
+      for (final (n, a) in [('Roboto', 'Roboto-Regular.ttf'), ('MaterialIcons', 'MaterialIcons-Regular.otf')]) {
+        await (FontLoader(n)..addFont(Future.value(ByteData.sublistView(File('$f/$a').readAsBytesSync())))).load();
+      }
+    }
+  });
+
+  test('nombres, lugares y búsqueda', () {
+    final l = ['Vals 10.pdf', 'vals 2.pdf', 'Álbum.pdf']..sort(compararNombres);
+    expect(l, ['Álbum.pdf', 'vals 2.pdf', 'Vals 10.pdf']);
+    expect(coincide('Canción de Cuna.pdf', 'cuna cancion'), isTrue);
+    expect(coincide('Canción de Cuna.pdf', 'cuna vals'), isFalse);
+    expect(lugarDe(usb), 'Tarjeta o USB › Partituras');
+    expect(lugarDe('content://com.android.externalstorage.documents/document/primary%3AM%C3%BAsica%2FBach%2Fa.pdf'),
+        'Memoria interna › Música › Bach');
+    expect(lugarDe('$usb/document/1A2B-3C4D%3APartituras%2FBach%2Fa.pdf'), 'Tarjeta o USB › Partituras › Bach');
+    expect(lugarDe(r'D:\Musica\a.pdf'), r'D:\Musica');
+    expect(tamanoTexto(1536), '1,5 KB');
+  });
+
+  test('los ajustes se guardan, y uno dañado no impide abrir', () async {
+    final d = Directory.systemTemp.createTempSync('atril');
+    addTearDown(() => d.deleteSync(recursive: true));
+    final f = File('${d.path}/ajustes.json');
+    final a = await Ajustes.cargar(f);
+    a
+      ..tema = ThemeMode.dark
+      ..color = 'caoba'
+      ..anotar(Reciente(['x'], 'X.pdf'));
+    a.pagina(a.recientes.first, 3, 9);
+    a.anotarUbicacion(const Ubicacion('y', 'Y', carpeta: true));
+    await a.guardar();
+    final b = await Ajustes.cargar(f);
+    expect((b.tema, b.color, b.recientes.single.pagina, b.ubicaciones.single.nombre), (ThemeMode.dark, 'caoba', 3, 'Y'));
+    f.writeAsStringSync('{"tema": 3, "recientes": [{"ids": []}, 5], "color": "x"');
+    expect((await Ajustes.cargar(f)).recientes, isEmpty);
+    f.writeAsStringSync('{"tema": 3, "recientes": [{"ids": []}, 5], "color": "x"}');
+    expect((await Ajustes.cargar(f)).color, 'azul');
+  });
+
+  test('recientes: sin repetir, con su página y con un máximo', () {
+    final a = Ajustes();
+    for (var i = 0; i < 32; i++) {
+      a.anotar(Reciente(['$i'], '$i'));
+    }
+    expect(a.recientes.length, Ajustes.maxRecientes);
+    a.pagina(a.recientes[4], 5, 8);
+    final r = a.recientes[4];
+    final (q, fuera) = a.anotar(Reciente(r.ids, r.nombre));
+    expect((a.recientes.length, a.recientes.first.pagina, fuera.length), (30, 5, 0));
+    expect(q, a.recientes.first);
+    // Dos pendrives con una carpeta del mismo nombre.
+    a.anotarUbicacion(const Ubicacion('p1', 'USB › Música', carpeta: true));
+    a.anotarUbicacion(const Ubicacion('p2', 'USB › Música', carpeta: true));
+    a.anotarUbicacion(const Ubicacion('p2/document/z', 'USB › Música', carpeta: false));
+    expect([for (final u in a.ubicaciones) u.id], containsAll(['p1', 'p2']));
+    expect(a.usa('p2'), isTrue);
+  });
+
+  for (final (n, s) in const [
+    ('tableta', Size(1280, 752)), ('tableta-vertical', Size(800, 1232)), //
+    ('movil', Size(360, 780)), ('movil-horizontal', Size(780, 360)), //
+  ]) {
+    testWidgets('inicio cabe: $n', (t) async {
+      final f = Falsos()..faltan.add('$usb/document/perdida');
+      await poner(t, f, conDatos(), s);
+      expect(find.textContaining('página 3 de 4'), findsOneWidget);
+      expect(find.textContaining('No se encuentra'), findsOneWidget);
+      await foto(t, 'inicio-$n');
+      await t.tap(find.byTooltip('Tema y color'));
+      await esperar(t);
+      await t.tap(find.text('Oscuro'));
+      await esperar(t);
+      expect(Theme.of(t.element(find.byType(AlertDialog))).brightness, Brightness.dark);
+      await foto(t, 'tema-$n');
+      await t.tap(find.text('Listo'));
+      await esperar(t);
+      await foto(t, 'oscuro-$n');
+    });
+  }
+
+  testWidgets('quitar un reciente pide confirmación y suelta su permiso', (t) async {
+    final f = Falsos();
+    final a = conDatos();
+    await poner(t, f, a, const Size(800, 1232));
+    await t.tap(find.byTooltip('Quitar de la lista').at(1));
+    await esperar(t);
+    await t.tap(find.text('Cancelar'));
+    await esperar(t);
+    expect(a.recientes.length, 2);
+    await t.tap(find.byTooltip('Quitar de la lista').at(1));
+    await esperar(t);
+    await t.tap(find.text('Quitar'));
+    await esperar(t);
+    expect(a.recientes.length, 1);
+    expect(f.soltados, ['$usb/document/perdida']);
+  });
+
+  testWidgets('carpeta: orden, búsqueda, subcarpeta y volver', (t) async {
+    await poner(t, Falsos(), Ajustes(), const Size(800, 1232));
+    await t.tap(find.text('Pendrive'));
+    await esperar(t);
+    expect(find.text('notas.txt'), findsNothing);
+    expect(t.getTopLeft(find.text('Sonatas')).dy, lessThan(t.getTopLeft(find.text('Vals 2.pdf')).dy));
+    expect(t.getTopLeft(find.text('Vals 2.pdf')).dy, lessThan(t.getTopLeft(find.text('Vals 10.pdf')).dy));
+    await foto(t, 'carpeta');
+    await t.enterText(find.byType(TextField), 'cuna cancion');
+    await t.pump();
+    expect(find.byType(ListTile), findsOneWidget);
+    await t.tap(find.byTooltip('Quitar la búsqueda'));
+    await t.pump();
+    await t.tap(find.text('Sonatas'));
+    await esperar(t);
+    expect(find.text('Sonata.pdf'), findsOneWidget);
+    await t.binding.handlePopRoute();
+    await esperar(t);
+    expect(find.text('Vals 2.pdf'), findsOneWidget);
+    await t.binding.handlePopRoute();
+    await esperar(t);
+    expect(find.text('Ubicaciones recientes'), findsOneWidget);
+    expect(find.text('Tarjeta o USB › Partituras'), findsOneWidget);
+  });
+
+  testWidgets('abrir, pasar página, volver y seguir por donde estaba', skip: lib == null, (t) async {
+    final f = Falsos()..elegidos = const [Elemento('content://com.dropbox.x/document/9', 'Mi vals.pdf')];
+    final a = Ajustes();
+    await poner(t, f, a, const Size(800, 1232));
+    await t.tap(find.text('Abrir partitura'));
+    await hastaVer(t, find.byType(Visor));
+    expect(find.byType(Visor), findsOneWidget);
+    expect(f.encendida, [true]);
+    await t.tapAt(const Offset(760, 600));
+    await esperar(t);
+    expect(t.state<VisorState>(find.byType(Visor)).pagina, 1);
+    await t.tap(find.byTooltip('Inicio (Esc)'));
+    await esperar(t);
+    expect(f.encendida, [true, false]);
+    expect(find.textContaining('Dropbox · página 2 de 4'), findsOneWidget);
+    await t.tap(find.text('Mi vals.pdf'));
+    await hastaVer(t, find.byType(Visor));
+    expect(t.state<VisorState>(find.byType(Visor)).pagina, 1);
+    // Otra, desde el visor: un solo visor, y al volver se llega a Inicio.
+    f.elegidos = const [Elemento('content://com.dropbox.x/document/10', 'Otra.pdf')];
+    await t.tap(find.byTooltip('Abrir (Ctrl+O)'));
+    for (var i = 0; i < 12 && a.recientes.first.nombre != 'Otra.pdf'; i++) {
+      await esperar(t);
+    }
+    await esperar(t);
+    expect(f.encendida.last, isTrue);
+    expect(a.recientes.first.nombre, 'Otra.pdf');
+    expect(t.state<VisorState>(find.byType(Visor)).pagina, 0);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await esperar(t);
+    expect(find.text('Archivos recientes'), findsOneWidget);
+    // Una que ya no está: aviso, y se sigue en Inicio.
+    f.faltan.add('content://com.dropbox.x/document/9');
+    await t.tap(find.text('Mi vals.pdf'));
+    await esperar(t);
+    expect(find.textContaining('No se ha podido abrir «Mi vals.pdf»'), findsOneWidget);
+    expect(find.byType(Visor), findsNothing);
+  });
+}

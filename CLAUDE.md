@@ -9,3 +9,7 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
   código, sin novedades posteriores a Dart 3.8; comprobar `flutter analyze` y las pruebas con las dos versiones.
 - Los trazos se guardan en puntos de la página; `Encaje` y `Zoom` (lib/vista.dart) los llevan a la pantalla.
 - `MainActivity.kt` traduce las acciones propias de Samsung (211 a 214) del botón del S Pen en Android antiguos.
+- Aspecto como el de TotalTeca, con azul de fábrica y color elegible (`lib/ajustes.dart`). Icono: `app/assets/totalatril.svg`.
+- `lib/archivos.dart` + `Archivos.kt`: selector del sistema con permisos que duran; el PDF se lee de una copia en la caché.
+  Android limita esos permisos: al salir algo de los recientes se devuelve el suyo (`Abridor.soltar`).
+- `[skip ci]` en los commits intermedios: no se mandan compilaciones nuevas hasta tener las pruebas del usuario.
