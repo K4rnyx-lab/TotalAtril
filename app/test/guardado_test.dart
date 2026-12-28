@@ -332,8 +332,52 @@ void main() {
     await hasta(t, () => find.byType(Visor).evaluate().isNotEmpty);
     expect(t.state<VisorState>(find.byType(Visor)).anotaciones.todos.length, 1);
     // Sin cambios se sale sin preguntar.
-    await t.tap(find.byTooltip('Inicio (Esc)'));
-    await hasta(t, () => find.byType(Visor).evaluate().isEmpty);
+    Future<void> salir() async {
+      await t.tap(find.byTooltip('Inicio (Esc)'));
+      await hasta(t, () => find.byType(Visor).evaluate().isEmpty);
+    }
+
+    int trazos() => t.state<VisorState>(find.byType(Visor)).anotaciones.todos.length;
+    await salir();
+    expect(a.abrirAnotada, isNull);
+    // Marcar la casilla y cancelar no recuerda nada.
+    await t.tap(find.text('Vals.pdf'));
+    await hasta(t, () => ve('Tiene una copia anotada'));
+    await t.tap(find.text('No volver a preguntar'));
+    await t.pump();
+    await t.tap(find.text('Cancelar'));
+    await hasta(t, () => !ve('Tiene una copia anotada'));
+    expect(a.abrirAnotada, isNull);
+    // Marcarla y elegir el original: la siguiente vez se abre solo.
+    await t.tap(find.text('Vals.pdf'));
+    await hasta(t, () => ve('Tiene una copia anotada'));
+    await t.tap(find.text('No volver a preguntar'));
+    await t.pump();
+    await t.tap(find.text('Abrir el original'));
+    await hasta(t, () => find.byType(Visor).evaluate().isNotEmpty);
+    expect((a.abrirAnotada, trazos()), (false, 0));
+    await salir();
+    await t.tap(find.text('Vals.pdf'));
+    await hasta(t, () => find.byType(Visor).evaluate().isNotEmpty);
+    expect(trazos(), 0);
+    await salir();
+    // Se cambia en Ajustes.
+    Future<void> ajuste(String s) async {
+      await t.tap(find.byTooltip('Ajustes'));
+      await hasta(t, () => ve('Preguntar siempre'));
+      await t.tap(find.text(s));
+      await t.pump();
+      await t.tap(find.text('Listo'));
+      await hasta(t, () => !ve('Listo'));
+    }
+
+    await ajuste('Abrir la anotada');
+    await t.tap(find.text('Vals.pdf'));
+    await hasta(t, () => find.byType(Visor).evaluate().isNotEmpty);
+    expect(trazos(), 1);
+    await salir();
+    await ajuste('Preguntar siempre');
+    expect(a.abrirAnotada, isNull);
     expect(recuperacion.existsSync() ? recuperacion.listSync() : const [], isEmpty);
     expect(a.ubicaciones.map((u) => u.nombre), contains('Bach anotadas'));
   });

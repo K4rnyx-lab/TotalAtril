@@ -453,6 +453,21 @@ class DialogoAjustes extends StatelessWidget {
                   child: Text(ajustes.anotadas == null ? 'Elegir' : 'Cambiar'),
                 ),
               ),
+              const SizedBox(height: 4),
+              const Text('Si una partitura tiene copia anotada:'),
+              const SizedBox(height: 4),
+              Wrap(spacing: 8, runSpacing: 4, children: [
+                for (final (v, t) in const [
+                  (null, 'Preguntar siempre'),
+                  (true, 'Abrir la anotada'),
+                  (false, 'Abrir el original'),
+                ])
+                  ChoiceChip(
+                    label: Text(t),
+                    selected: ajustes.abrirAnotada == v,
+                    onSelected: (_) => ajustes.abrirAnotada = v,
+                  ),
+              ]),
             ]),
           ),
           actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Listo'))],

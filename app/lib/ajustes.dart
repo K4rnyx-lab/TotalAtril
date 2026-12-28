@@ -83,6 +83,14 @@ class Ajustes extends ChangeNotifier {
     _cambio();
   }
 
+  /// Con una copia anotada: true la abre, false abre el original, null pregunta.
+  bool? _abrirAnotada;
+  bool? get abrirAnotada => _abrirAnotada;
+  set abrirAnotada(bool? v) {
+    _abrirAnotada = v;
+    _cambio();
+  }
+
   /// Ya se ofreció crear la carpeta y se dejó para más tarde.
   bool _carpetaOfrecida = false;
   bool get carpetaOfrecida => _carpetaOfrecida;
@@ -134,6 +142,7 @@ class Ajustes extends ChangeNotifier {
     if (coloresTema.any((c) => c.$1 == j['color'])) _color = j['color'] as String;
     if (j['recientes'] case final List<dynamic> l) recientes.addAll(l.map(Reciente.leer).nonNulls);
     _anotadas = Ubicacion.leer(j['anotadas']);
+    if (j['abrirAnotada'] case final bool v) _abrirAnotada = v;
     _carpetaOfrecida = j['carpetaOfrecida'] == true;
     if (j['copias'] case final Map<dynamic, dynamic> m) {
       for (final MapEntry(:key, :value) in m.entries) {
@@ -217,6 +226,7 @@ class Ajustes extends ChangeNotifier {
       'tema': _tema.name,
       'color': _color,
       'anotadas': _anotadas?.json,
+      'abrirAnotada': ?_abrirAnotada,
       'carpetaOfrecida': _carpetaOfrecida,
       'copias': {for (final MapEntry(:key, :value) in _copias.entries) key: value.json},
       'recientes': [for (final r in recientes) r.json],

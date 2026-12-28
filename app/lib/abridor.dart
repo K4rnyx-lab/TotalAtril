@@ -47,7 +47,7 @@ class Abridor {
           // Es la propia copia: se abre sin más.
         } else if (await archivos.existe(c.id)) {
           if (!nav.mounted) return;
-          final seguir = await _cual(nav, r, c);
+          final seguir = ajustes.abrirAnotada ?? await _cual(nav, c);
           if (seguir == null) return;
           if (seguir) copia = c;
         } else {
@@ -86,18 +86,37 @@ class Abridor {
   }
 
   /// true: seguir con la anotada. false: el original. null: nada.
-  static Future<bool?> _cual(NavigatorState nav, Reciente r, Copia c) => showDialog<bool>(
-        context: nav.context,
-        builder: (d) => AlertDialog(
+  Future<bool?> _cual(NavigatorState nav, Copia c) async {
+    var recordar = false;
+    final r = await showDialog<bool>(
+      context: nav.context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, pon) => AlertDialog(
           title: const Text('Tiene una copia anotada'),
-          content: Text('¿Quieres seguir con «${c.nombre}» o abrir el original, sin anotaciones?'),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('¿Quieres seguir con «${c.nombre}» o abrir el original, sin anotaciones?'),
+            const SizedBox(height: 8),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: const Text('No volver a preguntar'),
+              subtitle: const Text('Se puede cambiar en Ajustes.'),
+              value: recordar,
+              onChanged: (v) => pon(() => recordar = v!),
+            ),
+          ]),
           actions: [
             TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancelar')),
             TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Abrir el original')),
             FilledButton(autofocus: true, onPressed: () => Navigator.pop(d, true), child: const Text('Seguir con la anotada')),
           ],
         ),
-      );
+      ),
+    );
+    // Si se cancela no se recuerda nada.
+    if (r != null && recordar) ajustes.abrirAnotada = r;
+    return r;
+  }
 
   /// Al empezar: lo que se quedó sin guardar.
   Future<void> ofrecerRecuperar(NavigatorState nav) async {
