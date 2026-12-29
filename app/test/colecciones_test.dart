@@ -263,6 +263,36 @@ void main() {
     expect(find.textContaining('No se ha podido compartir'), findsOneWidget);
   });
 
+  testWidgets('con la letra del sistema muy grande no se desborda', (t) async {
+    t.platformDispatcher.textScaleFactorTestValue = 1.8;
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    final a = Ajustes()..colecciones.add(Coleccion('Concierto de primavera', [Pieza(Reciente(['x/1'], 'Kyrie.pdf'))]));
+    await poner(t, Carpeta(), a, const Size(360, 780));
+    await t.ensureVisible(find.text('Concierto de primavera'));
+    await t.pump();
+    await t.tap(find.text('Concierto de primavera'));
+    await esperar(t);
+    await t.tap(find.byTooltip('Opciones de la pieza 1'));
+    await esperar(t);
+    expect(t.takeException(), isNull);
+    await t.binding.handlePopRoute();
+    await esperar(t);
+    await t.binding.handlePopRoute();
+    await esperar(t);
+    await t.ensureVisible(find.text('Pendrive'));
+    await t.pump();
+    await t.tap(find.text('Pendrive'));
+    await esperar(t);
+    await t.tap(casilla('Vals 2.pdf'));
+    await t.pump();
+    await foto(t, 'c-grande');
+    await t.ensureVisible(find.byTooltip('Opciones de Vals 2.pdf'));
+    await t.pump();
+    await t.tap(find.byTooltip('Opciones de Vals 2.pdf'));
+    await esperar(t);
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('se guardan y se vuelven a leer', (t) async {
     await t.runAsync(() async {
       final d = Directory.systemTemp.createTempSync('atril');

@@ -311,7 +311,7 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
             }
           ),
       ])
-        PopupMenuItem(value: f, child: Row(children: [Dibujo(d), const SizedBox(width: 12), Text(x)])),
+        PopupMenuItem(value: f, child: Row(children: [Dibujo(d), const SizedBox(width: 12), Flexible(child: Text(x))])),
     ];
   }
 

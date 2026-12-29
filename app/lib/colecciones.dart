@@ -245,7 +245,7 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
                 ('card_index_dividers', 'Ordenar por nombre', _ordenar),
                 ('wastebasket', 'Eliminar la colección', _eliminar),
               ])
-                PopupMenuItem(value: f, child: Row(children: [Dibujo(d), const SizedBox(width: 12), Text(x)])),
+                PopupMenuItem(value: f, child: Row(children: [Dibujo(d), const SizedBox(width: 12), Flexible(child: Text(x))])),
             ],
           ),
         ],
@@ -363,7 +363,7 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
                 ('round_pushpin', 'Mostrar ubicación', () => widget.abridor.mostrarUbicacion(Navigator.of(context), p.partitura)),
                 ('wastebasket', 'Quitar de la colección', () => _quitar([p])),
               ])
-                PopupMenuItem(value: f, child: Row(children: [Dibujo(d), const SizedBox(width: 12), Text(x)])),
+                PopupMenuItem(value: f, child: Row(children: [Dibujo(d), const SizedBox(width: 12), Flexible(child: Text(x))])),
             ],
           ),
           ReorderableDragStartListener(
