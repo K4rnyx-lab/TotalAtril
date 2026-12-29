@@ -233,7 +233,7 @@ class _InicioState extends State<Inicio> {
     final l = [
       _tarjeta('open_book', 'Abrir partitura', 'PDF, fotos, Word o texto.', bajo, () => widget.abridor.elegir(nav), estrecha: estrecha),
       _tarjeta('open_file_folder', 'Abrir carpeta', 'También tarjetas y pendrives.', bajo, _elegirCarpeta, estrecha: estrecha),
-      _tarjeta('escaner', 'Escanear', 'Desde tu impresora, por la wifi.', bajo, () => unawaited(widget.abridor.escanearYAbrir(nav)), estrecha: estrecha),
+      _tarjeta('escaner', 'Escanear', 'Con la cámara o la impresora.', bajo, () => unawaited(widget.abridor.escanearYAbrir(nav)), estrecha: estrecha),
     ];
     Widget fila(List<Widget> l) => IntrinsicHeight(
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

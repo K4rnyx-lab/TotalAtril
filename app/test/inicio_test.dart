@@ -32,7 +32,7 @@ class Falsos extends Archivos {
         Unidad('Pendrive', uuid: '1A2B-3C4D', extraible: true, capacidad: 64000000000, libre: 41000000000),
       ];
   @override
-  Future<List<Elemento>?> elegirArchivos({String? desde}) async => elegidos;
+  Future<List<Elemento>?> elegirArchivos({String? desde, bool imagenes = false}) async => elegidos;
   @override
   Future<Elemento?> elegirCarpeta({String? desde, Unidad? unidad, bool escribir = false}) async =>
       const Elemento(usb, 'Partituras', carpeta: true);

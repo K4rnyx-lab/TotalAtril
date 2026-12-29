@@ -12,6 +12,7 @@ import 'busqueda.dart';
 import 'columnas.dart';
 import 'escaner.dart' show ComoEscanear, Escaner;
 import 'esfera.dart';
+import 'limpiar.dart' show ComoFoto;
 import 'coleccion.dart';
 import 'hojas.dart' show Impresion;
 import 'instrumentos.dart';
@@ -340,6 +341,13 @@ class Ajustes extends ChangeNotifier {
     _cambio();
   }
 
+  ComoFoto _comoFoto = const ComoFoto();
+  ComoFoto get comoFoto => _comoFoto;
+  set comoFoto(ComoFoto c) {
+    _comoFoto = c;
+    _cambio();
+  }
+
   Ubicacion? _escaneadas;
   Ubicacion? get escaneadas => _escaneadas;
   set escaneadas(Ubicacion? u) {
@@ -518,6 +526,7 @@ class Ajustes extends ChangeNotifier {
     _impresion = Impresion.leer(j['impresion']);
     _escaner = Escaner.leer(j['escaner']);
     _comoEscanear = ComoEscanear.leer(j['comoEscanear']);
+    _comoFoto = ComoFoto.leer(j['comoFoto']);
     _escaneadas = Ubicacion.leer(j['escaneadas']);
     _verNumero = VerNumero.values.asNameMap()[j['verNumero']] ?? VerNumero.siFalta;
     _numeroCuenta = j['numeroCuenta'] == true;
@@ -714,6 +723,7 @@ class Ajustes extends ChangeNotifier {
       'impresion': _impresion.json,
       if (_escaner case final e?) 'escaner': e.json,
       'comoEscanear': _comoEscanear.json,
+      'comoFoto': _comoFoto.json,
       if (_escaneadas case final u?) 'escaneadas': u.json,
       'verNumero': _verNumero.name,
       'numeroCuenta': _numeroCuenta,

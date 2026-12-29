@@ -17,6 +17,7 @@ import android.os.Vibrator
 import android.os.storage.StorageManager
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
+import android.provider.MediaStore
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.core.content.FileProvider
@@ -43,7 +44,8 @@ class Archivos(private val actividad: Activity) {
             "elegirArchivos" -> lanzar(resultado, PEDIR_ARCHIVOS, Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "*/*"
-                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(
+                val fotos = llamada.argument<Boolean>("imagenes") == true
+                if (fotos) type = "image/*" else putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(
                     "application/pdf", "image/*", "text/plain", "application/msword", DOCX,
                     "application/vnd.ms-word.document.macroenabled.12",
                     // Los .cho no tienen tipo propio.
@@ -52,6 +54,18 @@ class Archivos(private val actividad: Activity) {
                 putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                 empezarEn(id)
             })
+            "foto" -> {
+                // La cámara solo puede escribir en este archivo; luego se lleva a donde lo quiere la aplicación.
+                val f = File(File(actividad.cacheDir, "camara").apply { mkdirs() }, "foto.jpg").apply { delete() }
+                val uri = FileProvider.getUriForFile(actividad, "${actividad.packageName}.compartir", f)
+                destinoFoto = File(llamada.argument<String>("ruta")!!)
+                lanzar(resultado, PEDIR_FOTO, Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+                    putExtra(MediaStore.EXTRA_OUTPUT, uri)
+                    // Las versiones antiguas solo pasan el permiso con el ClipData.
+                    clipData = ClipData.newRawUri("", uri)
+                    addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }, "Este aparato no tiene una aplicación de cámara.")
+            }
             "elegirCarpeta" -> lanzar(resultado, PEDIR_CARPETA, carpetaDe(llamada.argument<String>("uuid")).apply {
                 empezarEn(id)
                 if (llamada.argument<Boolean>("escribir") == true) addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
@@ -132,7 +146,11 @@ class Archivos(private val actividad: Activity) {
         return Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
     }
 
-    private fun lanzar(resultado: MethodChannel.Result, codigo: Int, intento: Intent) {
+    private var destinoFoto: File? = null
+
+    private fun lanzar(
+        resultado: MethodChannel.Result, codigo: Int, intento: Intent, sin: String = "Este aparato no tiene selector de archivos.",
+    ) {
         pendiente?.success(null)
         pendiente = resultado
         try {
@@ -140,11 +158,27 @@ class Archivos(private val actividad: Activity) {
             actividad.startActivityForResult(intento, codigo)
         } catch (e: Exception) {
             pendiente = null
-            resultado.error("sin_selector", "Este aparato no tiene selector de archivos.", null)
+            resultado.error("sin_selector", sin, null)
         }
     }
 
     fun alResultado(codigo: Int, estado: Int, datos: Intent?): Boolean {
+        if (codigo == PEDIR_FOTO) {
+            val resultado = pendiente ?: return true
+            pendiente = null
+            val f = File(File(actividad.cacheDir, "camara"), "foto.jpg")
+            val destino = destinoFoto
+            if (estado != Activity.RESULT_OK || destino == null || f.length() == 0L) {
+                resultado.success(false)
+            } else {
+                enSegundoPlano(resultado) {
+                    f.copyTo(destino, overwrite = true)
+                    f.delete()
+                    true
+                }
+            }
+            return true
+        }
         if (codigo != PEDIR_ARCHIVOS && codigo != PEDIR_CARPETA && codigo != PEDIR_DESTINO) return false
         val resultado = pendiente ?: return true
         pendiente = null
@@ -553,6 +587,7 @@ class Archivos(private val actividad: Activity) {
         const val PEDIR_ARCHIVOS = 4101
         const val PEDIR_CARPETA = 4102
         const val PEDIR_DESTINO = 4103
+        const val PEDIR_FOTO = 4105
         const val PEDIR_MICRO = 7104
         const val PDF = "application/pdf"
         const val DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"

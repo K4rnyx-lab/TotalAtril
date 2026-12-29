@@ -212,7 +212,7 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
     try {
       if (r == 'escanear') {
         final e = await widget.abridor.escanear(nav, para: c.nombre);
-        if (e != null) _cambiar(() => c.piezas.add(Pieza(Reciente([e.id], e.nombre))));
+        if (e != null) _cambiar(() => c.piezas.add(Pieza(e)));
       } else if (r == 'archivos') {
         final l = [...?await widget.abridor.archivos.elegirArchivos()]
           ..sort((a, b) => compararNombres(a.nombre, b.nombre));

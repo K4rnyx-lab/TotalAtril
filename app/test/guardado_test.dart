@@ -39,7 +39,7 @@ class Disco extends ArchivosDisco {
   List<Elemento>? elegidos;
   Elemento? destino, carpeta;
   @override
-  Future<List<Elemento>?> elegirArchivos({String? desde}) async => elegidos;
+  Future<List<Elemento>?> elegirArchivos({String? desde, bool imagenes = false}) async => elegidos;
   @override
   Future<Elemento?> elegirDestino(String nombre, {String? desde}) async => destino;
   @override

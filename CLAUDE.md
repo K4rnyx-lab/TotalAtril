@@ -132,10 +132,11 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
   `Indice.renombrado` lo ponen al día en todo lo apuntado. Una lista nueva que guarde direcciones de archivos debe añadirse ahí.
 - **Escanear** (`escanear.dart`): `escaner.dart` habla eSCL (AirPrint, Mopria) y WSD (Windows), sin nada de la marca, y
   `buscar_escaner.dart` encuentra los aparatos por mDNS y WS-Discovery. Se prueba con una impresora simulada en
-  `escaner_test.dart`; con aparatos de verdad, sin confirmar. INTERNET en el manifiesto es solo para esto.
+  `escaner_test.dart`; con aparatos de verdad, sin confirmar. INTERNET en el manifiesto es solo para esto. Con la cámara (la del
+  sistema): `limpiar.dart` busca la hoja, la endereza y blanquea; `jpeg.dart` escribe JPEG y PNG; `taller.dart` guarda la sesión, por si
+  Android cierra la aplicación durante la foto; `esquinas.dart`, el ajuste a mano. Las fotos de `test/fotos` están hechas con el ordenador.
 - **Aceptado el 29/12/2026, en este orden**: ficha de cada partitura (autor, tonalidad, estilo, instrumento, dificultad, duración;
-  columnas, filtros y rellenar varias a la vez); escanear con la cámara (detectar bordes, corregir esquinas, varias hojas) y limpiar
-  fotos y escaneos sin tocar el original; repeticiones y saltos (D.C., Segno,
+  columnas, filtros y rellenar varias a la vez); repeticiones y saltos (D.C., Segno,
   Coda, casillas) con toque o pedal; compás y bpm de cada partitura; copia de todos los ajustes en un archivo que se pueda guardar y
   compartir entre aparatos, como las partituras; audio unido a la partitura (más lento sin cambiar el tono, repetir un trozo);
   grabarse tocando; duración del concierto con pausas y reloj.

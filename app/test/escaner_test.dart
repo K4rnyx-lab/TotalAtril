@@ -14,6 +14,7 @@ import 'package:totalatril/documento.dart';
 import 'package:totalatril/escanear.dart';
 import 'package:totalatril/escaner.dart';
 import 'package:totalatril/imagen_pdf.dart';
+import 'package:totalatril/taller.dart';
 
 import 'cabe.dart';
 import 'fuentes_de_prueba.dart';
@@ -336,7 +337,8 @@ void main() {
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);
       final d = Directory.systemTemp.createTempSync('esc'), a = Ajustes();
-      Elemento? sale;
+      Taller.base = Directory('${d.path}/taller');
+      Reciente? sale;
       var hay = false;
       await t.pumpWidget(RepaintBoundary(
           key: const Key('foto'),
@@ -345,7 +347,7 @@ void main() {
               theme: ThemeData(colorSchemeSeed: const Color(0xff0057b8)),
               home: Builder(
                   builder: (c) => TextButton(
-                      onPressed: () async => sale = await Navigator.of(c).push(MaterialPageRoute<Elemento>(
+                      onPressed: () async => sale = await Navigator.of(c).push(MaterialPageRoute<Reciente>(
                           builder: (_) => PantallaEscanear(archivos: _Disco(d), ajustes: a, buscador: () => _Busca(i, hay)))),
                       child: const Text('ir'))))));
       Future<void> tocar(Finder f) async {
@@ -377,6 +379,13 @@ void main() {
       await pasa(t, 14);
       expect(find.text('2 de 2'), findsOneWidget);
       await tocar(find.byTooltip('Moverla antes'));
+      await tocar(find.byTooltip('Mejorar la hoja'));
+      await tocar(find.byTooltip('Aspecto'));
+      await tocar(find.text('Limpia, en grises'));
+      await foto(t, 'es_${n}_mejorar');
+      await tocar(find.text('Listo'));
+      await pasa(t, 14);
+      expect([for (final h in t.state<PantallaEscanearState>(find.byType(PantallaEscanear)).hojas) h.hecha != null], [true, false]);
       await tocar(find.byTooltip('Girar la hoja'));
       await foto(t, 'es_${n}_dos');
       // No se sale sin avisar.
@@ -392,7 +401,7 @@ void main() {
       }
       expect((sale?.nombre, a.escaneadas?.id, a.comoEscanear.origen), ('Vals de ana.pdf', d.path, Origen.alimentador));
       await t.runAsync(() async {
-        final doc = await Documento.abrir([sale!.id]);
+        final doc = await Documento.abrir([...sale!.ids]);
         // A 300 ppp, la hoja de prueba es pequeña: 850 × 1100 puntos.
         expect((doc.paginas, doc.tamano(0).width.round(), doc.tamano(1).width.round()), (2, 264, 204));
         doc.cerrar();

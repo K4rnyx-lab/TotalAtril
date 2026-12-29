@@ -253,8 +253,8 @@ class Abridor {
     }
   }
 
-  /// Escanea a un PDF en la carpeta que se elija. null si no se guarda.
-  Future<Elemento?> escanear(NavigatorState nav, {String? para}) => nav.push(MaterialPageRoute<Elemento>(
+  /// Escanea a la carpeta que se elija. null si no se guarda.
+  Future<Reciente?> escanear(NavigatorState nav, {String? para}) => nav.push(MaterialPageRoute<Reciente>(
       builder: (_) => PantallaEscanear(archivos: archivos, ajustes: ajustes, para: para)));
 
   /// Desde Inicio: lo escaneado se puede abrir enseguida.
@@ -272,7 +272,7 @@ class Abridor {
         ],
       ),
     );
-    if (abrirla == true && nav.mounted) await abrir(nav, Reciente([e.id], e.nombre));
+    if (abrirla == true && nav.mounted) await abrir(nav, e);
   }
 
   Future<void> _pantallaImprimir(NavigatorState nav, ParaImprimir que) =>

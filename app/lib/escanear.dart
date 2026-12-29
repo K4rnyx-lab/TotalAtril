@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 import 'abridor.dart';
@@ -11,24 +12,16 @@ import 'buscar_escaner.dart';
 import 'campo.dart';
 import 'colecciones.dart' show pedirTexto;
 import 'dibujo.dart';
-import 'notas_pdf.dart' show colaPdf;
 import 'escaner.dart';
-import 'imagen_pdf.dart';
+import 'esquinas.dart';
+import 'limpiar.dart';
 import 'movible.dart';
+import 'notas_pdf.dart' show Cola;
 import 'renombrar.dart' show Mayusculas, nombreValido;
+import 'taller.dart';
 
-class _Hoja {
-  _Hoja(this.ruta, this.ppp, this.papel);
-  final String ruta;
-  final int ppp;
-  final HojaEscaneo papel;
-
-  /// Cuartos de vuelta hacia la derecha.
-  int giro = 0;
-}
-
-/// Escanea con cualquier aparato de la red que lo permita y lo guarda en un PDF en la carpeta elegida. Al cerrarse devuelve el
-/// archivo, si se ha guardado.
+/// Escanea con la cámara o con cualquier aparato de la red que lo permita, endereza y limpia las hojas y las guarda en la carpeta
+/// elegida. Al cerrarse devuelve la partitura, si se ha guardado.
 class PantallaEscanear extends StatefulWidget {
   const PantallaEscanear({super.key, required this.archivos, required this.ajustes, this.buscador = BuscadorEscaneres.new, this.para});
   final Archivos archivos;
@@ -52,19 +45,24 @@ class PantallaEscanearState extends State<PantallaEscanear> {
   Conexion? _conexion;
   String? _fallo;
   bool _mirando = false, _escaneando = false, _guardando = false;
-  int _van = 0, _turno = 0, _numero = 0;
+  int _van = 0, _turno = 0;
+  late bool _camara = _a.comoFoto.camara ?? (widget.archivos.puedeFoto && _a.escaner == null);
 
-  final _hojas = <_Hoja>[];
+  Taller? _taller;
+  final _cola = Cola();
+  @visibleForTesting
+  List<Hoja> get hojas => _hojas;
+  List<Hoja> get _hojas => _taller?.hojas ?? const [];
+  Hoja? get _esta => _hojas.isEmpty ? null : _hojas[_ver.clamp(0, _hojas.length - 1)];
   int _ver = 0;
   bool _guardadas = true;
   late final _paginas = PageController();
-  Directory? _tmp;
 
   @override
   void initState() {
     super.initState();
-    if (_a.escaner case final e?) unawaited(_elegir(e));
-    unawaited(_buscar());
+    if (!_camara) _conImpresora();
+    WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_recuperar()));
   }
 
   @override
@@ -73,8 +71,144 @@ class PantallaEscanearState extends State<PantallaEscanear> {
     _busca?.cerrar();
     unawaited(_conexion?.cancelar());
     _paginas.dispose();
-    unawaited(colaPdf.hacer(() async => _tmp?.delete(recursive: true)).then((_) {}, onError: (_) {}));
+    if (_taller case final t?) {
+      t.olvidar();
+      unawaited(_cola.hacer(() => t.dir.delete(recursive: true)).then((_) {}, onError: (_) {}));
+    }
     super.dispose();
+  }
+
+  void _conImpresora() {
+    if (_escaner == null && _a.escaner != null) unawaited(_elegir(_a.escaner!));
+    if (_hay.isEmpty && !_mirando) unawaited(_buscar());
+  }
+
+  Future<void> _recuperar() async {
+    final t = await Taller.pendiente();
+    if (t == null) return;
+    if (!mounted || _taller != null) return;
+    final n = t.hojas.length;
+    final si = await dialogo<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(n == 1 ? 'Quedó una hoja sin guardar' : 'Quedaron $n hojas sin guardar'),
+        content: const Text('La aplicación se cerró antes de guardarlas. ¿Sigues con ellas?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Descartarlas')),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Seguir')),
+        ],
+      ),
+    );
+    if (si == null || !mounted || _taller != null) return;
+    if (!si) {
+      await t.dir.delete(recursive: true);
+      return;
+    }
+    setState(() {
+      _taller = t;
+      _guardadas = false;
+    });
+    for (final h in t.hojas) {
+      unawaited(_hacer(h));
+    }
+  }
+
+  Future<void> _anadir(Hoja h) async {
+    setState(() {
+      _hojas.add(h);
+      _guardadas = false;
+    });
+    _taller!.apuntar();
+    _ir(_hojas.length - 1);
+    await _hacer(h);
+  }
+
+  /// Endereza y limpia, de una en una y sin parar la pantalla. Si mientras espera se pide otra cosa, se hace solo lo último.
+  Future<void> _hacer(Hoja h) async {
+    final n = ++h.pedidas;
+    if (mounted) setState(() {});
+    try {
+      final vista = await _cola.hacer(() async => n == h.pedidas && mounted ? await _taller!.hacer(h) : true);
+      if (!vista) {
+        _aviso('No se ve bien dónde acaba la hoja.', accion: SnackBarAction(label: 'Ajustar', onPressed: () => unawaited(_aMano(h))));
+      }
+    } catch (e) {
+      debugPrint('Limpiar: $e');
+      _aviso('No se ha podido preparar esa hoja. ${motivo(e)}');
+    } finally {
+      if (n == h.pedidas) h.terminadas = n;
+      if (mounted) setState(() {});
+      if (mounted) _taller?.apuntar();
+    }
+  }
+
+  Hoja _nuevaFoto(String ruta) => Hoja(ruta, papel: _a.comoEscanear.hoja, aspecto: _a.comoFoto.aspecto, limpieza: _a.comoFoto.limpieza);
+
+  bool _pidiendo = false;
+  Future<void> _foto() async {
+    if (_pidiendo) return;
+    _pidiendo = true;
+    try {
+      final t = _taller ??= await Taller.nuevo(), h = _nuevaFoto(t.ruta());
+      t.apuntar(foto: h);
+      final hay = await widget.archivos.foto(h.ruta);
+      t.apuntar();
+      if (hay && mounted) await _anadir(h);
+    } catch (e) {
+      _aviso('No se ha podido hacer la foto. ${motivo(e)}');
+    } finally {
+      _pidiendo = false;
+    }
+  }
+
+  Future<void> _fotosHechas() async {
+    if (_pidiendo) return;
+    _pidiendo = true;
+    try {
+      final l = await widget.archivos.elegirArchivos(imagenes: true);
+      if (l == null || l.isEmpty || !mounted) return;
+      final t = _taller ??= await Taller.nuevo();
+      for (final e in l) {
+        final r = await widget.archivos.preparar(e.id), h = _nuevaFoto(t.ruta());
+        await File(r).copy(h.ruta);
+        if (!mounted) return;
+        unawaited(_anadir(h));
+      }
+    } catch (e) {
+      _aviso('No se ha podido abrir esa foto. ${motivo(e)}');
+    } finally {
+      _pidiendo = false;
+    }
+  }
+
+  Future<void> _aMano(Hoja h) async {
+    if (h.ancho == 0 || !mounted) return;
+    final l = await Navigator.of(context).push(MaterialPageRoute<List<Offset>>(
+        builder: (_) =>
+            PantallaEsquinas(ruta: h.ruta, ancho: h.ancho, alto: h.alto, esquinas: h.esquinas ?? h.automaticas ?? todaLaFoto, automaticas: h.automaticas)));
+    if (l == null || !mounted) return;
+    h.esquinas = l;
+    await _hacer(h);
+  }
+
+  /// Cambia algo de la hoja que se ve y, si es [paraTodas], lo ofrece para las demás.
+  void _cambiar(void Function(Hoja) f, String que) {
+    final h = _esta;
+    if (h == null) return setState(() {});
+    _guardadas = false;
+    f(h);
+    unawaited(_hacer(h));
+    final otras = _hojas.where((x) => x != h && x.esFoto == h.esFoto).toList();
+    if (otras.isEmpty) return;
+    _aviso('$que en esta hoja.', accion: SnackBarAction(
+      label: 'En todas',
+      onPressed: () {
+        for (final x in otras) {
+          f(x);
+          unawaited(_hacer(x));
+        }
+      },
+    ));
   }
 
   Future<void> _buscar({String? direccion}) async {
@@ -145,17 +279,13 @@ class PantallaEscanearState extends State<PantallaEscanear> {
     });
     final c = _conexion = Conexion(e), como = _como;
     try {
-      final d = _tmp ??= await Directory.systemTemp.createTemp('atril');
+      final d = _taller ??= await Taller.nuevo();
       await for (final b in c.escanear(p, Pedido(como.origen, como.color, como.ppp, como.hoja.ancho, como.hoja.alto))) {
-        final f = File('${d.path}${Platform.pathSeparator}${++_numero}.jpg');
+        final f = File(d.ruta());
         await f.writeAsBytes(b);
         if (!mounted) return;
-        setState(() {
-          _van++;
-          _hojas.add(_Hoja(f.path, como.ppp, como.hoja));
-          _guardadas = false;
-        });
-        _ir(_hojas.length - 1);
+        _van++;
+        unawaited(_anadir(Hoja(f.path, ppp: como.ppp, papel: como.hoja, aspecto: Aspecto.foto, limpieza: _a.comoFoto.limpieza)));
       }
     } on Cancelado {
       // Lo que ya había salido se queda.
@@ -194,12 +324,13 @@ class PantallaEscanearState extends State<PantallaEscanear> {
 
   Future<void> _quitar() async {
     final i = _ver;
-    if (!await confirmar(context, '¿Quitar la hoja ${i + 1}?', 'Habrá que volver a escanearla si la necesitas.', 'Quitar') || !mounted) return;
+    if (!await confirmar(context, '¿Quitar la hoja ${i + 1}?', 'Habrá que volver a captarla si la necesitas.', 'Quitar') || !mounted) return;
     setState(() {
       _hojas.removeAt(i);
       _ver = math.max(0, math.min(_ver, _hojas.length - 1));
       _guardadas = _hojas.isEmpty;
     });
+    _taller?.apuntar();
   }
 
   void _mover(int d) {
@@ -209,6 +340,7 @@ class PantallaEscanearState extends State<PantallaEscanear> {
       _hojas.insert(j, _hojas.removeAt(i));
       _guardadas = false;
     });
+    _taller?.apuntar();
     _ir(j);
   }
 
@@ -236,14 +368,15 @@ class PantallaEscanearState extends State<PantallaEscanear> {
     if (n.isEmpty || !mounted) return;
     setState(() => _guardando = true);
     try {
-      final s = '${_tmp!.path}${Platform.pathSeparator}salida.pdf';
-      await imagenesAPdf([for (final h in _hojas) h.ruta], s, escaneos: [
-        for (final h in _hojas) (ppp: h.ppp, hoja: Size(h.papel.ancho * 72, h.papel.alto * 72), cuartos: h.giro),
-      ]);
-      final e = await widget.archivos.guardarEn(s, _a.escaneadas!.id, '$n.pdf');
+      final f = _a.comoFoto.formato, guardadas = <Elemento>[];
+      final l = await _cola.hacer(() => _taller!.salida(f)), cifras = '${l.length}'.length;
+      for (final (i, r) in l.indexed) {
+        final num = l.length == 1 ? '' : ' ${'${i + 1}'.padLeft(cifras, '0')}';
+        guardadas.add(await widget.archivos.guardarEn(r, _a.escaneadas!.id, '$n$num.${f.extension}'));
+      }
       _guardadas = true;
       if (!mounted) return;
-      Navigator.pop(context, e);
+      Navigator.pop(context, Reciente([for (final e in guardadas) e.id], guardadas.length == 1 ? guardadas.first.nombre : n));
     } catch (e) {
       _aviso('No se ha podido guardar. Prueba con otra carpeta. ${motivo(e)}');
     } finally {
@@ -324,29 +457,164 @@ class PantallaEscanearState extends State<PantallaEscanear> {
     );
   }
 
-  Widget _opciones(ThemeData t) {
+  Widget _modos() => SizedBox(
+        height: 40,
+        child: SegmentedButton<bool>(
+          showSelectedIcon: false,
+          style: const ButtonStyle(
+              visualDensity: VisualDensity.standard,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              minimumSize: WidgetStatePropertyAll(Size(0, 40))),
+          segments: const [
+            ButtonSegment(value: true, icon: Icon(Icons.photo_camera_outlined), label: Text('Cámara', maxLines: 1)),
+            ButtonSegment(value: false, icon: Icon(Icons.print_outlined), label: Text('Impresora', maxLines: 1)),
+          ],
+          selected: {_camara},
+          onSelectionChanged: _escaneando
+              ? null
+              : (x) {
+                  _a.comoFoto = _a.comoFoto.con(camara: x.first);
+                  setState(() => _camara = x.first);
+                  if (!_camara) _conImpresora();
+                },
+        ),
+      );
+
+  Widget _fotos(ThemeData t) {
+    final c = t.colorScheme;
+    return Material(
+      color: c.surfaceContainerLow,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: c.outlineVariant)),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: _fotosHechas,
+        child: SizedBox(
+          height: 60,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Row(children: [
+              const Dibujo('framed_picture', tamano: 30),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Usar fotos que ya tengo', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.textTheme.titleSmall),
+                  Text('De la galería o de una carpeta. No se cambian.',
+                      maxLines: 2, overflow: TextOverflow.ellipsis, style: t.textTheme.bodySmall?.copyWith(height: 1.15, color: c.onSurfaceVariant)),
+                ]),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Cómo se endereza y se limpia [h]; sin ella, cómo saldrán las próximas fotos.
+  List<Widget> _mejoras(Hoja? h, void Function(VoidCallback) pintar) {
+    final f = _a.comoFoto, aspecto = h?.aspecto ?? f.aspecto, limpieza = h?.limpieza ?? f.limpieza, papel = h?.papel ?? _a.comoEscanear.hoja;
+    final bordes = h?.esquinas == null || listEquals(h!.esquinas, todaLaFoto)
+        ? h == null ? 0 : 1
+        : listEquals(h.esquinas, h.automaticas) ? 0 : 2;
+    Widget fila(Widget a, Widget b) => Padding(
+        padding: const EdgeInsets.only(top: 6), child: Row(children: [Expanded(child: a), const SizedBox(width: 6), Expanded(child: b)]));
+    final foto = h?.esFoto ?? true;
+    return [
+      fila(
+        Campo('Aspecto', aspecto.nombre, [for (final x in Aspecto.values) (x, x.nombre, x.ayuda)], aspecto, (Aspecto x) {
+          if (foto) _a.comoFoto = f.con(aspecto: x);
+          _cambiar((h) => h.aspecto = x, x.nombre);
+          pintar(() {});
+        }),
+        Campo('Limpieza', limpieza.nombre, [for (final x in Limpieza.values) (x, x.nombre, x.ayuda)], limpieza,
+            aspecto == Aspecto.foto
+                ? null
+                : (Limpieza x) {
+                    _a.comoFoto = f.con(limpieza: x);
+                    _cambiar((h) => h.limpieza = x, 'Limpieza ${x.nombre.toLowerCase()}');
+                    pintar(() {});
+                  }),
+      ),
+      fila(
+        Campo('Bordes', const ['Automáticos', 'Toda la imagen', 'A mano'][bordes], const [
+          (0, 'Automáticos', 'La aplicación busca la hoja'),
+          (1, 'Toda la imagen', 'Sin recortar'),
+          (2, 'A mano…', 'Arrastrando las esquinas'),
+        ], bordes, h == null || h.ancho == 0
+            ? null
+            : (int x) {
+                if (x == 2) {
+                  unawaited(_aMano(h).then((_) => mounted ? pintar(() {}) : null));
+                } else if (x == 0 && h.automaticas == null) {
+                  _aviso('No se ve bien dónde acaba la hoja. Ajústala a mano.');
+                } else {
+                  h.esquinas = x == 0 ? h.automaticas : h.esFoto ? todaLaFoto : null;
+                  unawaited(_hacer(h));
+                }
+                pintar(() {});
+              }),
+        Campo('Hoja', papel == HojaEscaneo.todo ? 'Como la imagen' : papel.nombre, [
+          for (final x in HojaEscaneo.values) (x, x == HojaEscaneo.todo ? 'Como la imagen' : x.nombre, x == HojaEscaneo.a4 ? 'Lo normal' : ''),
+        ], papel, foto
+            ? (HojaEscaneo x) {
+                _a.comoEscanear = _a.comoEscanear.con(hoja: x);
+                _como = _como.con(hoja: x);
+                _cambiar((h) => h.papel = x, 'Hoja ${x == HojaEscaneo.todo ? 'como la imagen' : x.nombre}');
+                pintar(() {});
+              }
+            : null),
+      ),
+    ];
+  }
+
+  Future<void> _mejorar() => dialogo<void>(
+        context: context,
+        builder: (d) => StatefulBuilder(
+          builder: (d, pintar) => AlertDialog(
+            title: const Text('Mejorar la hoja'),
+            content: SizedBox(
+              width: 360,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const Text('Blanquea el papel y endereza. Lo que salió del escáner se conserva y puedes volver a ello con «Tal cual».'),
+                ..._mejoras(_esta, pintar),
+              ]),
+            ),
+            actions: [FilledButton(onPressed: () => Navigator.pop(d), child: const Text('Listo'))],
+          ),
+        ),
+      );
+
+  Widget _opciones(ThemeData t, bool bajo) {
     final p = _puede, c = _como, a = p?.origenes[c.origen], quieto = p != null && !_escaneando;
     Widget fila(Widget a, Widget b) => Padding(
         padding: const EdgeInsets.only(top: 6), child: Row(children: [Expanded(child: a), const SizedBox(width: 6), Expanded(child: b)]));
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      _aparato(t),
-      fila(
-        Campo('Desde', c.origen.nombre, [for (final o in p?.origenes.keys ?? const <Origen>[]) (o, o.nombre, o.ayuda)], c.origen,
-            quieto ? (Origen o) => _poner(_como.con(origen: o)) : null),
-        Campo('Color', c.color.nombre, [for (final x in a?.colores ?? const <ColorEscaneo>{}) (x, x.nombre, x.ayuda)], c.color,
-            quieto ? (ColorEscaneo x) => _poner(_como.con(color: x)) : null),
-      ),
-      fila(
-        Campo('Calidad', '${c.ppp} ppp', [
-          for (final x in a?.ppp ?? const <int>[])
-            if (x >= 100 && x <= 600 || (a?.ppp.length ?? 0) == 1)
-              (x, '$x ppp', switch (x) { 300 => 'La mejor para partituras', 600 => 'Tarda y ocupa mucho más', _ => '' }),
-        ], c.ppp, quieto ? (int x) => _poner(_como.con(ppp: x)) : null),
-        Campo('Hoja', c.hoja.nombre, [for (final x in HojaEscaneo.values) (x, x.nombre, '')], c.hoja,
-            quieto ? (HojaEscaneo x) => _poner(_como.con(hoja: x)) : null),
-      ),
+      if (!bajo) ...[_modos(), const SizedBox(height: 6)],
+      if (_camara) ...[
+        _fotos(t),
+        ..._mejoras(_esta, setState),
+      ] else ...[
+        _aparato(t),
+        fila(
+          Campo('Desde', c.origen.nombre, [for (final o in p?.origenes.keys ?? const <Origen>[]) (o, o.nombre, o.ayuda)], c.origen,
+              quieto ? (Origen o) => _poner(_como.con(origen: o)) : null),
+          Campo('Color', c.color.nombre, [for (final x in a?.colores ?? const <ColorEscaneo>{}) (x, x.nombre, x.ayuda)], c.color,
+              quieto ? (ColorEscaneo x) => _poner(_como.con(color: x)) : null),
+        ),
+        fila(
+          Campo('Calidad', '${c.ppp} ppp', [
+            for (final x in a?.ppp ?? const <int>[])
+              if (x >= 100 && x <= 600 || (a?.ppp.length ?? 0) == 1)
+                (x, '$x ppp', switch (x) { 300 => 'La mejor para partituras', 600 => 'Tarda y ocupa mucho más', _ => '' }),
+          ], c.ppp, quieto ? (int x) => _poner(_como.con(ppp: x)) : null),
+          Campo('Hoja', c.hoja.nombre, [for (final x in HojaEscaneo.values) (x, x.nombre, '')], c.hoja,
+              quieto ? (HojaEscaneo x) => _poner(_como.con(hoja: x)) : null),
+        ),
+      ],
       const SizedBox(height: 6),
-      InkWell(
+      Row(children: [
+        Expanded(
+          flex: 5,
+          child: InkWell(
         borderRadius: BorderRadius.circular(10),
         onTap: _elegirCarpeta,
         child: Container(
@@ -368,15 +636,27 @@ class PantallaEscanearState extends State<PantallaEscanear> {
           ]),
         ),
       ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          flex: 3,
+          child: Campo('Formato', _a.comoFoto.formato.nombre, [for (final x in Formato.values) (x, x.nombre, x.ayuda)], _a.comoFoto.formato,
+              (Formato x) => setState(() => _a.comoFoto = _a.comoFoto.con(formato: x))),
+        ),
+      ]),
       const SizedBox(height: 8),
       Row(children: [
         Expanded(
           child: _escaneando
               ? OutlinedButton.icon(onPressed: () => _conexion?.cancelar(), icon: const Icon(Icons.stop), label: const Text('Parar'))
               : (_hojas.isEmpty ? FilledButton.icon : FilledButton.tonalIcon)(
-                  onPressed: quieto && !_guardando ? _escanear : null,
-                  icon: const Icon(Icons.document_scanner_outlined),
-                  label: Text(_hojas.isEmpty ? 'Escanear' : 'Otra hoja')),
+                  onPressed: _guardando ? null : _camara ? (widget.archivos.puedeFoto ? _foto : _fotosHechas) : quieto ? _escanear : null,
+                  icon: Icon(_camara ? Icons.photo_camera_outlined : Icons.document_scanner_outlined),
+                  label: Text(_camara
+                      ? !widget.archivos.puedeFoto
+                          ? 'Elegir fotos'
+                          : _hojas.isEmpty ? 'Hacer foto' : 'Otra foto'
+                      : _hojas.isEmpty ? 'Escanear' : 'Otra hoja')),
         ),
         const SizedBox(width: 8),
         Expanded(
@@ -393,12 +673,15 @@ class PantallaEscanearState extends State<PantallaEscanear> {
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            if (_escaneando) const CircularProgressIndicator() else const Dibujo('escaner', tamano: 64),
+            if (_escaneando) const CircularProgressIndicator() else Dibujo(_camara ? 'camera' : 'escaner', tamano: 64),
             const SizedBox(height: 16),
             Text(
               _escaneando
                   ? 'Escaneando…'
-                  : 'Pon la partitura en el escáner y toca «Escanear».\nPuedes ir añadiendo hojas: todas quedarán en el mismo PDF.',
+                  : _camara
+                      ? 'Pon la partitura en una mesa de otro color, con buena luz, y haz la foto con la hoja entera.\n'
+                          'La aplicación la recorta, la endereza y deja el papel blanco.'
+                      : 'Pon la partitura en el escáner y toca «Escanear».\nPuedes ir añadiendo hojas, también con la cámara.',
               textAlign: TextAlign.center,
             ),
           ]),
@@ -423,7 +706,14 @@ class PantallaEscanearState extends State<PantallaEscanear> {
                   quarterTurns: _hojas[n].giro,
                   child: DecoratedBox(
                     decoration: const BoxDecoration(color: Colors.white, boxShadow: [BoxShadow(blurRadius: 6, color: Colors.black38)]),
-                    child: Image.file(File(_hojas[n].ruta), key: ValueKey(_hojas[n].ruta), cacheWidth: 1400, gaplessPlayback: true),
+                    child: Stack(alignment: Alignment.center, children: [
+                      Image.file(File(_hojas[n].hecha ?? _hojas[n].ruta),
+                          key: ValueKey(_hojas[n].hecha ?? _hojas[n].ruta), cacheWidth: 1400, gaplessPlayback: true),
+                      if (_hojas[n].ocupada)
+                        const DecoratedBox(
+                            decoration: BoxDecoration(color: Color(0xccffffff), shape: BoxShape.circle),
+                            child: Padding(padding: EdgeInsets.all(14), child: CircularProgressIndicator())),
+                    ]),
                   ),
                 ),
               ),
@@ -440,9 +730,11 @@ class PantallaEscanearState extends State<PantallaEscanear> {
             Text(_escaneando ? 'Escaneando… ${_cuantas(_hojas.length)}' : '${i + 1} de ${_hojas.length}', style: t.textTheme.bodyMedium),
             boton(Icons.chevron_right, 'Siguiente', i < _hojas.length - 1 ? () => _ir(i + 1) : null),
             const SizedBox(width: 12),
+            if (!_camara) boton(Icons.auto_fix_high, 'Mejorar la hoja', _escaneando ? null : _mejorar),
             boton(Icons.rotate_right, 'Girar la hoja', () => setState(() {
                   _hojas[i].giro = (_hojas[i].giro + 1) % 4;
                   _guardadas = false;
+                  _taller?.apuntar();
                 })),
             boton(Icons.arrow_back, 'Moverla antes', i > 0 && !_escaneando ? () => _mover(-1) : null),
             boton(Icons.arrow_forward, 'Moverla después', i < _hojas.length - 1 && !_escaneando ? () => _mover(1) : null),
@@ -456,7 +748,7 @@ class PantallaEscanearState extends State<PantallaEscanear> {
   Future<void> _salir() async {
     final nav = Navigator.of(context);
     if (await confirmar(context, '¿Salir sin guardar?',
-        '${_hojas.length == 1 ? 'Se perderá la hoja escaneada' : 'Se perderán las ${_hojas.length} hojas escaneadas'}.', 'Salir')) {
+        '${_hojas.length == 1 ? 'Se perderá la hoja captada' : 'Se perderán las ${_hojas.length} hojas captadas'}.', 'Salir')) {
       _guardadas = true;
       nav.pop();
     }
@@ -470,11 +762,13 @@ class PantallaEscanearState extends State<PantallaEscanear> {
       onPopInvokedWithResult: (ya, _) => ya ? null : unawaited(_salir()),
       child: LayoutBuilder(builder: (context, z) {
         final lado = _lado = z.maxWidth >= 600 && z.maxWidth > z.maxHeight || z.maxWidth >= 900;
+        final bajo = lado && z.maxHeight < 500;
         final titulo = Row(children: [
           const BackButton(),
-          const Dibujo('escaner', tamano: 26),
+          if (bajo) Expanded(child: _modos()),
+          if (!bajo) const Dibujo('escaner', tamano: 26),
           const SizedBox(width: 8),
-          Expanded(
+          if (!bajo) Expanded(
             child: Text(widget.para == null ? 'Escanear partituras' : 'Escanear para «${widget.para}»',
                 maxLines: 1, overflow: TextOverflow.ellipsis, style: t.textTheme.titleMedium),
           ),
@@ -487,7 +781,7 @@ class PantallaEscanearState extends State<PantallaEscanear> {
           child: FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.topCenter,
-            child: SizedBox(width: lado ? 356 : math.min(z.maxWidth - 24, 560), child: _opciones(t)),
+            child: SizedBox(width: lado ? 356 : math.min(z.maxWidth - 24, 560), child: _opciones(t, bajo)),
           ),
         );
         return Scaffold(

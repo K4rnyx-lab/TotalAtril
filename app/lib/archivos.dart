@@ -43,7 +43,7 @@ abstract class Archivos {
   Archivos.base();
 
   /// null si se cancela.
-  Future<List<Elemento>?> elegirArchivos({String? desde});
+  Future<List<Elemento>?> elegirArchivos({String? desde, bool imagenes = false});
   Future<Elemento?> elegirCarpeta({String? desde, Unidad? unidad, bool escribir = false});
   Future<List<Elemento>> listar(String carpeta);
 
@@ -91,6 +91,10 @@ abstract class Archivos {
   Future<List<Unidad>> unidades() async => const [];
   Future<void> expulsar() async {}
 
+  /// Abre la cámara del aparato y deja la foto, entera, en [ruta]. false si no se hace.
+  bool get puedeFoto => false;
+  Future<bool> foto(String ruta) async => false;
+
   /// Los ajustes de Bluetooth del sistema, para emparejar el pedal.
   bool get puedeBluetooth => false;
   Future<void> bluetooth() async {}
@@ -115,7 +119,13 @@ class ArchivosAndroid extends Archivos {
       (await _canal.invokeListMethod<Map<Object?, Object?>>(metodo, a))?.map(_elemento).toList();
 
   @override
-  Future<List<Elemento>?> elegirArchivos({String? desde}) => _elegir('elegirArchivos', {'id': desde});
+  bool get puedeFoto => true;
+  @override
+  Future<bool> foto(String ruta) async => await _canal.invokeMethod<bool>('foto', {'ruta': ruta}) ?? false;
+
+  @override
+  Future<List<Elemento>?> elegirArchivos({String? desde, bool imagenes = false}) =>
+      _elegir('elegirArchivos', {'id': desde, 'imagenes': imagenes});
 
   @override
   Future<Elemento?> elegirCarpeta({String? desde, Unidad? unidad, bool escribir = false}) async =>
@@ -234,9 +244,13 @@ class ArchivosDisco extends Archivos {
       ruta.split(RegExp(r'[/\\]')).lastWhere((x) => x.isNotEmpty, orElse: () => ruta);
 
   @override
-  Future<List<Elemento>?> elegirArchivos({String? desde}) async {
+  Future<List<Elemento>?> elegirArchivos({String? desde, bool imagenes = false}) async {
     final f = await openFiles(
-      acceptedTypeGroups: const [XTypeGroup(label: 'Partituras y letras (PDF, imágenes, Word y texto)', extensions: extensionesPartitura)],
+      acceptedTypeGroups: [
+        imagenes
+            ? const XTypeGroup(label: 'Fotos', extensions: ['jpg', 'jpeg', 'png', 'webp', 'bmp'])
+            : const XTypeGroup(label: 'Partituras y letras (PDF, imágenes, Word y texto)', extensions: extensionesPartitura),
+      ],
       initialDirectory: desde == null ? null : File(desde).parent.path,
     );
     return f.isEmpty ? null : [for (final x in f) Elemento(x.path, nombreDe(x.path))];

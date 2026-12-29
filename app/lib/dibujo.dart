@@ -60,6 +60,7 @@ class Dibujo extends StatelessWidget {
     'pendrive': Icons.usb,
     'printer': Icons.print_outlined,
     'escaner': Icons.document_scanner_outlined,
+    'camera': Icons.photo_camera_outlined,
     'plus': Icons.add,
     'input_numbers': Icons.pin_outlined,
     'round_pushpin': Icons.place_outlined,

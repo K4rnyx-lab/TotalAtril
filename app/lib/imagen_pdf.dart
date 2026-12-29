@@ -5,7 +5,8 @@ import 'dart:ui' as ui;
 
 import 'documento.dart';
 
-/// A cuántos puntos por pulgada, qué se deja si el escáner da más de lo pedido (en puntos) y cuántos cuartos de vuelta a la derecha.
+/// [ppp]: puntos por pulgada, para dejarla a su tamaño; lo que pase de [hoja] (en puntos) se recorta. Con 0, en cambio, la imagen se
+/// encaja en [hoja], o la hoja es como la imagen si está vacía. [cuartos]: los de vuelta hacia la derecha.
 typedef Escaneo = ({int ppp, ui.Size hoja, int cuartos});
 
 /// Un PDF con una imagen por hoja, para poder guardar encima las anotaciones. Los JPEG van tal cual, sin perder calidad.
@@ -74,11 +75,16 @@ Future<void> imagenesAPdf(List<String> rutas, String salida, {List<Escaneo>? esc
       }
       final (:ppp, :hoja, :cuartos) = escaneos?[nr] ?? (ppp: 0, hoja: ui.Size.zero, cuartos: 0);
       final cuarto = cuartos % 4;
-      if (ppp > 0) giro = const [1, 6, 3, 8][cuarto];
+      if (escaneos != null) giro = const [1, 6, 3, 8][cuarto];
+      final encajar = ppp == 0 && !hoja.isEmpty;
+      // La hoja, puesta como la imagen.
+      final papel = (an > al) == (hoja.width > hoja.height) ? hoja : hoja.flipped;
       final tumbada = giro >= 5;
       final w0 = tumbada ? al : an, h0 = tumbada ? an : al;
       // El lado largo, como el de un A4.
-      final e = ppp > 0 ? 72 / ppp : 842 / (w0 > h0 ? w0 : h0);
+      final e = encajar
+          ? (papel.width / an < papel.height / al ? papel.width / an : papel.height / al)
+          : ppp > 0 ? 72 / ppp : 842 / (w0 > h0 ? w0 : h0);
       String n(double v) => v.toStringAsFixed(3);
       final w = n(w0 * e), h = n(h0 * e);
       // La orientación con la que la guardó la cámara (EXIF).
@@ -92,8 +98,12 @@ Future<void> imagenesAPdf(List<String> rutas, String salida, {List<Escaneo>? esc
         8 => '0 $h -$w 0 $w 0',
         _ => '$w 0 0 $h 0 0',
       };
-      var caja = '0 0 $w $h';
-      if (ppp > 0) {
+      var caja = '0 0 $w $h', sitio = '';
+      if (encajar) {
+        final pw = tumbada ? papel.height : papel.width, ph = tumbada ? papel.width : papel.height;
+        caja = '0 0 ${n(pw)} ${n(ph)}';
+        sitio = '1 0 0 1 ${n((pw - w0 * e) / 2)} ${n((ph - h0 * e) / 2)} cm ';
+      } else if (ppp > 0) {
         // Lo que sobra está a la derecha y abajo de la hoja sin girar.
         final fw = w0 * e, fh = h0 * e, iw = an * e, ih = al * e;
         final cw = iw > hoja.width * 1.02 ? hoja.width : iw, ch = ih > hoja.height * 1.02 ? hoja.height : ih;
@@ -103,9 +113,10 @@ Future<void> imagenesAPdf(List<String> rutas, String salida, {List<Escaneo>? esc
           2 => (fw - cw, 0.0, fw, ch),
           _ => (0.0, 0.0, ch, cw),
         };
-        caja = '${n(x)} ${n(y)} ${n(x2)} ${n(y2)}';
+        caja = '0 0 ${n(x2 - x)} ${n(y2 - y)}';
+        sitio = '1 0 0 1 ${n(-x)} ${n(-y)} cm ';
       }
-      final c = await objeto('', latin1.encode('q $m cm /I Do Q'));
+      final c = await objeto('', latin1.encode('q $sitio$m cm /I Do Q'));
       hojas.add(await objeto(
           '<</Type/Page/Parent 2 0 R/MediaBox[$caja]/Resources<</XObject<</I $img 0 R>>>>/Contents $c 0 R>>'));
     }
