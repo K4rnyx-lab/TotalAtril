@@ -107,7 +107,7 @@ void main() {
       await t.tap(find.text('Listo'));
       await esperar(t);
       // Arrastrando por el asa.
-      if (find.text('Tres').hitTestable().evaluate().isEmpty) await t.tap(find.byTooltip('Tus ubicaciones'));
+      if (find.text('Tres').hitTestable().evaluate().isEmpty) await t.tap(find.byTooltip('Tus carpetas'));
       await esperar(t);
       await foto(t, 'ub-$n');
       final asas = find.byTooltip('Arrastra para cambiar el orden').hitTestable();

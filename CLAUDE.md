@@ -149,9 +149,9 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
   de varias. Va por archivo en `Ajustes` y la copia anotada usa la de su original. Sus columnas llevan `deFicha`. Si en una lista no
   caben las columnas elegidas, salen debajo del nombre. Hecho después de la prueba 16: irá en la 17 y en su lista de pruebas.
 - **Inicio** (elegido por el usuario el 29/12/2026): cuadros de tamaño fijo, centrados y con pestañas. De pie, tres: archivos y
-  carpetas recientes; «Tus ubicaciones» (`Ajustes.tuyas`, fijadas con la chincheta o el +) y unidades; colecciones y favoritas
+  carpetas recientes; «Tus carpetas» (`Ajustes.tuyas`, fijadas con la chincheta o el +) y unidades; colecciones y favoritas
   (`Ajustes.favoritas`, las de la estrella: `ponerFicha` con `nombre`). Apaisado, dos: archivos recientes, carpetas recientes y tus
-  ubicaciones; colecciones, favoritas y unidades. 5 filas en la tableta apaisada. Se llama siempre «Carpetas recientes», no «Ubicaciones».
+  carpetas; colecciones, favoritas y unidades. 5 filas en la tableta apaisada. Se llama siempre «Carpetas recientes», no «Ubicaciones».
 - **Barra de apartados**: a la izquierda si la pantalla es apaisada; de pie, arriba en tabletas y abajo en el móvil.
 - **Pendiente**: el apartado de Ayuda, al estilo de TotalTeca, junto al icono de Ajustes; y abajo de Inicio autores, tutorial e idioma.
 - Nombre: «TotalAtril 2027», «Atril Y Kit Digital Del Músico»; bajo el icono de Android, solo «TotalAtril». Para recorrer las carpetas, `Ajustes.carpetas`.

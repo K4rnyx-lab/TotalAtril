@@ -269,16 +269,16 @@ void main() {
     expect(find.text('Vals 2.pdf'), findsOneWidget);
     await t.binding.handlePopRoute();
     await esperar(t);
-    expect(find.text('Tus ubicaciones'), findsOneWidget);
+    expect(find.text('Tus carpetas'), findsOneWidget);
     await t.tap(find.byTooltip('Carpetas recientes'));
     await esperar(t);
     expect(find.text('Tarjeta o USB › Partituras'), findsOneWidget);
     // La chincheta la fija; quitarla pide confirmación.
-    await t.tap(find.byTooltip('Fijar en tus ubicaciones'));
-    await t.tap(find.byTooltip('Tus ubicaciones'));
+    await t.tap(find.byTooltip('Fijar en tus carpetas'));
+    await t.tap(find.byTooltip('Tus carpetas'));
     await esperar(t);
     expect(find.text('Tarjeta o USB › Partituras'), findsNWidgets(2));
-    await t.tap(find.byTooltip('Quitar de tus ubicaciones'));
+    await t.tap(find.byTooltip('Quitar de tus carpetas'));
     await esperar(t);
     await t.tap(find.text('Quitar'));
     await esperar(t);
@@ -378,7 +378,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('¿Quitar de la lista?'), findsOneWidget);
     await cerrar();
-    await t.tap(find.byTooltip('Tus ubicaciones'));
+    await t.tap(find.byTooltip('Tus carpetas'));
     await t.pumpAndSettle();
     final primera = a.tuyas.first.id;
     await t.tap(find.text('Jotas'), buttons: kSecondaryButton);

@@ -155,7 +155,7 @@ class _InicioState extends State<Inicio> {
   }
 
   Future<void> _quitarTuya(Ubicacion u) async {
-    if (!await confirmar(context, '¿Quitar de tus ubicaciones?', '«${u.nombre}» dejará de estar fijada. Lo que hay dentro no se borra.', 'Quitar')) {
+    if (!await confirmar(context, '¿Quitar de tus carpetas?', '«${u.nombre}» dejará de estar fijada. Lo que hay dentro no se borra.', 'Quitar')) {
       return;
     }
     _ajustes.quitarTuya(u);
@@ -549,7 +549,7 @@ class _InicioState extends State<Inicio> {
 
   List<(String, String, VoidCallback)> _deUbicacion(Ubicacion u) => [
         ('open_file_folder', 'Abrir', () => _irA(u)),
-        if (u.carpeta && !_ajustes.esTuya(u)) ('round_pushpin', 'Fijar en tus ubicaciones', () => _ajustes.fijarUbicacion(u)),
+        if (u.carpeta && !_ajustes.esTuya(u)) ('round_pushpin', 'Fijar en tus carpetas', () => _ajustes.fijarUbicacion(u)),
         ('wastebasket', 'Quitar de la lista…', () => unawaited(_quitarUbicacion(u))),
       ];
 
@@ -559,7 +559,7 @@ class _InicioState extends State<Inicio> {
       ('open_file_folder', 'Abrir', () => _irA(u)),
       if (i > 0) ('up_arrow', 'Subir', () => _ajustes.moverTuya(i, i - 1)),
       if (i < _ajustes.tuyas.length - 1) ('down_arrow', 'Bajar', () => _ajustes.moverTuya(i, i + 1)),
-      ('wastebasket', 'Quitar de tus ubicaciones…', () => unawaited(_quitarTuya(u))),
+      ('wastebasket', 'Quitar de tus carpetas…', () => unawaited(_quitarTuya(u))),
     ];
   }
 
@@ -704,7 +704,7 @@ class _InicioState extends State<Inicio> {
             antes: !u.carpeta
                 ? null
                 : IconButton(
-                    tooltip: _ajustes.esTuya(u) ? 'Quitar de tus ubicaciones' : 'Fijar en tus ubicaciones',
+                    tooltip: _ajustes.esTuya(u) ? 'Quitar de tus carpetas' : 'Fijar en tus carpetas',
                     isSelected: _ajustes.esTuya(u),
                     icon: const Icon(Icons.push_pin_outlined, size: 20),
                     selectedIcon: const Icon(Icons.push_pin, size: 20),
@@ -716,8 +716,8 @@ class _InicioState extends State<Inicio> {
 
   _Lista _tuyas() => _Lista(
         'round_pushpin',
-        'Tus ubicaciones',
-        'Tus ubicaciones',
+        'Tus carpetas',
+        'Tus carpetas',
         vacio: 'Tus carpetas de siempre. Añádelas con el + o con la chincheta de las carpetas recientes.',
         menu: IconButton(tooltip: 'Añadir una carpeta', icon: const Dibujo('plus', tamano: 20), onPressed: _anadirTuya),
         mover: _ajustes.moverTuya,
