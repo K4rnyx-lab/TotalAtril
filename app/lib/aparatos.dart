@@ -193,7 +193,8 @@ class _MetronomoVivoState extends State<MetronomoVivo> with SingleTickerProvider
   @override
   Widget build(BuildContext context) {
     final p = widget.metronomo.pulso, acento = _tiempo < 0 || _tiempo >= p.acentos.length ? 0 : p.acentos[_tiempo];
-    final color = colorAcento(acento), luz = acento == 0 ? 0.0 : _luz;
+    final e = widget.metronomo.estudio;
+    final color = colorTiempo(math.max(0, _tiempo), acento, e), luz = acento == 0 ? 0.0 : _luz;
     return Semantics(
       button: true,
       label: widget.vista == VistaMetronomo.pendulo ? 'Metrónomo de péndulo' : 'Metrónomo de luces',
@@ -215,7 +216,7 @@ class _MetronomoVivoState extends State<MetronomoVivo> with SingleTickerProvider
                     child: CustomPaint(
                         size: Size.infinite,
                         painter: _Luces(
-                            bpm: p.bpm, acentos: p.acentos, tiempo: _tiempo, luz: _luz, pendulo: widget.metronomo.suena ? _angulo / 0.42 : null)),
+                            bpm: p.bpm, acentos: p.acentos, estudio: e, tiempo: _tiempo, luz: _luz, pendulo: widget.metronomo.suena ? _angulo / 0.42 : null)),
                   ),
                 ),
             if (widget.metronomo.suena && widget.metronomo.tramo != Tramo.normal)
@@ -237,22 +238,31 @@ class _MetronomoVivoState extends State<MetronomoVivo> with SingleTickerProvider
   }
 }
 
-/// Fuerte, medio, suave o callado.
-Color colorAcento(int a) => const [Color(0xff4a5561), Color(0xff36a3ff), Color(0xffffb300), Color(0xffff4338)][a];
+/// El color de un tiempo: el primero destaca y los demás van iguales, o cada acento lleva el suyo. [a]: de callado a fuerte.
+Color colorTiempo(int i, int a, Estudio e) {
+  const callado = Color(0xff4a5561), azul = Color(0xff36a3ff);
+  if (a == 0) return callado;
+  return switch (e.luces) {
+    LucesTiempos.primero => i == 0 ? Color(Estudio.colores[e.color].$3) : azul,
+    LucesTiempos.acentos => const [callado, azul, Color(0xffffb300), Color(0xffff4338)][a],
+    LucesTiempos.una => azul,
+  };
+}
 
 /// Un metrónomo electrónico: una luz va y viene como el péndulo, y cada tiempo tiene su lámpara.
 class _Luces extends CustomPainter {
-  const _Luces({required this.bpm, required this.acentos, required this.tiempo, required this.luz, required this.pendulo});
+  const _Luces({required this.bpm, required this.acentos, required this.estudio, required this.tiempo, required this.luz, required this.pendulo});
   final int bpm, tiempo;
   final List<int> acentos;
+  final Estudio estudio;
   final double luz;
 
   /// De -1 a 1. null: parado.
   final double? pendulo;
 
-  void _lampara(Canvas k, Offset c, double r, Color color, double f) {
+  void _lampara(Canvas k, Offset c, double r, Color color, double f, {double halo = 1.35}) {
     if (f > 0.02) {
-      k.drawCircle(c, r * 1.35, Paint()..color = color.withValues(alpha: 0.6 * f)..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.7));
+      k.drawCircle(c, r * halo, Paint()..color = color.withValues(alpha: 0.6 * f)..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.7));
     }
     k.drawCircle(
         c,
@@ -278,27 +288,31 @@ class _Luces extends CustomPainter {
       _lampara(k, Offset(w / 2 + t * ancho, r * 2.2 + h * 0.13 * t * t), r, i == n ~/ 2 ? const Color(0xff2bff7a) : const Color(0xffff6a3d), f);
     }
     // Los BPM
-    final alto = math.min(h * 0.38, w * 0.27), cifras = Size(alto * 1.8, alto);
+    // Con la pantalla de pie, las cifras a todo lo ancho y la sigla debajo.
+    final alta = h > w * 1.25;
+    final alto = alta ? math.min(h * 0.32, w * 0.44) : math.min(h * 0.38, w * 0.27), cifras = Size(alto * 1.8, alto);
     final sigla = TextPainter(
-        text: TextSpan(text: 'BPM', style: TextStyle(fontFamily: 'TA normal', fontSize: alto * 0.26, fontWeight: FontWeight.w700, color: const Color(0xffff6a3d))),
+        text: TextSpan(text: 'BPM', style: TextStyle(fontFamily: 'TA normal', fontSize: alto * (alta ? 0.2 : 0.26), fontWeight: FontWeight.w700, color: const Color(0xffff6a3d))),
         textDirection: TextDirection.ltr)
       ..layout();
-    final x = (w - cifras.width - alto * 0.12 - sigla.width) / 2, y = math.max(h * 0.27, (r * 3.2 + h * 0.13 + h - math.min(w / (acentos.length + 0.4), h * 0.34) * 0.9 - alto) / 2);
+    final x = alta ? (w - cifras.width) / 2 : (w - cifras.width - alto * 0.12 - sigla.width) / 2, y = math.max(h * 0.27, (r * 3.2 + h * 0.13 + h - math.min(w / (acentos.length + 0.4), h * 0.34) * 0.9 - alto) / 2);
     k.save();
     k.translate(x, y);
     _Segmentos('$bpm'.padLeft(3), const Color(0xffff6a3d), const Color(0x18ff6a3d)).paint(k, cifras);
     k.restore();
-    sigla.paint(k, Offset(x + cifras.width + alto * 0.12, y + alto - sigla.height));
+    sigla.paint(k, alta ? Offset((w - sigla.width) / 2, y + alto + 6) : Offset(x + cifras.width + alto * 0.12, y + alto - sigla.height));
     // Los tiempos
     final m = acentos.length, paso = math.min(w / (m + 0.4), h * 0.34), g = math.min(paso * 0.36, h * 0.12);
     for (final (i, a) in acentos.indexed) {
       final c = Offset(w / 2 + (i - (m - 1) / 2) * paso, h - g * 1.35);
-      _lampara(k, c, g * const [0.55, 0.75, 0.88, 1][a], colorAcento(a), i == tiempo ? 0.25 + 0.75 * luz : 0);
+      final primero = estudio.luces == LucesTiempos.primero;
+      final tam = a == 0 ? 0.55 : primero ? (i == 0 ? 1.0 : 0.78) : estudio.luces == LucesTiempos.una ? 0.85 : const [0.55, 0.75, 0.88, 1.0][a];
+      _lampara(k, c, g * tam, colorTiempo(i, a, estudio), i == tiempo ? 0.25 + 0.75 * luz : 0, halo: primero && i == 0 ? 1.8 : 1.35);
     }
   }
 
   @override
-  bool shouldRepaint(_Luces o) => o.pendulo != pendulo || o.luz != luz || o.bpm != bpm || o.tiempo != tiempo || o.acentos != acentos;
+  bool shouldRepaint(_Luces o) => o.estudio != estudio || o.pendulo != pendulo || o.luz != luz || o.bpm != bpm || o.tiempo != tiempo || o.acentos != acentos;
 }
 
 class _Madera extends CustomPainter {
@@ -562,9 +576,14 @@ class _RelojDb extends CustomPainter {
     if (centro.dy < z.height) {
       k.drawCircle(centro, 13 * e, Paint()..color = metal);
       k.drawCircle(centro, 5 * e, Paint()..color = const Color(0xff8d877d));
-      if (numero) _rotulo(k, '${valor.round()}', Offset(z.width / 2, (centro.dy + 13 * e + z.height) / 2), math.min(64 * e, sobra * 0.5), colorDb(valor), fuerte: true);
+      if (numero) _rotulo(k, '${valor.round()}', Offset(z.width / 2, (centro.dy + 13 * e + z.height) / 2), math.min(120 * e, sobra * 0.6), colorDb(valor), fuerte: true);
     } else {
       k.drawOval(Rect.fromCenter(center: Offset(z.width / 2, z.height + 6 * e), width: 110 * e, height: 34 * e), Paint()..color = metal);
+    }
+    // Tumbada, el número va en el hueco de al lado.
+    final hueco = z.width / 2 - radio * math.sin(abre);
+    if (!numero && hueco > 80 * e) {
+      _rotulo(k, '${valor.round()}', Offset(hueco / 2, z.height / 2), math.min(hueco * 0.5, z.height * 0.6), colorDb(valor), fuerte: true);
     }
   }
 

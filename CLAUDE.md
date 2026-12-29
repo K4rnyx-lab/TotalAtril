@@ -97,3 +97,12 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
 - Pantalla completa: siempre con botón arriba a la derecha para volver; también Atrás, Esc y tocar en el centro.
 - **Inicio y Ajustes no se desplazan**: solo las listas, por dentro. En estrecho van en pestañas.
 - Carpeta de anotadas: si la elegida no lleva «anotad» en el nombre, se pregunta si crear dentro «Partituras anotadas» o guardar ahí mismo.
+- Todo a la vista: ajustes y menús sin desplazamiento, en tiras de una fila; los menús y diálogos se arrastran (`dialogo`, `BotonMenu` de `movible.dart`). `test/cabe.dart` comprueba textos cortados y cosas escondidas, también con la negrita del sistema.
+- `ConApartados`: botones grandes para ir a cada apartado; la partitura abierta no se cierra al buscar o afinar.
+- Metrónomo: por defecto solo destaca el color del primer tiempo; los demás, iguales. Se elige en sus opciones.
+- `Reciente.clave` junta el mismo archivo llegado por dos caminos (elegido o desde su carpeta).
+- **No se publican versiones intermedias**: una sola salida cuando todo esté claro. Windows, lo último, a partir de Android.
+- **Para el final**: la ayuda, el tutorial inicial (visita guiada sobre la ventana real, como en TotalTeca) y los idiomas
+  (español, inglés y francés; el texto en español hace de clave, como en TotalTeca).
+- De TotalTeca, para traer aquí: tamaño de la letra, esconder las barras del sistema, «Pulsa Atrás otra vez para salir»,
+  abrir la última al arrancar, quitar de la lista las que ya no se encuentran, y copia de seguridad de colecciones, fichas y ajustes.

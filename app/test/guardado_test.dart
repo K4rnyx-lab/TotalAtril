@@ -323,6 +323,8 @@ void main() {
     await hasta(t, () => Directory(carpeta).existsSync() && !ve('Más tarde'));
     await escribir(t, 700);
     // Salir pregunta; cancelar se queda.
+    await t.tap(find.byTooltip('Ir a…'));
+    await t.pump();
     await t.tap(find.byTooltip('Inicio (Esc)'));
     await hasta(t, () => ve('¿Guardar las anotaciones?'));
     expect(find.textContaining('Vals $hoy.pdf'), findsOneWidget);
@@ -334,6 +336,8 @@ void main() {
     await foto(t, 'g3-visor');
     // Un cambio más, y salir sin guardarlo.
     await escribir(t, 800);
+    await t.tap(find.byTooltip('Ir a…'));
+    await t.pump();
     await t.tap(find.byTooltip('Inicio (Esc)'));
     await hasta(t, () => ve('No guardar'));
     await t.tap(find.text('No guardar'));
@@ -347,7 +351,9 @@ void main() {
     expect(t.state<VisorState>(find.byType(Visor)).anotaciones.todos.length, 1);
     // Sin cambios se sale sin preguntar.
     Future<void> salir() async {
-      await t.tap(find.byTooltip('Inicio (Esc)'));
+      await t.tap(find.byTooltip('Ir a…'));
+    await t.pump();
+    await t.tap(find.byTooltip('Inicio (Esc)'));
       await hasta(t, () => find.byType(Visor).evaluate().isEmpty);
     }
 
@@ -378,19 +384,19 @@ void main() {
     // Se cambia en Ajustes.
     Future<void> ajuste(String s) async {
       await t.tap(find.byTooltip('Ajustes'));
-      await hasta(t, () => ve('Preguntar siempre'));
+      await hasta(t, () => ve('El original'));
       await t.tap(find.text(s));
       await t.pump();
       await t.tap(find.text('Listo'));
       await hasta(t, () => !ve('Listo'));
     }
 
-    await ajuste('Abrir la anotada');
+    await ajuste('La anotada');
     await t.tap(find.text('Vals.pdf'));
     await hasta(t, () => find.byType(Visor).evaluate().isNotEmpty);
     expect(trazos(), 1);
     await salir();
-    await ajuste('Preguntar siempre');
+    await ajuste('Preguntar');
     expect(a.abrirAnotada, isNull);
     expect(recuperacion.existsSync() ? recuperacion.listSync() : const [], isEmpty);
     expect(a.ubicaciones.map((u) => u.nombre), contains('Bach anotadas'));

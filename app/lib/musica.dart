@@ -9,6 +9,7 @@ import 'abridor.dart';
 import 'afinacion.dart';
 import 'aparatos.dart';
 import 'ajustes.dart';
+import 'apartados.dart';
 import 'archivos.dart' show coincide;
 import 'dibujo.dart';
 import 'esfera.dart';
@@ -18,19 +19,19 @@ import 'mesa.dart';
 import 'metronomo.dart' show VistaMetronomo;
 import 'panel_metronomo.dart';
 import 'sonido.dart';
+import 'movible.dart';
 
 part 'instrumentos_ui.dart';
 part 'sonometro_ui.dart';
 
 enum Util {
-  metronomo('Metrónomo', Icons.av_timer),
-  afinador('Afinador', Icons.speed),
-  notas('Notas', Icons.piano),
-  decibelios('Decibelios', Icons.graphic_eq);
+  metronomo('Metrónomo'),
+  afinador('Afinador'),
+  notas('Notas'),
+  decibelios('Decibelios');
 
-  const Util(this.nombre, this.icono);
+  const Util(this.nombre);
   final String nombre;
-  final IconData icono;
 }
 
 /// Metrónomo, afinador, notas de referencia y medidor de decibelios.
@@ -86,6 +87,7 @@ class _PantallaMusicaState extends State<PantallaMusica> {
       case Util.decibelios:
         m.vistaDb = otra(VistaDb.values, m.vistaDb);
       case Util.notas:
+        m.pianoDeLado = !m.pianoDeLado;
     }
     a.musicaCambiada();
   }
@@ -159,7 +161,9 @@ class _PantallaMusicaState extends State<PantallaMusica> {
                   child: Row(children: [
                     IconButton(tooltip: 'Salir de pantalla completa', onPressed: () => _ponerEntera(false), icon: const Icon(Icons.fullscreen_exit)),
                     Expanded(child: Text(_util.nombre, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70))),
-                    if (_util != Util.notas) IconButton(tooltip: 'Cambiar de vista', onPressed: _otraVista, icon: const Icon(Icons.speed)),
+                    // El piano solo tiene otra forma con la pantalla de pie.
+                    if (_util != Util.notas || !tumbada && MediaQuery.sizeOf(context).width <= 620)
+                      IconButton(tooltip: 'Cambiar de vista', onPressed: _otraVista, icon: const Icon(Icons.view_carousel_outlined)),
                     if (!Platform.isWindows)
                       IconButton(
                         tooltip: tumbada ? 'Poner en vertical' : 'Poner en horizontal',
@@ -177,43 +181,23 @@ class _PantallaMusicaState extends State<PantallaMusica> {
         ),
       );
     }
-    return LayoutBuilder(builder: (context, c) {
-      // Con poca altura, los botones van a un lado.
-      final alLado = c.maxHeight < 560 && c.maxWidth > c.maxHeight;
-      return Scaffold(
-        resizeToAvoidBottomInset: false,
-        appBar: AppBar(title: Text(_util.nombre), toolbarHeight: alLado ? 40 : 52, actions: [
-          IconButton(tooltip: 'Opciones', icon: const Icon(Icons.tune), onPressed: _opciones),
-          IconButton(tooltip: 'Pantalla completa', icon: const Icon(Icons.fullscreen), onPressed: () => _ponerEntera(true)),
-        ]),
-        body: SafeArea(
-          child: !alLado
-              ? util
-              : Row(children: [
-                  NavigationRail(
-                    selectedIndex: _util.index,
-                    onDestinationSelected: (i) => setState(() => _util = Util.values[i]),
-                    labelType: NavigationRailLabelType.none,
-                    minWidth: 60,
-                    destinations: [
-                      for (final u in Util.values)
-                        NavigationRailDestination(icon: Tooltip(message: u.nombre, child: Icon(u.icono)), label: Text(u.nombre)),
-                    ],
-                  ),
-                  const VerticalDivider(width: 1),
-                  Expanded(child: util),
-                ]),
+    return ConApartados(
+      actual: Apartado.values.byName(_util.name),
+      ir: (x) {
+        if (!x.esMusica) return unawaited(widget.abridor.ir(Navigator.of(context), x));
+        setState(() => _util = widget.abridor.ultima = Util.values.byName(x.name));
+      },
+      child: LayoutBuilder(
+        builder: (context, c) => Scaffold(
+          resizeToAvoidBottomInset: false,
+          appBar: AppBar(title: Text(_util.nombre), toolbarHeight: c.maxHeight < 560 ? 40 : 48, actions: [
+            IconButton(tooltip: 'Opciones', icon: const Icon(Icons.tune), onPressed: _opciones),
+            IconButton(tooltip: 'Pantalla completa', icon: const Icon(Icons.fullscreen), onPressed: () => _ponerEntera(true)),
+          ]),
+          body: SafeArea(child: util),
         ),
-        bottomNavigationBar: alLado
-            ? null
-            : NavigationBar(
-                height: 68,
-                selectedIndex: _util.index,
-                onDestinationSelected: (i) => setState(() => _util = Util.values[i]),
-                destinations: [for (final u in Util.values) NavigationDestination(icon: Icon(u.icono), label: u.nombre)],
-              ),
-      );
-    });
+      ),
+    );
   }
 }
 
@@ -383,7 +367,7 @@ class _Referencia extends StatelessWidget {
     return Row(mainAxisSize: MainAxisSize.min, children: [
       IconButton.filledTonal(
           tooltip: 'La más bajo', onPressed: () => _poner(la.ceilToDouble() - 1), icon: const Icon(Icons.remove)),
-      PopupMenuButton<double>(
+      BotonMenu<double>(
         tooltip: 'Elegir el La de referencia',
         onSelected: _poner,
         itemBuilder: (_) => [
@@ -428,7 +412,7 @@ class _Cuerdas extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final m = ajustes.musica, l = m.actual;
-    Future<void> elegir() => showDialog<void>(context: context, builder: (_) => _Elegir(ajustes));
+    Future<void> elegir() => dialogo<void>(context: context, builder: (_) => _Elegir(ajustes));
     return Column(mainAxisSize: MainAxisSize.min, children: [
       Row(children: [
         Expanded(
@@ -741,14 +725,15 @@ class _NotasState extends State<_Notas> {
               tooltip: x, onPressed: m.octava + d < 0 || m.octava + d > 8 ? null : () => _octava(m.octava + d), icon: Icon(i));
           final piano = LayoutBuilder(builder: (context, c) {
             // Con sitio, dos octavas.
-            final dos = c.maxWidth > 620, base = 12 * ((dos ? math.min(m.octava, 7) : m.octava) + 1);
-            final teclas = [for (final b in [base, if (dos) base + 12]) Expanded(child: _Teclado(b, encendida: n, alTocar: _tocar))];
+            final dePie = widget.entera && c.maxWidth <= 620 && c.maxHeight > c.maxWidth * 1.2, lado = dePie && m.pianoDeLado;
+            final dos = c.maxWidth > 620 || dePie && !lado, base = 12 * ((dos ? math.min(m.octava, 7) : m.octava) + 1);
+            final teclas = [for (final b in [base, if (dos) base + 12]) Expanded(child: _Teclado(b, encendida: n, alTocar: _tocar, deLado: lado))];
             return Carcasa(
               material: Material3D.lacado,
               titulo: 'TotalAtril',
               child: Column(children: [
                 SizedBox(
-                  height: (c.maxHeight * 0.3).clamp(44, 130),
+                  height: (c.maxHeight * (dePie ? 0.2 : 0.3)).clamp(44, 130),
                   child: Row(children: [
                     flecha(-1, Icons.chevron_left, 'Octava más grave'),
                     const SizedBox(width: 6),
@@ -784,7 +769,14 @@ class _NotasState extends State<_Notas> {
                 const SizedBox(height: 6),
                 // El fieltro rojo de los pianos.
                 Container(height: 4, color: const Color(0xff8c1d26)),
-                Expanded(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: teclas)),
+                Expanded(
+                  child: lado
+                      // El grave abajo: como si se girara el piano.
+                      ? RotatedBox(quarterTurns: 3, child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: teclas))
+                      : dePie
+                          ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [teclas.last, const SizedBox(height: 8), teclas.first])
+                          : Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: teclas),
+                ),
               ]),
             );
           });
@@ -838,8 +830,11 @@ class _NotasState extends State<_Notas> {
 
 /// Una octava de piano.
 class _Teclado extends StatelessWidget {
-  const _Teclado(this.base, {required this.encendida, required this.alTocar});
+  const _Teclado(this.base, {required this.encendida, required this.alTocar, this.deLado = false});
   final int base;
+
+  /// Girado: los nombres se escriben derechos.
+  final bool deLado;
   final int? encendida;
   final void Function(int) alTocar;
 
@@ -872,10 +867,13 @@ class _Teclado extends StatelessWidget {
                       child: Padding(
                         padding: const EdgeInsets.only(bottom: 6),
                         child: FittedBox(
-                          child: Text('${n.castellano}\n${n.cifrado}',
-                              textAlign: TextAlign.center,
-                              textScaler: TextScaler.noScaling,
-                              style: TextStyle(fontSize: 13, height: 1.25, color: si ? Colors.white : letra)),
+                          child: RotatedBox(
+                            quarterTurns: deLado ? 1 : 0,
+                            child: Text(deLado ? '${n.castellano} · ${n.cifrado}' : '${n.castellano}\n${n.cifrado}',
+                                textAlign: TextAlign.center,
+                                textScaler: TextScaler.noScaling,
+                                style: TextStyle(fontSize: deLado ? 17 : 13, height: 1.25, color: si ? Colors.white : letra)),
+                          ),
                         ),
                       ),
                     ),

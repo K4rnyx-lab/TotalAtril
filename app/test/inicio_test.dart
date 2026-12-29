@@ -190,7 +190,7 @@ void main() {
       await foto(t, 'inicio-$n');
       // Todo a la vista: la página no se desplaza, solo las listas.
       expect(t.state<ScrollableState>(find.byType(Scrollable).first).position.maxScrollExtent, 0);
-      for (final x in ['Abrir partitura', 'Abrir carpeta', 'Buscar', 'Para tocar', 'Ejemplo']) {
+      for (final x in ['Abrir partitura', 'Abrir carpeta', 'Buscar', 'Lector', s.width > 790 ? 'Metrónomo' : 'Música']) {
         expect(find.text(x).hitTestable(), findsOneWidget, reason: x);
       }
       if (find.byTooltip('Unidades conectadas').evaluate().isNotEmpty) {
@@ -250,7 +250,7 @@ void main() {
     expect(find.text('Vals 2.pdf'), findsOneWidget);
     await t.binding.handlePopRoute();
     await esperar(t);
-    expect(find.text('Ubicaciones recientes'), findsOneWidget);
+    expect(find.text('Tus ubicaciones'), findsOneWidget);
     expect(find.text('Tarjeta o USB › Partituras'), findsOneWidget);
   });
 
@@ -265,6 +265,8 @@ void main() {
     await t.tapAt(const Offset(760, 600));
     await esperar(t);
     expect(t.state<VisorState>(find.byType(Visor)).pagina, 1);
+    await t.tap(find.byTooltip('Ir a…'));
+    await t.pump();
     await t.tap(find.byTooltip('Inicio (Esc)'));
     await esperar(t);
     expect(f.encendida, [true, false]);
@@ -275,6 +277,8 @@ void main() {
     expect(t.state<VisorState>(find.byType(Visor)).pagina, 0);
     await t.tapAt(const Offset(760, 600));
     await esperar(t);
+    await t.tap(find.byTooltip('Ir a…'));
+    await t.pump();
     await t.tap(find.byTooltip('Inicio (Esc)'));
     await esperar(t);
     a.seguir = true;
@@ -288,6 +292,8 @@ void main() {
     await t.tap(find.text('Todo lo impreso'));
     await esperar(t);
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pump();
+    await t.tap(find.byTooltip('Ir a…'));
     await t.pump();
     await t.tap(find.byTooltip('Inicio (Esc)'));
     await esperar(t);

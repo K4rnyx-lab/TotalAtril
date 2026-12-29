@@ -74,10 +74,11 @@ class Trazo {
     double? ancho,
     double? alto,
     Offset Function(Offset)? mover,
+    int? pagina,
     String? id,
   }) {
     final t = Trazo(
-      pagina: pagina,
+      pagina: pagina ?? this.pagina,
       color: color ?? this.color,
       grosor: grosor ?? this.grosor,
       marcador: marcador,
@@ -230,6 +231,59 @@ class Trazo {
     return _cerca(puntos, e, q, radio);
   }
 
+  /// Lo que queda al pasar la goma fina por [p]; null si no lo toca. Las figuras sin relleno se parten como si fueran
+  /// a mano. Un texto, un signo o algo relleno no se puede partir: se quita entero.
+  List<Trazo>? recortar(Offset p, double radio, double ex, double ey) {
+    if (!toca(p, radio, ex, ey)) return null;
+    if (texto != null || sello != null || dentro != null) return const [];
+    final lineas = forma == null
+        ? [(puntos, presiones, false)]
+        : [for (final c in contornos) (c.puntos, List.filled(c.puntos.length, 0.5), c.cerrado)];
+    final r = <Trazo>[];
+    for (final (l, pr, cerrada) in lineas) {
+      final n = cerrada ? l.length + 1 : l.length;
+      Trazo? vivo;
+      // Dos puntos bastan para un trozo que era recto.
+      final recta = forma == null && l.length == 2;
+      void cerrar() {
+        if (vivo case final v? when v.puntos.length > 1) {
+          if (recta) {
+            final b = v.puntos.last;
+            v.puntos.removeRange(1, v.puntos.length);
+            v.presiones.removeRange(1, v.presiones.length);
+            v.anadir(b, v.presiones.first);
+          }
+          r.add(v);
+        }
+        vivo = null;
+      }
+
+      void punto(Offset o, double q) {
+        if (Offset((o.dx - p.dx) * ex, (o.dy - p.dy) * ey).distance <= radio) return cerrar();
+        (vivo ??= Trazo(pagina: pagina, color: color, grosor: grosor, marcador: marcador)).anadir(o, q);
+      }
+
+      if (n > 0) punto(l.first, pr.first);
+      for (var i = 1; i < n; i++) {
+        final a = l[i - 1], b = l[i % l.length], pa = pr[i - 1], pb = pr[i % l.length];
+        // Puntos intermedios, para que el corte caiga donde ha pasado la goma.
+        final pasos = math.max(1, (Offset((b.dx - a.dx) * ex, (b.dy - a.dy) * ey).distance / math.max(1.5, radio / 4)).ceil());
+        for (var k = 1; k <= pasos; k++) {
+          punto(Offset.lerp(a, b, k / pasos)!, pa + (pb - pa) * k / pasos);
+        }
+      }
+      cerrar();
+    }
+    return r;
+  }
+
+  /// Si la mayor parte queda dentro del lazo.
+  bool enLazo(Path lazo) {
+    if (texto != null || sello != null || destino != null) return lazo.contains(limites.center);
+    final l = forma == null ? puntos : [for (final c in contornos) ...c.puntos];
+    return l.where(lazo.contains).length * 2 > l.length;
+  }
+
   static bool _cerca(List<Offset> puntos, Offset Function(Offset) e, Offset q, double radio) {
     for (var i = 0; i < puntos.length; i++) {
       final a = e(puntos[i]), b = e(puntos[i + 1 < puntos.length ? i + 1 : i]);
@@ -273,7 +327,8 @@ class Anotaciones {
     if (l.isNotEmpty) _hacer(_Accion([], l));
   }
 
-  void cambiar(Trazo viejo, Trazo nuevo) => _hacer(_Accion([nuevo], [viejo]));
+  void cambiar(Trazo viejo, Trazo nuevo) => cambiarVarios([viejo], [nuevo]);
+  void cambiarVarios(List<Trazo> viejos, List<Trazo> nuevos) => _hacer(_Accion(nuevos, viejos));
 
   /// Repite un cambio leído del archivo de recuperación.
   void repetir(List<Trazo> puestos, Set<String> quitados) {

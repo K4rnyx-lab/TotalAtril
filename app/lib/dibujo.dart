@@ -1,22 +1,69 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
-/// Icono de color, los mismos de TotalTeca (ver assets/emoji/LICENSE).
+import 'movible.dart';
+
+/// Los iconos de colores, o los clásicos de una sola tinta. Va encima de toda la aplicación.
+class EstiloIconos extends InheritedWidget {
+  const EstiloIconos({super.key, required this.colores, required super.child});
+  final bool colores;
+
+  static bool deColores(BuildContext c) => c.dependOnInheritedWidgetOfExactType<EstiloIconos>()?.colores ?? true;
+
+  @override
+  bool updateShouldNotify(EstiloIconos o) => o.colores != colores;
+}
+
+/// Icono de color, los mismos de TotalTeca (ver assets/emoji/LICENSE), o su clásico.
 class Dibujo extends StatelessWidget {
   const Dibujo(this.nombre, {super.key, this.tamano = 24});
   final String nombre;
   final double tamano;
 
+  static const clasicos = {
+    'afinador': Icons.speed,
+    'artist_palette': Icons.palette_outlined,
+    'books': Icons.library_books_outlined,
+    'card_index_dividers': Icons.collections_bookmark_outlined,
+    'clipboard': Icons.content_paste,
+    'closed_book': Icons.picture_as_pdf_outlined,
+    'disco_duro': Icons.storage,
+    'dos_hojas': Icons.file_copy_outlined,
+    'eject_button': Icons.eject,
+    'file_folder': Icons.folder_outlined,
+    'framed_picture': Icons.image_outlined,
+    'gear': Icons.settings_outlined,
+    'house': Icons.home_outlined,
+    'magnifying_glass_tilted_left': Icons.search,
+    'mantelpiece_clock': Icons.history,
+    'memo': Icons.edit_note,
+    'metronomo': Icons.av_timer,
+    'musical_keyboard': Icons.piano,
+    'guitar': Icons.music_note,
+    'musical_score': Icons.queue_music,
+    'open_book': Icons.menu_book,
+    'open_file_folder': Icons.folder_open_outlined,
+    'outbox_tray': Icons.share,
+    'pencil': Icons.edit_outlined,
+    'pendrive': Icons.usb,
+    'plus': Icons.add,
+    'round_pushpin': Icons.place_outlined,
+    'star': Icons.star_outline,
+    'studio_microphone': Icons.graphic_eq,
+    'wastebasket': Icons.delete_outline,
+  };
+
   @override
-  Widget build(BuildContext context) =>
-      SvgPicture.asset('assets/emoji/$nombre.svg', width: tamano, height: tamano, excludeFromSemantics: true);
+  Widget build(BuildContext context) => EstiloIconos.deColores(context)
+      ? SvgPicture.asset('assets/emoji/$nombre.svg', width: tamano, height: tamano, excludeFromSemantics: true)
+      : Icon(clasicos[nombre], size: tamano);
 }
 
 /// El dibujo de un archivo según su nombre.
 String dibujoDe(String nombre) => nombre.toLowerCase().endsWith('.pdf') ? 'closed_book' : 'framed_picture';
 
 Future<bool> confirmar(BuildContext context, String titulo, String texto, String si) async =>
-    await showDialog<bool>(
+    await dialogo<bool>(
       context: context,
       builder: (c) => AlertDialog(
         title: Text(titulo),

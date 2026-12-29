@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import 'abridor.dart';
 import 'ajustes.dart';
+import 'apartados.dart';
 import 'archivos.dart';
 import 'busqueda.dart';
 import 'carpeta.dart';
@@ -13,6 +14,7 @@ import 'colecciones.dart';
 import 'dibujo.dart';
 import 'indice.dart';
 import 'panel_metronomo.dart' show listaConTitulo;
+import 'movible.dart';
 
 /// Buscar en todas las carpetas a la vez.
 class PantallaBuscar extends StatefulWidget {
@@ -193,7 +195,7 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
   }
 
   Future<void> _ficha(List<Hallado> l) async {
-    final si = await showDialog<bool>(context: context, builder: (_) => DialogoFicha(ajustes: _ajustes, l: l));
+    final si = await dialogo<bool>(context: context, builder: (_) => DialogoFicha(ajustes: _ajustes, l: l));
     if (si == true && mounted) _cambiar(() {});
   }
 
@@ -238,7 +240,7 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
           ),
         if (!h.e.carpeta) ...[
           ('memo', 'Ficha…', () => unawaited(_ficha([h]))),
-          ('musical_notes', fav ? 'Quitar de favoritas' : 'Poner en favoritas', () => _favorita(h)),
+          ('star', fav ? 'Quitar de favoritas' : 'Poner en favoritas', () => _favorita(h)),
           ('books', 'Añadir a una colección…', () => unawaited(_aColeccion([h]))),
           if (a.archivos.puedeCompartir) ('outbox_tray', 'Compartir…', () => unawaited(a.compartir(nav, [_reciente(h)]))),
         ],
@@ -249,9 +251,7 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
   }
 
   Future<void> _menuEn(Offset p, Hallado h) async {
-    final caja = Overlay.of(context).context.findRenderObject()! as RenderBox;
-    (await showMenu<VoidCallback>(
-            context: context, position: RelativeRect.fromRect(p & Size.zero, Offset.zero & caja.size), items: _menu(h)))
+    (await desplegar<VoidCallback>(context, p & Size.zero, _menu(h)))
         ?.call();
   }
 
@@ -259,7 +259,7 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context), m = MediaQuery.of(context), ancho = m.size.width, conPanel = ancho >= 840;
+    final t = Theme.of(context), m = MediaQuery.of(context), ancho = m.size.width, conPanel = ancho >= 840 && m.size.height >= 480;
     // Con un móvil tumbado, el teclado deja una rendija: solo caben la casilla y lo encontrado.
     final rendija = m.viewInsets.bottom > 0 && m.size.height - m.viewInsets.bottom < 300;
     final escribeExt = rendija && conPanel && _focoExt.hasFocus;
@@ -289,7 +289,7 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
       onPopInvokedWithResult: (salio, _) {
         if (!salio) setState(() => _verOpciones = false);
       },
-      child: Scaffold(
+      child: ConApartados(actual: Apartado.buscar, ir: (a) => widget.abridor.ir(Navigator.of(context), a), child: Scaffold(
         appBar: rendija
             ? null
             : AppBar(
@@ -324,7 +324,7 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
             Expanded(key: const ValueKey('resultados'), child: resultados),
           ]),
         ),
-      ),
+      )),
     );
   }
 
@@ -341,7 +341,7 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
               decoration: InputDecoration(
                 isDense: true,
                 border: const OutlineInputBorder(),
-                hintText: 'Nombre, compositor, *.pdf…',
+                hintText: 'Nombre, compositor…',
                 suffixText: rendija && !_nada ? _cuenta() : null,
                 suffixIcon: _texto.text.isEmpty
                     ? null
@@ -360,17 +360,20 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
             Badge(
               isLabelVisible: _f.puestos.isNotEmpty,
               label: Text('${_f.puestos.length}'),
-              child: FilledButton.tonalIcon(
-                  onPressed: () {
-                    FocusScope.of(context).unfocus();
-                    setState(() => _verOpciones = !_verOpciones);
-                  },
-                  icon: const Icon(Icons.tune, size: 20),
-                  label: const Text('Opciones')),
+              // El sitio es para lo que se escribe: el nombre, solo si sobra.
+              child: MediaQuery.sizeOf(context).width < 480
+                  ? IconButton.filledTonal(tooltip: 'Opciones', onPressed: _alternarOpciones, icon: const Icon(Icons.tune))
+                  : FilledButton.tonalIcon(
+                      onPressed: _alternarOpciones, icon: const Icon(Icons.tune, size: 20), label: const Text('Opciones')),
             ),
           ],
         ]),
       );
+
+  void _alternarOpciones() {
+    FocusScope.of(context).unfocus();
+    setState(() => _verOpciones = !_verOpciones);
+  }
 
   /// Lo que está puesto, para quitarlo de un toque.
   Widget _puestos() {
@@ -439,28 +442,105 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
     return [cuantas(_lista.length - c), if (c > 0) c == 1 ? '1 carpeta' : '$c carpetas'].join(' y ');
   }
 
-  /// Antes de buscar: lo último, lo guardado y unos ejemplos.
+  /// Antes de buscar: lo más pedido con un toque, dónde se busca, lo guardado y lo último.
   Widget _principio(ThemeData t) {
-    final sitios = _indice.sitios;
-    Widget titulo(String x) => Padding(padding: const EdgeInsets.only(top: 14, bottom: 4), child: Text(x, style: t.textTheme.titleSmall));
-    return ListView(padding: const EdgeInsets.symmetric(horizontal: 16), children: [
-      if (sitios.isEmpty) ...[
-        const SizedBox(height: 16),
-        const Text('Dime en qué carpeta están tus partituras y las buscaré ahí y en todas sus subcarpetas.', textAlign: TextAlign.center),
-        const SizedBox(height: 10),
-        Center(child: FilledButton.icon(onPressed: _otraCarpeta, icon: const Dibujo('file_folder', tamano: 20), label: const Text('Elegir carpeta'))),
-      ] else ...[
-        titulo('Se busca en'),
-        for (final u in sitios)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 2),
-            child: Text('• ${u.nombre}: ${cuantas(_indice.cuantos(u.id))}'),
+    final sitios = _indice.sitios, c = t.colorScheme;
+    Widget titulo(String x) => Padding(padding: const EdgeInsets.only(top: 16, bottom: 6), child: Text(x, style: t.textTheme.titleSmall));
+    if (sitios.isEmpty) {
+      return Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Dibujo('file_folder', tamano: 88),
+            const SizedBox(height: 16),
+            Text('¿Dónde están tus partituras?', style: t.textTheme.titleLarge, textAlign: TextAlign.center),
+            const SizedBox(height: 6),
+            const Text('Dime en qué carpeta y las buscaré ahí y en todas sus subcarpetas.', textAlign: TextAlign.center),
+            const SizedBox(height: 16),
+            FilledButton.icon(onPressed: _otraCarpeta, icon: const Dibujo('file_folder', tamano: 20), label: const Text('Elegir carpeta')),
+          ]),
+        ),
+      );
+    }
+    final rapidas = <(String, String, String, VoidCallback)>[
+      ('books', 'Todas', 'Todas tus partituras', () => _cambiar(() => _todas = true)),
+      ('star', 'Favoritas', 'Las que has marcado con la estrella', () => _usar(Filtros()..favoritas = true)),
+      ('memo', 'Anotadas', 'Las que tienen anotaciones tuyas', () => _usar(Filtros()..anotadas = Anotadas.con)),
+      ('mantelpiece_clock', 'Este mes', 'Nuevas o cambiadas en el último mes', () => _usar(Filtros()..cuando = Cuando.mes)),
+      ('closed_book', 'Solo PDF', 'Sin fotos ni carpetas', () => _usar(Filtros()..clases = {Clase.pdf})),
+      ('framed_picture', 'Solo fotos', 'Las que son una imagen', () => _usar(Filtros()..clases = {Clase.imagen})),
+      ('card_index_dividers', 'En colección', 'Las que están en alguna colección', () => _usar(Filtros()..enColeccion = true)),
+      ('dos_hojas', 'Repetidas', 'La misma partitura en dos sitios. No se borra nada', () => _usar(Filtros()..duplicados = true)),
+    ];
+    final toque = [
+      titulo('Ver de un toque'),
+      LayoutBuilder(builder: (context, k) {
+        final n = k.maxWidth >= 640 ? 8 : 4;
+        return Column(children: [
+          for (var i = 0; i < rapidas.length; i += n)
+            Padding(
+              padding: EdgeInsets.only(top: i == 0 ? 0 : 8),
+              child: Row(children: [
+                for (final (j, (d, x, y, f)) in rapidas.sublist(i, i + n).indexed) ...[
+                  if (j > 0) const SizedBox(width: 8),
+                  Expanded(child: BotonGrande(d, x, f, tooltip: y)),
+                ],
+              ]),
+            ),
+        ]);
+      }),
+    ], donde = [
+      Row(children: [
+        Expanded(child: titulo('Dónde se busca')),
+        TextButton.icon(onPressed: _otraCarpeta, icon: const Dibujo('plus', tamano: 18), label: const Text('Añadir carpeta')),
+      ]),
+      for (final u in sitios)
+        Card(
+          margin: const EdgeInsets.only(bottom: 6),
+          elevation: 0,
+          color: c.surfaceContainerLow,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: c.outlineVariant)),
+          clipBehavior: Clip.antiAlias,
+          child: Tooltip(
+            message: 'Ver solo las de aquí',
+            child: InkWell(
+              onTap: () => _usar(Filtros()..lugares = {u.id}),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                child: Row(children: [
+                  const Dibujo('file_folder', tamano: 30),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(u.nombre.split(RegExp(r' › |[/\\]')).last, style: t.textTheme.titleMedium),
+                      if (u.nombre.contains(' › '))
+                        Text(u.nombre.substring(0, u.nombre.lastIndexOf(' › ')), style: t.textTheme.bodySmall?.copyWith(color: c.onSurfaceVariant)),
+                    ]),
+                  ),
+                  const SizedBox(width: 8),
+                  if (_indice.falta(u.id))
+                    Text('No está', style: TextStyle(color: c.error))
+                  else
+                    Column(children: [
+                      Text('${_indice.cuantos(u.id)}', style: t.textTheme.titleLarge?.copyWith(color: c.primary, fontWeight: FontWeight.bold)),
+                      Text(_indice.cuantos(u.id) == 1 ? 'partitura' : 'partituras', style: t.textTheme.labelSmall),
+                    ]),
+                ]),
+              ),
+            ),
           ),
-        Wrap(children: [
-          TextButton(onPressed: () => _cambiar(() => _todas = true), child: const Text('Verlas todas')),
-          TextButton(onPressed: _otraCarpeta, child: const Text('Añadir carpeta…')),
-        ]),
-      ],
+        ),
+    ];
+    return LayoutBuilder(
+      builder: (context, z) => ListView(padding: const EdgeInsets.symmetric(horizontal: 16), children: [
+      // Con el móvil tumbado, a los lados: todo a la vista.
+      if (z.maxHeight < 330 && z.maxWidth >= 600)
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: toque)),
+          const SizedBox(width: 20),
+          Expanded(child: Column(children: donde)),
+        ])
+      else ...[...toque, ...donde],
       if (_ajustes.busquedas.isNotEmpty) ...[
         titulo('Búsquedas guardadas'),
         Wrap(spacing: 6, runSpacing: 4, children: [
@@ -494,10 +574,12 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
               child: const Text('Borrar la lista')),
         ]),
       ],
-      titulo('Por ejemplo'),
-      for (final (x, y) in _ejemplos.take(5)) _ejemplo(x, y),
-      const SizedBox(height: 16),
-    ]);
+      Center(
+        child: TextButton.icon(
+            onPressed: _ayuda, icon: const Icon(Icons.help_outline, size: 20), label: const Text('Trucos para afinar la búsqueda')),
+      ),
+      const SizedBox(height: 12),
+    ]));
   }
 
   static const _ejemplos = [
@@ -527,7 +609,7 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
         ),
       );
 
-  Future<void> _ayuda() => showDialog<void>(
+  Future<void> _ayuda() => dialogo<void>(
         context: context,
         builder: (c) => AlertDialog(
           title: const Text('Cómo se escribe'),
@@ -713,7 +795,7 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
           else ...[
             Expanded(child: Text(_cuenta(), style: t.textTheme.labelLarge)),
             if (_grupos == null)
-              PopupMenuButton<Columna>(
+              BotonMenu<Columna>(
                 tooltip: 'Ordenar',
                 onSelected: _ordenarPor,
                 itemBuilder: (_) => [
@@ -854,7 +936,7 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
             ],
             SizedBox(
               width: 40,
-              child: PopupMenuButton<VoidCallback>(
+              child: BotonMenu<VoidCallback>(
                   tooltip: 'Opciones de ${e.nombre}', padding: EdgeInsets.zero, onSelected: (f) => f(), itemBuilder: (_) => _menu(h)),
             ),
           ]),

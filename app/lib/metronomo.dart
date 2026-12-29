@@ -98,9 +98,19 @@ class Subida {
   final int mas, cada, hasta;
 }
 
+/// Cómo se reparten los colores entre las luces de los tiempos.
+enum LucesTiempos {
+  primero('Destaca el primero'),
+  acentos('Un color por acento'),
+  una('Todas iguales');
+
+  const LucesTiempos(this.nombre);
+  final String nombre;
+}
+
 /// Lo que ayuda a estudiar. Se elige en las opciones del metrónomo.
 class Estudio {
-  const Estudio({this.entrada = 0, this.suenan = 0, this.callan = 0, this.vibrar = false});
+  const Estudio({this.entrada = 0, this.suenan = 0, this.callan = 0, this.vibrar = false, this.luces = LucesTiempos.primero, this.color = 0});
 
   /// Compases de entrada antes de empezar.
   final int entrada;
@@ -111,6 +121,12 @@ class Estudio {
   /// El móvil vibra en cada tiempo.
   final bool vibrar;
 
+  final LucesTiempos luces;
+
+  /// El del primer tiempo, de [colores].
+  final int color;
+  static const colores = [(0, 'Rojo', 0xffff3b30), (1, 'Verde', 0xff2bff7a), (2, 'Ámbar', 0xffffb300), (3, 'Blanco', 0xffffffff)];
+
   static const entradas = [(0, 'Sin entrada'), (1, '1 compás'), (2, '2 compases')];
   static const turnos = [
     ((0, 0), 'Suenan todos'), ((3, 1), 'Suenan 3, calla 1'), ((2, 2), 'Suenan 2, callan 2'), //
@@ -119,7 +135,8 @@ class Estudio {
 
   bool get nada => entrada == 0 && callan == 0 && !vibrar;
 
-  Estudio con({int? entrada, (int, int)? turno, bool? vibrar}) => Estudio(
+  Estudio con({int? entrada, (int, int)? turno, bool? vibrar, LucesTiempos? luces, int? color}) => Estudio(
+      luces: luces ?? this.luces, color: color ?? this.color,
       entrada: entrada ?? this.entrada, suenan: turno?.$1 ?? suenan, callan: turno?.$2 ?? callan, vibrar: vibrar ?? this.vibrar);
 
   static Estudio leer(Object? j) {
@@ -128,10 +145,12 @@ class Estudio {
     final turno = turnos.map((x) => x.$1).firstWhere((x) => x == t, orElse: () => (0, 0));
     return Estudio(
         entrada: entradas.any((x) => x.$1 == j['entrada']) ? j['entrada'] as int : 0,
-        suenan: turno.$1, callan: turno.$2, vibrar: j['vibrar'] == true);
+        suenan: turno.$1, callan: turno.$2, vibrar: j['vibrar'] == true,
+        luces: LucesTiempos.values.asNameMap()[j['luces']] ?? LucesTiempos.primero,
+        color: colores.any((x) => x.$1 == j['color']) ? j['color'] as int : 0);
   }
 
-  Map<String, Object?> get json => {'entrada': entrada, 'suenan': suenan, 'callan': callan, 'vibrar': vibrar};
+  Map<String, Object?> get json => {'entrada': entrada, 'suenan': suenan, 'callan': callan, 'vibrar': vibrar, 'luces': luces.name, 'color': color};
 }
 
 /// Lo que suena ahora: lo normal, los compases de entrada o los callados.

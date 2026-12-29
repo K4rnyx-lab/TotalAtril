@@ -12,9 +12,11 @@ import 'analisis.dart';
 import 'documento.dart';
 import 'dibujo.dart';
 import 'ajustes.dart';
+import 'apartados.dart';
 import 'figuras.dart';
 import 'guardar.dart';
 import 'letra.dart';
+import 'mesa.dart';
 import 'metronomo.dart';
 import 'miniaturas.dart';
 import 'panel_metronomo.dart';
@@ -26,17 +28,21 @@ import 'sesion.dart';
 import 'trazos.dart';
 import 'utiles.dart';
 import 'vista.dart';
+import 'movible.dart';
 
 /// Quién escribe: automático (el dedo escribe hasta que se detecta un lápiz de verdad), siempre o nunca.
 enum Dedo { automatico, escribe, mueve }
 
 class Visor extends StatefulWidget {
-  const Visor({super.key, required this.inicial, this.sesion, this.ajustes, this.pagina = 0, this.vista = const VistaPartitura(), this.alCambiarPagina, this.alCambiarVista, this.abrirOtra, this.porElFinal = false, this.titulo, this.otraPieza, this.metronomo, this.afinar, this.concierto});
+  const Visor({super.key, required this.inicial, this.sesion, this.ajustes, this.pagina = 0, this.vista = const VistaPartitura(), this.alCambiarPagina, this.alCambiarVista, this.abrirOtra, this.porElFinal = false, this.titulo, this.otraPieza, this.metronomo, this.afinar, this.concierto, this.ir});
+
+  /// A otro apartado, sin cerrar la partitura.
+  final ValueChanged<Apartado>? ir;
 
   /// Documento ya abierto. El visor lo cierra al salir.
   final Documento inicial;
 
-  /// Para guardar las anotaciones. Sin ella (el ejemplo) no se guardan.
+  /// Para guardar las anotaciones. Sin ella no se guardan.
   final Sesion? sesion;
 
   /// Donde se recuerdan los colores y grosores.
@@ -96,6 +102,16 @@ class _Arrastre {
   bool movido = false;
 }
 
+/// Mover o estirar varias cosas a la vez.
+class _ArrastreGrupo {
+  _ArrastreGrupo(this.originales, this.tirador, this.desde) : actuales = originales;
+  final List<Trazo> originales;
+  final int? tirador;
+  final Offset desde;
+  List<Trazo> actuales;
+  bool movido = false;
+}
+
 /// Un salto a medio hacer: primero se dice dónde va el botón y después a dónde lleva.
 class _Salto {
   Trazo? boton;
@@ -112,7 +128,7 @@ class _Edicion {
   Trazo get trazo => medir(borrador.copia(texto: control.text, id: borrador.id));
 }
 
-enum _Menu { vista, opciones, metronomo }
+enum _Menu { ir, vista, opciones, metronomo }
 
 class VisorState extends State<Visor> with TickerProviderStateMixin {
   final lienzo = Lienzo();
@@ -164,7 +180,25 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   /// Tocar pasa página, no escribe.
   bool get _leyendo => !anotar || _salto != null;
 
-  Trazo? seleccion;
+  Trazo? _seleccion;
+  Trazo? get seleccion => _seleccion;
+  set seleccion(Trazo? t) {
+    _seleccion = t;
+    grupo = const [];
+  }
+
+  /// Lo que se ha rodeado con el lazo, si es más de una cosa. Entonces [seleccion] es null.
+  List<Trazo> grupo = const [];
+  bool get _haySeleccion => _seleccion != null || grupo.isNotEmpty;
+  _ArrastreGrupo? _arrastreGrupo;
+
+  /// El lazo que se está dibujando, en puntos de la página.
+  List<Offset>? _lazo;
+  List<Trazo> _copiados = const [];
+
+  /// Lo que va dejando la goma fina de cada trazo.
+  final Map<Trazo, List<Trazo>> _cortes = {};
+  Offset? _goma; // en la pantalla
   _Arrastre? _arrastre;
   _Edicion? _edicion;
   final _textoVivo = ValueNotifier(0);
@@ -279,13 +313,13 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       if (mounted) setState(() {});
       return puede;
     }
-    return _confirmar('¿Salir del ejemplo?', 'Lo que anotas en el ejemplo no se guarda.', si);
+    return _confirmar('¿Salir sin guardar?', 'Lo que has anotado aquí no se guarda.', si);
   }
 
   Future<void> _guardar({bool como = false}) async {
     final s = widget.sesion;
     if (s == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('El ejemplo no se guarda.')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Esta partitura no se puede guardar.')));
       return;
     }
     _terminarTexto();
@@ -306,6 +340,9 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       seleccion = null;
     });
   }
+
+  Future<bool> puedeSalir(String si) => _puedeSalir(si);
+  Future<void> salir() => _salir();
 
   Future<void> _salir() async {
     if (enConcierto) return _comoSalir();
@@ -994,19 +1031,17 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     if (_leyendo || lienzo.encaje == null || _mostrada != (pagina, mitad)) return;
 
     if (herramienta == Herramienta.seleccionar || herramienta == Herramienta.texto) return _bajaSeleccion(e);
-    final escribe = _esLapiz(e.kind) ||
-        (e.kind == PointerDeviceKind.touch && dedoEscribe) ||
-        (e.kind == PointerDeviceKind.mouse && e.buttons & kPrimaryMouseButton != 0);
-    if (!escribe) return;
+    if (!_escribeCon(e)) return;
     _punteroVivo = e.pointer;
     // Goma: la herramienta, la punta de atrás o el botón del lápiz.
     _borrando = herramienta == Herramienta.goma ||
         e.kind == PointerDeviceKind.invertedStylus ||
         (_esLapiz(e.kind) && e.buttons & ~kPrimaryButton != 0);
+    _goma = null;
     if (_borrando) {
       _borrar(e.localPosition);
     } else if (herramienta == Herramienta.sellos) {
-      final u = utiles, r = sellos[u.sello]!.en(lienzo.aPagina(e.localPosition), u.tamanoSello * _unidad);
+      final u = utiles, r = sellos[u.sello]!.en(_enHoja(e.localPosition), u.tamanoSello * _unidad);
       trazoVivo = Trazo(pagina: pagina, color: u.colorSello, grosor: u.tamanoSello * _unidad, forma: Forma.sello, sello: u.sello)
         ..anadir(r.topLeft, 0.5)
         ..anadir(r.bottomRight, 0.5);
@@ -1014,7 +1049,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     } else {
       final marca = herramienta == Herramienta.marcador;
       final figura = herramienta == Herramienta.figuras;
-      final u = utiles, p = lienzo.aPagina(e.localPosition);
+      final u = utiles, p = _enHoja(e.localPosition);
       final t = Trazo(
         pagina: pagina,
         color: marca ? fosforito(u.marcador) : figura ? u.figura : u.lapiz,
@@ -1028,6 +1063,12 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       trazoVivo = t;
       _vivo.value++;
     }
+  }
+
+  /// El punto de la hoja, o el más cercano si se toca fuera del papel.
+  Offset _enHoja(Offset pantalla) {
+    final p = lienzo.aPagina(pantalla), z = _doc!.tamano(pagina);
+    return Offset(p.dx.clamp(0, z.width), p.dy.clamp(0, z.height));
   }
 
   /// El trazo vivo va de un punto a otro (figuras y fosforito recto).
@@ -1056,6 +1097,9 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       if (!_borrando && _esLapiz(e.kind) && e.buttons & ~kPrimaryButton != 0) {
         trazoVivo = null;
         _arrastre = null;
+        _arrastreGrupo = null;
+        _lazo = null;
+        _goma = null;
         _vivo.value++;
         _capa.value++;
         _borrando = true;
@@ -1063,6 +1107,17 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       c.pos = e.localPosition;
       if (_borrando) {
         _borrar(e.localPosition);
+      } else if (_lazo case final l?) {
+        l.add(lienzo.aPagina(e.localPosition));
+        _vivo.value++;
+      } else if (_arrastreGrupo case final a?) {
+        if (!a.movido && (e.localPosition - c.inicio).distance < 6) return;
+        if (!a.movido) {
+          a.movido = true;
+          _capa.value++;
+        }
+        a.actuales = _grupoArrastrado(a, lienzo.aPagina(e.localPosition));
+        _vivo.value++;
       } else if (_arrastre case final a?) {
         if (!a.movido && (e.localPosition - c.inicio).distance < 6) return;
         if (!a.movido) {
@@ -1072,7 +1127,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
         a.actual = _arrastrado(a, lienzo.aPagina(e.localPosition));
         _vivo.value++;
       } else if (trazoVivo case final t?) {
-        final p = lienzo.aPagina(e.localPosition);
+        final p = _enHoja(e.localPosition);
         if (t.sello != null) {
           final r = sellos[t.sello]!.en(p, t.grosor);
           t.puntos
@@ -1120,6 +1175,17 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       } else if (_borrando) {
         anotaciones.quitar(List.of(_borrados));
         _borrados.clear();
+        if (_cortes.isNotEmpty) anotaciones.cambiarVarios([..._cortes.keys], [for (final l in _cortes.values) ...l]);
+        _cortes.clear();
+        _goma = null;
+      } else if (_lazo != null) {
+        _finLazo();
+      } else if (_arrastreGrupo case final a?) {
+        _arrastreGrupo = null;
+        if (a.movido) {
+          anotaciones.cambiarVarios(a.originales, a.actuales);
+          grupo = a.actuales;
+        }
       } else if (_arrastre case final a?) {
         _arrastre = null;
         if (a.movido) {
@@ -1171,6 +1237,10 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   void _cancelarTrazo() {
     trazoVivo = null;
     _arrastre = null;
+    _arrastreGrupo = null;
+    _lazo = null;
+    _goma = null;
+    _cortes.clear();
     _punteroVivo = null;
     _borrando = false;
     _borrados.clear();
@@ -1218,12 +1288,41 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     }
   }
 
+  /// También por donde ha pasado entre un aviso y otro, que con prisa quedan lejos.
   void _borrar(Offset pantalla) {
+    final a = _goma ?? pantalla, d = pantalla - a;
+    final pasos = (d.distance / 5).ceil().clamp(1, 200);
+    for (var i = 1; i <= pasos; i++) {
+      _borrarEn(a + d * (i / pasos));
+    }
+    _goma = pantalla;
+    _vivo.value++;
+  }
+
+  double get _radioGoma => utiles.gomaFina ? utiles.tamanoGoma / 2 : 10;
+
+  void _borrarEn(Offset pantalla) {
     final e = lienzo.encaje!;
     final p = lienzo.aPagina(pantalla);
+    if (utiles.gomaFina) {
+      for (final t in anotaciones.dePagina(pagina)) {
+        final queda = <Trazo>[];
+        var cambia = false;
+        for (final v in _cortes[t] ?? [t]) {
+          final r = v.recortar(p, _radioGoma / lienzo.zoom.z + v.grosor * (e.ex + e.ey) / 4, e.ex, e.ey);
+          cambia |= r != null;
+          queda.addAll(r ?? [v]);
+        }
+        if (cambia) {
+          _cortes[t] = queda;
+          _capa.value++;
+        }
+      }
+      return;
+    }
     for (final t in anotaciones.dePagina(pagina)) {
       if (_borrados.contains(t)) continue;
-      final radio = 10 / lienzo.zoom.z + t.grosor * (e.ex + e.ey) / 4;
+      final radio = _radioGoma / lienzo.zoom.z + t.grosor * (e.ex + e.ey) / 4;
       if (t.toca(p, radio, e.ex, e.ey)) {
         _borrados.add(t);
         _capa.value++;
@@ -1243,8 +1342,30 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     return null;
   }
 
+  static Rect limitesDe(Iterable<Trazo> l) => l.map((t) => t.limites).reduce((a, b) => a.expandToInclude(b));
+  static List<Offset> _esquinas(Rect r) => [r.topLeft, r.topRight, r.bottomLeft, r.bottomRight];
+
+  bool _escribeCon(PointerEvent e) =>
+      _esLapiz(e.kind) ||
+      (e.kind == PointerDeviceKind.touch && dedoEscribe) ||
+      (e.kind == PointerDeviceKind.mouse && e.buttons & kPrimaryMouseButton != 0);
+
   void _bajaSeleccion(PointerDownEvent e) {
     if (e.kind == PointerDeviceKind.mouse && e.buttons & kPrimaryMouseButton == 0) return;
+    if (grupo.isNotEmpty) {
+      final r = limitesDe(grupo), p = lienzo.aPagina(e.localPosition);
+      int? cual;
+      var cerca = 26.0;
+      for (final (i, q) in _esquinas(r).indexed) {
+        final d = (lienzo.aPantalla(q) - e.localPosition).distance;
+        if (d < cerca) (cual, cerca) = (i, d);
+      }
+      if (cual != null || r.contains(p)) {
+        _punteroVivo = e.pointer;
+        _arrastreGrupo = _ArrastreGrupo(grupo, cual, p);
+        return;
+      }
+    }
     final s = seleccion;
     int? tirador;
     if (s != null) {
@@ -1256,8 +1377,13 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     }
     final t = tirador != null ? s : _tocado(e.localPosition, soloTexto: herramienta == Herramienta.texto);
     if (t == null) {
-      if (s != null) setState(() => seleccion = null);
-      return; // con zoom, arrastrar mueve la hoja
+      if (_haySeleccion) setState(() => seleccion = null);
+      // Rodear varias cosas. Si el dedo no escribe, arrastrar mueve la hoja.
+      if (herramienta == Herramienta.seleccionar && _escribeCon(e)) {
+        _punteroVivo = e.pointer;
+        _lazo = [lienzo.aPagina(e.localPosition)];
+      }
+      return;
     }
     _punteroVivo = e.pointer;
     _arrastre = _Arrastre(t, tirador, lienzo.aPagina(e.localPosition), s == t);
@@ -1283,11 +1409,35 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     return t.copia(mover: (o) => fijo + Offset((o.dx - fijo.dx) * sx, (o.dy - fijo.dy) * sy));
   }
 
+  List<Trazo> _grupoArrastrado(_ArrastreGrupo a, Offset p) {
+    final i = a.tirador;
+    if (i == null) return [for (final t in a.originales) t.copia(mover: (o) => o + (p - a.desde))];
+    // Crece todo por igual, también los grosores.
+    final l = _esquinas(limitesDe(a.originales)), fijo = l[3 - i], c = l[i];
+    final antes = (c - fijo).distance;
+    final k = antes < 0.5 ? 1.0 : ((p - fijo).distance / antes).clamp(0.2, 6.0);
+    return [
+      for (final t in a.originales) medir(t.copia(grosor: t.grosor * k, ancho: t.ancho * k, mover: (o) => fijo + (o - fijo) * k)),
+    ];
+  }
+
+  void _finLazo() {
+    final l = _lazo!;
+    _lazo = null;
+    if (l.length < 3) return;
+    final c = Path()..addPolygon(l, true);
+    final dentro = [for (final t in anotaciones.dePagina(pagina)) if (t.enLazo(c)) t];
+    seleccion = dentro.length == 1 ? dentro.single : null;
+    if (dentro.length > 1) grupo = dentro;
+  }
+
   /// Cambia algo de lo seleccionado (o del texto que se escribe).
   void _retocar(Trazo Function(Trazo) f) {
     if (_edicion case final x?) {
       setState(() => x.borrador = f(x.borrador));
       _textoVivo.value++;
+    } else if (grupo.isNotEmpty) {
+      _cambiarGrupo([for (final t in grupo) medir(f(t))]);
     } else if (seleccion case final s?) {
       final n = medir(f(s));
       _hacer(() {
@@ -1297,22 +1447,51 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     }
   }
 
-  void _duplicar() {
-    final s = seleccion!;
-    final n = s.copia(mover: (o) => o + const Offset(14, 14) * _unidad);
+  void _cambiarGrupo(List<Trazo> n) {
+    final antes = grupo;
     _hacer(() {
-      anotaciones.poner(n);
-      seleccion = n;
+      anotaciones.cambiarVarios(antes, n);
+      grupo = n;
     });
   }
 
+  List<Trazo> get _elegidas => _seleccion != null ? [_seleccion!] : grupo;
+
+  void _duplicar() => _ponerCopias(_elegidas, const Offset(14, 14) * _unidad);
+
+  void _ponerCopias(List<Trazo> l, Offset d) {
+    // Que no caigan fuera de la hoja.
+    final r = limitesDe(l).shift(d), z = _doc!.tamano(pagina);
+    double dentro(double desde, double hasta, double max) => desde < 0 ? -desde : hasta > max ? math.max(-desde, max - hasta) : 0;
+    final o = d + Offset(dentro(r.left, r.right, z.width), dentro(r.top, r.bottom, z.height));
+    final n = [for (final t in l) t.copia(pagina: pagina, mover: (p) => p + o)];
+    _hacer(() {
+      anotaciones.cambiarVarios(const [], n);
+      seleccion = n.length == 1 ? n.single : null;
+      if (n.length > 1) grupo = n;
+    });
+  }
+
+  void _copiar() {
+    final l = _elegidas;
+    setState(() {
+      _copiados = l;
+      seleccion = null;
+      herramienta = Herramienta.seleccionar;
+    });
+  }
+
+  /// En la misma página, un poco corridas; en otra, donde estaban.
+  void _pegar() => _ponerCopias(_copiados, _copiados.first.pagina == pagina ? const Offset(14, 14) * _unidad : Offset.zero);
+
   Future<void> _eliminarSeleccion() async {
-    final s = seleccion;
-    if (s == null) return;
-    if (await _confirmar('¿Eliminar lo seleccionado?', 'Puedes recuperarlo con Deshacer.', 'Eliminar') &&
-        seleccion == s) {
+    final l = _elegidas;
+    if (l.isEmpty) return;
+    if (await _confirmar(l.length == 1 ? '¿Eliminar lo seleccionado?' : '¿Eliminar las ${l.length} anotaciones seleccionadas?',
+            'Puedes recuperarlo con Deshacer.', 'Eliminar') &&
+        listEquals(_elegidas, l)) {
       _hacer(() {
-        anotaciones.quitar([s]);
+        anotaciones.quitar(l);
         seleccion = null;
       });
     }
@@ -1322,7 +1501,9 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
 
   void _nuevoTexto(Offset pantalla) {
     final u = utiles, o = lienzo.encaje!.origen, m = _unidad;
-    final p = lienzo.aPagina(pantalla);
+    // Dentro del papel: fuera se perdería al guardar.
+    final alto = u.tamano * m * interlineado;
+    final q = lienzo.aPagina(pantalla), p = Offset(q.dx, q.dy.clamp(o.top + alto / 2, math.max(o.top + alto / 2, o.bottom - alto / 2)));
     // Cerca del borde se corre a la izquierda para que quepa algo.
     final x = math.max(o.left, math.min(p.dx, o.right - 90 * m));
     final t = Trazo(
@@ -1408,13 +1589,13 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   KeyEventResult _tecla(FocusNode n, KeyEvent e) {
     if (e is! KeyDownEvent) return KeyEventResult.ignored;
     final k = e.logicalKey;
-    if (k == LogicalKeyboardKey.escape && (_menu != null || _edicion != null || seleccion != null)) {
+    if (k == LogicalKeyboardKey.escape && (_menu != null || _edicion != null || _haySeleccion)) {
       _atras();
       return KeyEventResult.handled;
     }
     // Las teclas son para el texto.
     if (_edicion != null) return KeyEventResult.ignored;
-    if (seleccion != null && k == LogicalKeyboardKey.delete) {
+    if (_haySeleccion && k == LogicalKeyboardKey.delete) {
       _eliminarSeleccion();
       return KeyEventResult.handled;
     }
@@ -1424,7 +1605,11 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     }
     if (enConcierto && HardwareKeyboard.instance.isControlPressed) return KeyEventResult.handled;
     if (HardwareKeyboard.instance.isControlPressed) {
-      if (k == LogicalKeyboardKey.keyZ) {
+      if (k == LogicalKeyboardKey.keyC && _haySeleccion) {
+        _copiar();
+      } else if (k == LogicalKeyboardKey.keyV && anotar && _copiados.isNotEmpty) {
+        _pegar();
+      } else if (k == LogicalKeyboardKey.keyZ) {
         _deshacer();
       } else if (k == LogicalKeyboardKey.keyY) {
         _rehacer();
@@ -1469,7 +1654,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       setState(() => _menu = null);
     } else if (_edicion != null) {
       _terminarTexto();
-    } else if (seleccion != null) {
+    } else if (_haySeleccion) {
       setState(() => seleccion = null);
     } else if (_salto != null) {
       setState(() => _salto = null);
@@ -1501,12 +1686,26 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
 
   Future<void> _borrarPagina() async {
     _terminarTexto();
-    final l = anotaciones.dePagina(pagina).toList();
-    if (l.isEmpty) return;
-    if (await _confirmar('¿Borrar las anotaciones de esta página?',
-        'Se quitarán ${l.length} de la página ${pagina + 1}. Puedes recuperarlas con Deshacer.', 'Borrar')) {
+    final todas = anotaciones.todos, l = anotaciones.dePagina(pagina).toList();
+    if (todas.isEmpty) return;
+    // Si solo las hay en esta página, no hay nada que elegir.
+    final hay = todas.length > l.length;
+    final cuales = await dialogo<List<Trazo>>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(hay ? '¿Qué anotaciones borro?' : '¿Borrar las anotaciones de esta página?'),
+        content: Text('${l.isEmpty ? 'En la página ${pagina + 1} no hay ninguna' : 'En la página ${pagina + 1} hay ${l.length}'}'
+            '${hay ? ', y en toda la partitura, ${todas.length}' : ''}. Puedes recuperarlas con Deshacer.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancelar')),
+          if (hay) OutlinedButton(onPressed: () => Navigator.pop(c, todas), child: const Text('Las de toda la partitura')),
+          if (l.isNotEmpty) FilledButton(onPressed: () => Navigator.pop(c, l), child: Text(hay ? 'Las de esta página' : 'Borrar')),
+        ],
+      ),
+    );
+    if (cuales != null && mounted) {
       _hacer(() {
-        anotaciones.quitar(l);
+        anotaciones.quitar(cuales);
         seleccion = null;
       });
     }
@@ -1516,7 +1715,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) => PopScope(
-        canPop: !anotaciones.sinGuardar && _menu == null && _edicion == null && seleccion == null && _salto == null && !enConcierto && !completa,
+        canPop: !anotaciones.sinGuardar && _menu == null && _edicion == null && !_haySeleccion && _salto == null && !enConcierto && !completa,
         onPopInvokedWithResult: (salio, _) {
           if (!salio && !_atras()) _salir();
         },
@@ -1541,8 +1740,28 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
               Expanded(
                 child: Stack(children: [
                   Positioned.fill(child: _hoja()),
-                  if (seleccion != null && _edicion == null && _menu == null)
-                    Positioned(top: 6, left: 0, right: 0, child: Center(child: _barraSeleccion())),
+                  if (_haySeleccion && _edicion == null && _menu == null)
+                    Positioned(top: 6, left: 0, right: 0, child: Center(child: Movible(child: _barraSeleccion())))
+                  else if (anotar && _copiados.isNotEmpty && herramienta == Herramienta.seleccionar && _menu == null)
+                    Positioned(top: 6, left: 0, right: 0, child: Center(child: Movible(child: _barraPegar()))),
+                  if (anotar && !utiles.avisado && _edicion == null)
+                    Positioned(
+                      left: 16,
+                      right: 16,
+                      bottom: 16,
+                      child: IgnorePointer(
+                        child: Center(
+                          child: Card(
+                            color: Theme.of(context).colorScheme.inverseSurface,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                              child: Text('Mantén pulsada una herramienta para elegir antes su color, grosor, figura o signo.',
+                                  textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).colorScheme.onInverseSurface)),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   if (widget.metronomo case final m? when _menu != _Menu.metronomo)
                     Positioned(top: 6, right: completa ? 54 : 6, child: _pastilla(m)),
                   if (completa)
@@ -1581,11 +1800,16 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
                       bottom: 8 + MediaQuery.viewInsetsOf(context).bottom,
                       child: Align(
                         alignment: _menu == _Menu.vista ? Alignment.topRight : Alignment.topCenter,
-                        child: switch (_menu!) {
-                          _Menu.vista => _panelVista(),
-                          _Menu.opciones => _panelOpciones(),
-                          _Menu.metronomo => _panelMetronomo(),
-                        },
+                        child: Movible(
+                          key: ValueKey(_menu),
+                          asa: true,
+                          child: switch (_menu!) {
+                            _Menu.ir => _panelIr(),
+                            _Menu.vista => _panelVista(),
+                            _Menu.opciones => _panelOpciones(),
+                            _Menu.metronomo => _panelMetronomo(),
+                          },
+                        ),
                       ),
                     ),
                   ],
@@ -1644,8 +1868,10 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
                 child: _conPapel(CustomPaint(
                   size: Size.infinite,
                   painter: PintorTrazos(
-                      lienzo, () => [...anotaciones.dePagina(_mostrada.$1), if (_salto?.boton case final b? when b.pagina == _mostrada.$1) b].where((t) =>
+                      lienzo, () => [...anotaciones.dePagina(_mostrada.$1), for (final l in _cortes.values) ...l, if (_salto?.boton case final b? when b.pagina == _mostrada.$1) b].where((t) =>
                           !_borrados.contains(t) &&
+                          !_cortes.containsKey(t) &&
+                          !(_arrastreGrupo != null && _arrastreGrupo!.movido && _arrastreGrupo!.originales.contains(t)) &&
                           t != _edicion?.original &&
                           !(_arrastre != null && _arrastre!.movido && t == _arrastre!.original)),
                       repintar: Listenable.merge([lienzo, _capa])),
@@ -1659,6 +1885,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
                       () => [
                             if (trazoVivo case final t?) t,
                             if (_arrastre case final a? when a.movido) a.actual,
+                            if (_arrastreGrupo case final a? when a.movido) ...a.actuales,
                           ],
                       repintar: Listenable.merge([lienzo, _vivo])),
                 )),
@@ -1668,6 +1895,17 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
                   child: CustomPaint(
                     painter: PintorSeleccion(lienzo, () => _arrastre?.actual ?? s,
                         color: Theme.of(context).colorScheme.primary, repintar: Listenable.merge([lienzo, _vivo])),
+                  ),
+                ),
+              if (anotar)
+                IgnorePointer(
+                  child: CustomPaint(
+                    painter: PintorGestos(lienzo,
+                        lazo: () => _lazo,
+                        goma: () => _goma == null ? null : (_goma!, _radioGoma),
+                        grupo: () => grupo.isEmpty ? null : limitesDe(_arrastreGrupo?.actuales ?? grupo),
+                        color: Theme.of(context).colorScheme.primary,
+                        repintar: Listenable.merge([lienzo, _vivo])),
                   ),
                 ),
               if (_aro case final o?)
@@ -1756,6 +1994,13 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
               cursorColor: tinta,
               decoration: const InputDecoration.collapsed(hintText: null),
               inputFormatters: [SoloEscribibles()],
+              // Solo lo de escribir: lo que añaden otras aplicaciones tapa media partitura.
+              contextMenuBuilder: (_, e) => AdaptiveTextSelectionToolbar.buttonItems(anchors: e.contextMenuAnchors, buttonItems: [
+                for (final b in e.contextMenuButtonItems)
+                  if (const {ContextMenuButtonType.cut, ContextMenuButtonType.copy, ContextMenuButtonType.paste, ContextMenuButtonType.selectAll}
+                      .contains(b.type))
+                    b,
+              ]),
               onTapOutside: (_) {}, // elegir color o letra no quita el teclado
             ),
           ),
@@ -1788,7 +2033,14 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
             backgroundColor: activo ? Theme.of(context).colorScheme.secondaryContainer : null),
       );
 
-  void _alternarMenu(_Menu m) => setState(() => _menu = _menu == m ? null : m);
+  void _alternarMenu(_Menu m) {
+    setState(() => _menu = _menu == m ? null : m);
+    // Ya sabe dónde están: no hace falta decírselo más.
+    if (_menu == _Menu.opciones && !utiles.avisado) {
+      utiles.avisado = true;
+      widget.ajustes?.utilesCambiados();
+    }
+  }
 
   void _alternarMargenes() =>
       _elegirVista(() => margenes = margenes == Margenes.hoja ? Margenes.musica : Margenes.hoja);
@@ -1818,7 +2070,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
           alignment: WrapAlignment.center,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            _boton(Icons.home, 'Inicio (Esc)', _salir),
+            _boton(Icons.apps, 'Ir a…', () => _alternarMenu(_Menu.ir), activo: _menu == _Menu.ir, menu: _Menu.ir),
             if (widget.abrirOtra != null && !estrecha) _boton(Icons.folder_open, 'Abrir (Ctrl+O)', _abrir),
             _boton(Icons.chevron_left, 'Anterior', () => pasar(-1)),
             Tooltip(
@@ -1859,11 +2111,10 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   }
 
   /// En un móvil en vertical, lo que no cabe en una fila.
-  Widget _masOpciones() => PopupMenuButton<VoidCallback>(
+  Widget _masOpciones() => BotonMenu<VoidCallback>(
         tooltip: 'Más',
         padding: EdgeInsets.zero,
-        constraints: const BoxConstraints(minWidth: 220),
-        style: const ButtonStyle(visualDensity: VisualDensity.compact),
+        compacto: true,
         onOpened: () => setState(() => _menu = null),
         onSelected: (f) => f(),
         itemBuilder: (_) => [
@@ -1881,7 +2132,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
             (Icons.zoom_out, 'Reducir', () => _zoomCentro(0.8), false),
             (Icons.crop, 'Quitar márgenes', _alternarMargenes, margenes != Margenes.hoja),
             if (anotar) (Icons.touch_app, _textoDedo, _cambiarDedo, false),
-            if (anotar) (Icons.delete_outline, 'Borrar la página', _borrarPagina, false),
+            if (anotar) (Icons.delete_outline, 'Borrar anotaciones…', _borrarPagina, false),
             (Icons.info_outline, 'Datos del lápiz', _alternarDatos, _verPanel),
           ])
             PopupMenuItem(
@@ -1907,9 +2158,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
 
   /// Tocar la herramienta que ya está puesta abre sus colores y grosores.
   void _usar(Herramienta h) {
-    if (herramienta == h && h != Herramienta.goma && h != Herramienta.seleccionar) {
-      return _alternarMenu(_Menu.opciones);
-    }
+    if (herramienta == h && h != Herramienta.seleccionar) return _alternarMenu(_Menu.opciones);
     _terminarTexto();
     setState(() {
       herramienta = h;
@@ -1918,11 +2167,50 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     });
   }
 
+  /// Mantenerla pulsada (o el botón derecho del ratón) la pone y enseña lo que se puede elegir antes de usarla.
+  void _elegirDe(Herramienta h) {
+    if (herramienta != h) _usar(h);
+    if (_tipoPanel != null && _menu != _Menu.opciones) _alternarMenu(_Menu.opciones);
+  }
+
+  Widget _util(Widget icono, String t, Herramienta h, double ancho) {
+    final si = herramienta == h, c = Theme.of(context).colorScheme;
+    final opciones = h != Herramienta.seleccionar;
+    return Tooltip(
+      message: t,
+      // Pulsar un rato ya hace otra cosa; con el ratón, el nombre sale al pasar por encima.
+      triggerMode: TooltipTriggerMode.manual,
+      child: GestureDetector(
+        onLongPress: opciones ? () => _elegirDe(h) : null,
+        onSecondaryTap: opciones ? () => _elegirDe(h) : null,
+        child: Stack(children: [
+          IconButton(
+            icon: SizedBox(width: 24, height: 24, child: icono),
+            onPressed: () => _usar(h),
+            isSelected: si,
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: BoxConstraints.tightFor(width: ancho, height: 40),
+            style: IconButton.styleFrom(
+                tapTargetSize: ancho < 39 ? MaterialTapTargetSize.shrinkWrap : null,
+                backgroundColor: si ? c.secondaryContainer : null),
+          ),
+          // La esquinita que dice que hay más dentro.
+          if (opciones)
+            Positioned(right: 3, bottom: 5, child: IgnorePointer(child: Icon(Icons.signal_cellular_4_bar, size: 8, color: c.onSurfaceVariant))),
+        ]),
+      ),
+    );
+  }
+
+  /// El color que le toca a un icono dentro de su botón.
+  static Widget _dibujado(CustomPainter Function(Color) f) =>
+      Builder(builder: (c) => Padding(padding: const EdgeInsets.all(2), child: CustomPaint(painter: f(IconTheme.of(c).color ?? Colors.black))));
+
   Widget _barraAnotar() {
     // En un móvil, que quepan los diez en una fila.
     final ancho = _estrecha ? math.min(39.0, MediaQuery.sizeOf(context).width / 10) : 39.0;
-    Widget util(IconData i, String t, Herramienta h) =>
-        _boton(i, t, () => _usar(h), activo: herramienta == h, menu: _Menu.opciones, ancho: ancho);
+    Widget util(IconData i, String t, Herramienta h) => _util(Icon(i), t, h, ancho);
     final tipo = _tipoPanel;
     return Material(
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
@@ -1934,8 +2222,9 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
           children: [
             util(Icons.edit, 'Lápiz', Herramienta.lapiz),
             util(Icons.border_color, 'Fosforito', Herramienta.marcador),
-            util(Icons.category_outlined, 'Figuras', Herramienta.figuras),
-            util(Icons.music_note, 'Signos musicales', Herramienta.sellos),
+            // Se ve cuál es la figura y el signo que van a salir.
+            _util(_dibujado((c) => IconoForma(utiles.forma, c)), 'Figuras', Herramienta.figuras, ancho),
+            _util(_dibujado((c) => IconoSello(sellos[utiles.sello]!, c)), 'Signos musicales', Herramienta.sellos, ancho),
             util(Icons.title, 'Texto', Herramienta.texto),
             util(Icons.cleaning_services, 'Goma', Herramienta.goma),
             util(Icons.highlight_alt, 'Seleccionar y mover', Herramienta.seleccionar),
@@ -1951,7 +2240,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
                   width: 22,
                   height: 22,
                   decoration: BoxDecoration(
-                    color: tipo == null ? Colors.transparent : _valorColor(tipo).withAlpha(255),
+                    color: tipo == null || tipo == TipoPanel.goma ? Colors.transparent : _valorColor(tipo).withAlpha(255),
                     shape: BoxShape.circle,
                     border: Border.all(color: Theme.of(context).colorScheme.outline),
                   ),
@@ -1962,7 +2251,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
             _boton(Icons.undo, 'Deshacer', anotaciones.puedeDeshacer ? _deshacer : null, ancho: ancho),
             _boton(Icons.redo, 'Rehacer', anotaciones.puedeRehacer ? _rehacer : null, ancho: ancho),
             if (!_estrecha) ...[
-              _boton(Icons.delete_outline, 'Borrar la página', _borrarPagina),
+              _boton(Icons.delete_outline, 'Borrar anotaciones…', _borrarPagina),
               TextButton.icon(
                 icon: Icon(dedoEscribe ? Icons.touch_app : Icons.pan_tool_alt),
                 label: Text(_textoDedo),
@@ -1978,11 +2267,22 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   Widget _barraSeleccion() => Card(
         elevation: 4,
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          if (seleccion!.texto != null) _boton(Icons.edit_note, 'Editar el texto', () => _escribir(seleccion!)),
+          if (seleccion?.texto != null) _boton(Icons.edit_note, 'Editar el texto', () => _escribir(seleccion!)),
           _boton(Icons.palette_outlined, 'Cambiar color y grosor', () => _alternarMenu(_Menu.opciones),
               menu: _Menu.opciones),
-          _boton(Icons.copy, 'Duplicar', _duplicar),
+          _boton(Icons.control_point_duplicate, 'Duplicar', _duplicar),
+          _boton(Icons.copy, 'Copiar, para pegar en otra página', _copiar),
           _boton(Icons.delete_outline, 'Eliminar', _eliminarSeleccion),
+          _boton(Icons.close, 'Quitar la selección', () => setState(() => seleccion = null)),
+        ]),
+      );
+
+  Widget _barraPegar() => Card(
+        elevation: 4,
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          TextButton.icon(
+              onPressed: _pegar, icon: const Icon(Icons.paste), label: Text('Pegar en la página ${pagina + 1}')),
+          _boton(Icons.close, 'Olvidar lo copiado', () => setState(() => _copiados = const [])),
         ]),
       );
 
@@ -1990,6 +2290,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   Trazo? get _enPanel => _edicion?.borrador ?? seleccion;
 
   TipoPanel? get _tipoPanel {
+    if (grupo.isNotEmpty) return TipoPanel.varios;
     if (_enPanel case final t?) {
       return t.texto != null
           ? TipoPanel.texto
@@ -2007,7 +2308,8 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       Herramienta.figuras => TipoPanel.figura,
       Herramienta.sellos => TipoPanel.sello,
       Herramienta.texto => TipoPanel.texto,
-      _ => null,
+      Herramienta.goma => TipoPanel.goma,
+      Herramienta.seleccionar => null,
     };
   }
 
@@ -2019,6 +2321,8 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
         TipoPanel.figura => utiles.figura,
         TipoPanel.sello => utiles.colorSello,
         TipoPanel.texto => utiles.letra,
+        TipoPanel.varios => grupo.first.color,
+        TipoPanel.goma => Colors.grey,
       };
 
   Widget _panelOpciones() {
@@ -2030,7 +2334,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     void poner(VoidCallback enUtil, Trazo Function(Trazo) enTrazo) {
       setState(enUtil);
       widget.ajustes?.utilesCambiados();
-      if (x != null) _retocar(enTrazo);
+      if (x != null || grupo.isNotEmpty) _retocar(enTrazo);
     }
 
     void color(Color c) => poner(() {
@@ -2045,10 +2349,11 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
               u.colorSello = c;
             case TipoPanel.texto:
               u.letra = c;
+            case TipoPanel.goma || TipoPanel.varios:
           }
         },
             (t) => t.copia(
-                color: tipo == TipoPanel.marcador ? fosforito(c) : c,
+                color: t.marcador ? fosforito(c) : c,
                 relleno: t.relleno == null ? null : c.withAlpha((t.relleno!.a * 255).round())));
 
     final cuanto = _doc == null ? 1.0 : _unidad;
@@ -2059,6 +2364,8 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
         TipoPanel.figura => (x?.forma ?? u.forma).nombre,
         TipoPanel.sello => sellos[x?.sello ?? u.sello]!.nombre,
         TipoPanel.texto => 'Texto',
+        TipoPanel.goma => 'Goma',
+        TipoPanel.varios => '${grupo.length} seleccionadas',
       },
       tipo: tipo,
       color: _valorColor(tipo),
@@ -2076,6 +2383,8 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
               TipoPanel.figura => u.grosorFigura,
               TipoPanel.sello => u.tamanoSello,
               TipoPanel.texto => u.tamano,
+              TipoPanel.goma => u.tamanoGoma,
+              TipoPanel.varios => 1,
             },
       alGrosor: (v) => poner(() {
         switch (tipo) {
@@ -2089,11 +2398,35 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
             u.tamanoSello = v;
           case TipoPanel.texto:
             u.tamano = v;
+          case TipoPanel.goma:
+            u.tamanoGoma = v;
+          case TipoPanel.varios:
         }
       }, (t) => t.sello != null ? t.conSello(grosor: v * cuanto) : t.copia(grosor: v * cuanto)),
       sello: tipo == TipoPanel.sello ? x?.sello ?? u.sello : null,
       sellosUsados: u.sellosUsados,
       alSello: (s) => poner(() => u.sello = s, (t) => t.conSello(sello: s)),
+      gomaFina: tipo == TipoPanel.goma ? u.gomaFina : null,
+      alGomaFina: (v) => poner(() => u.gomaFina = v, (t) => t),
+      preparados: x != null ? null : switch (tipo) { TipoPanel.lapiz => u.lapices, TipoPanel.marcador => u.marcadores, _ => null },
+      alPreparado: (p) => poner(() {
+        if (tipo == TipoPanel.lapiz) {
+          u
+            ..lapiz = p.color
+            ..grosorLapiz = p.grosor;
+        } else {
+          u
+            ..marcador = p.color
+            ..grosorMarcador = p.grosor;
+        }
+      }, (t) => t),
+      alGuardarPreparado: (i) => poner(() {
+        if (tipo == TipoPanel.lapiz) {
+          u.lapices = [...u.lapices]..[i] = Preparado(u.lapiz, u.grosorLapiz);
+        } else {
+          u.marcadores = [...u.marcadores]..[i] = Preparado(u.marcador, u.grosorMarcador);
+        }
+      }, (t) => t),
       recto: tipo == TipoPanel.marcador && x == null ? u.recto : null,
       alRecto: (v) => poner(() => u.recto = v, (t) => t),
       alSalto: tipo == TipoPanel.sello && x == null ? _crearSalto : null,
@@ -2127,9 +2460,9 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   Widget _panelMetronomo() {
     final dos = MediaQuery.sizeOf(context).width >= 680 && MediaQuery.sizeOf(context).height < 900;
     return Card(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(12),
-        child: PanelMetronomo(widget.metronomo!, columnas: dos ? 2 : 1),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
+        child: Mesa.encajar(PanelMetronomo(widget.metronomo!, columnas: dos ? 2 : 1), dos ? 660 : 340),
       ),
     );
   }
@@ -2167,6 +2500,39 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     } catch (e) {
       _error('No se oye el metrónomo', e);
     }
+  }
+
+  /// Los apartados, con botones grandes.
+  Widget _panelIr() {
+    void Function() y(VoidCallback f) => () {
+          setState(() => _menu = null);
+          f();
+        };
+    Widget de(Apartado a, [VoidCallback? f, String? tooltip]) =>
+        BotonGrande(a.dibujo, a.nombre, y(f ?? () => widget.ir!(a)), tooltip: tooltip);
+    final l = [
+      de(Apartado.inicio, () => widget.ir == null ? _salir() : widget.ir!(Apartado.inicio), 'Inicio (Esc)'),
+      if (widget.ir != null) de(Apartado.buscar),
+      if (widget.abrirOtra != null) BotonGrande('open_book', 'Abrir otra', y(_abrir)),
+      if (widget.metronomo != null) de(Apartado.metronomo, () => _alternarMenu(_Menu.metronomo), 'Metrónomo, sin salir de la partitura'),
+      if (widget.ir != null)
+        for (final a in const [Apartado.afinador, Apartado.notas, Apartado.decibelios, Apartado.ajustes]) de(a),
+    ];
+    return LayoutBuilder(
+      builder: (context, c) => Card(
+        elevation: 6,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 18, 12, 12),
+            child: SizedBox(
+              width: math.min(l.length, 4) * 92 - 8,
+              child: Wrap(spacing: 8, runSpacing: 8, children: l),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _panelVista() => LayoutBuilder(builder: (context, c) {

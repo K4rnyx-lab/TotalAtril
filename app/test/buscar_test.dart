@@ -217,13 +217,14 @@ void main() {
     await esperar(t);
     await t.tap(find.text('Buscar'));
     await esperar(t);
-    final casilla = find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Nombre, compositor, *.pdf…');
-    expect(find.text('Qué enseñar'), findsOneWidget);
+    final casilla = find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Nombre, compositor…');
+    // Con tan poco alto, las opciones no van al lado: quitarían sitio.
+    expect(find.text('Qué enseñar'), findsNothing);
     t.view.viewInsets = const FakeViewPadding(bottom: 245);
     await t.enterText(casilla, 'vals');
     await esperar(t);
     await foto(t, 'b-rendija');
-    final r = t.getRect(find.textContaining('Vals', findRichText: true).last);
+    final r = t.getRect(find.textContaining('Vals 2', findRichText: true).first);
     expect(r.top < 411 - 245, isTrue, reason: '$r');
     expect(find.byType(AppBar), findsNothing);
     final campo = t.state<EditableTextState>(find.descendant(of: casilla, matching: find.byType(EditableText)));
@@ -234,7 +235,7 @@ void main() {
     expect(campo.textEditingValue.text, 'vals');
   });
 
-  final caja = find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Nombre, compositor, *.pdf…');
+  final caja = find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Nombre, compositor…');
   for (final (n, s) in const [('movil', Size(360, 740)), ('tableta', Size(1280, 800)), ('tumbado', Size(740, 360))]) {
     testWidgets('la pantalla en $n', (t) async {
       t.view.physicalSize = s;
@@ -247,7 +248,7 @@ void main() {
       await foto(t, 'b0-$n');
       await t.tap(find.text('Buscar'));
       await esperar(t);
-      expect(find.textContaining('11 partituras'), findsWidgets);
+      expect(find.text('11'), findsWidgets);
       await foto(t, 'b1-$n');
       await t.enterText(caja, 'vals');
       await esperar(t);
@@ -258,7 +259,7 @@ void main() {
 
       final panel = s.width >= 840;
       if (!panel) {
-        await t.tap(find.text('Opciones'));
+        await t.tap(find.byTooltip('Opciones').evaluate().isEmpty ? find.text('Opciones') : find.byTooltip('Opciones'));
         await esperar(t);
       }
       await foto(t, 'b3-$n');

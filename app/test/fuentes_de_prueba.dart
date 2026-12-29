@@ -13,8 +13,8 @@ Future<void> cargarFuentes() async {
   }
   // Las de las pantallas.
   if (Platform.environment['FUENTES'] case final f?) {
-    for (final (n, a) in [('Roboto', 'Roboto-Regular.ttf'), ('MaterialIcons', 'MaterialIcons-Regular.otf')]) {
-      l[n] = FontLoader(n)..addFont(Future.value(ByteData.sublistView(File('$f/$a').readAsBytesSync())));
+    for (final (n, a) in [('Roboto', 'Roboto-Regular.ttf'), ('Roboto', 'Roboto-Bold.ttf'), ('MaterialIcons', 'MaterialIcons-Regular.otf')]) {
+      (l[n] ??= FontLoader(n)).addFont(Future.value(ByteData.sublistView(File('$f/$a').readAsBytesSync())));
     }
   }
   for (final x in l.values) {

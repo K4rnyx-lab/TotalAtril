@@ -65,6 +65,12 @@ class SonidoFalso extends Sonido {
   }
 }
 
+/// Con el botón grande: en pantallas pequeñas hay uno para las cuatro.
+Future<void> aMusica(WidgetTester t) async {
+  final f = find.byTooltip('Música');
+  await t.tap(f.evaluate().isEmpty ? find.byTooltip('Metrónomo') : f);
+}
+
 void main() {
   setUpAll(() async {
     if (lib != null) {
@@ -132,7 +138,7 @@ void main() {
     final a = Ajustes(), s = SonidoFalso();
     Sonido.actual = s;
     await poner(t, Falsos(), a, const Size(411, 870));
-    await t.tap(find.text('Para tocar'));
+    await aMusica(t);
     await esperar(t);
     await t.tap(find.byTooltip('Opciones'));
     await esperar(t);
@@ -147,7 +153,7 @@ void main() {
     await t.tap(find.text('Vibrar'));
     await esperar(t);
     await foto(t, 'm-estudio');
-    expect(AjustesMusica.leer(a.musica.json).estudio.json, {'entrada': 1, 'suenan': 1, 'callan': 1, 'vibrar': true});
+    expect(AjustesMusica.leer(a.musica.json).estudio.json, {'entrada': 1, 'suenan': 1, 'callan': 1, 'vibrar': true, 'luces': 'primero', 'color': 0});
     await t.tap(find.text('Cerrar'));
     await esperar(t);
     s.vibrado.clear();
@@ -175,9 +181,7 @@ void main() {
     testWidgets('las cuatro herramientas: $n', (t) async {
       final a = Ajustes();
       await poner(t, Falsos(), a, tam);
-      await t.ensureVisible(find.text('Para tocar'));
-      await t.pump();
-      await t.tap(find.text('Para tocar'));
+      await aMusica(t);
       await esperar(t);
       Future<void> tocar(Finder f) async {
         await t.ensureVisible(f);
@@ -265,7 +269,7 @@ void main() {
       // Afinador
       s.tono = 445;
       s.pico = 0;
-      await t.tap(find.byIcon(Icons.speed));
+      await t.tap(find.byTooltip('Afinador'));
       await esperar(t);
       expect(s.oye, isTrue);
       quieta();
@@ -315,7 +319,7 @@ void main() {
       await tocar(find.byTooltip('Pantalla completa'));
       await esperar(t);
       expect(s.oye, isTrue);
-      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.byTooltip('Decibelios'), findsNothing); // sin los botones de los apartados
       await foto(t, 'm-entera-$n');
       await t.tap(find.byTooltip('Cambiar de vista'));
       await esperar(t);
@@ -399,7 +403,7 @@ void main() {
       await foto(t, 'm-afinador2-$n');
 
       // Notas
-      await t.tap(find.byIcon(Icons.piano));
+      await t.tap(find.byTooltip('Notas'));
       await esperar(t);
       expect(s.oye, isFalse);
       quieta();
@@ -418,6 +422,15 @@ void main() {
       await esperar(t);
       expect(s.suena, isTrue);
       await foto(t, 'm-notasentera-$n');
+      if (tam.width < tam.height && tam.width < 620) {
+        // De pie: de lado, con las teclas anchas, o dos octavas.
+        final tecla = find.byKey(const ValueKey('tecla 0'));
+        expect(t.getSize(tecla).width, greaterThan(64));
+        await t.tap(find.byTooltip('Cambiar de vista'));
+        await esperar(t);
+        expect(tecla, findsNWidgets(2));
+        await foto(t, 'm-notasentera2-$n');
+      }
       await t.tap(find.byTooltip('Salir de pantalla completa'));
       await esperar(t);
       await tocar(find.text('Callar'));
@@ -428,7 +441,7 @@ void main() {
       s
         ..tono = 1000
         ..pico = 2500 / 32768 * math.sqrt2;
-      await t.tap(find.byIcon(Icons.graphic_eq));
+      await t.tap(find.byTooltip('Decibelios'));
       await esperar(t);
       expect(s.suena, isFalse);
       await esperar(t);
@@ -471,13 +484,11 @@ void main() {
       addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
       final a = Ajustes();
       await poner(t, Falsos(), a, tam);
-      await t.ensureVisible(find.text('Para tocar'));
-      await t.pump();
-      await t.tap(find.text('Para tocar'));
+      await aMusica(t);
       await esperar(t);
       final n = '${tam.width.round()}-$letra';
-      for (final (i, u) in [Icons.av_timer, Icons.speed, Icons.piano, Icons.graphic_eq].indexed) {
-        await t.tap(find.byIcon(u));
+      for (final (i, u) in ['Metrónomo', 'Afinador', 'Notas', 'Decibelios'].indexed) {
+        await t.tap(find.byTooltip(u));
         await esperar(t);
         await foto(t, 'c$i-$n');
         expect(find.byWidgetPredicate((w) => w is Scrollable && w.axis == Axis.vertical), findsNothing);
@@ -495,15 +506,13 @@ void main() {
       ..permiso = false
       ..falla = true;
     await poner(t, Falsos(), Ajustes(), const Size(360, 780));
-    await t.ensureVisible(find.text('Para tocar'));
-    await t.pump();
-    await t.tap(find.text('Para tocar'));
+    await aMusica(t);
     await esperar(t);
     await t.tap(find.text('Empezar'));
     await t.pump(const Duration(milliseconds: 100));
     expect(find.textContaining('No se oye el metrónomo'), findsOneWidget);
     expect(find.text('Empezar'), findsOneWidget);
-    await t.tap(find.byIcon(Icons.speed));
+    await t.tap(find.byTooltip('Afinador'));
     await esperar(t);
     expect(find.textContaining('hace falta permiso'), findsOneWidget);
     await foto(t, 'm-permiso');
@@ -545,6 +554,8 @@ void main() {
     await t.sendKeyEvent(LogicalKeyboardKey.keyM);
     await t.pump();
     expect(s.metro, isTrue);
+    await t.tap(find.byTooltip('Ir a…'));
+    await t.pump();
     await t.tap(find.byTooltip('Inicio (Esc)'));
     await esperar(t);
     expect(s.metro, isFalse);
@@ -553,6 +564,8 @@ void main() {
     await t.pump();
     expect(find.text('100'), findsOneWidget);
     await t.tapAt(const Offset(400, 1100));
+    await t.pump();
+    await t.tap(find.byTooltip('Ir a…'));
     await t.pump();
     await t.tap(find.byTooltip('Inicio (Esc)'));
     await esperar(t);

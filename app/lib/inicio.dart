@@ -6,14 +6,15 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import 'abridor.dart';
 import 'ajustes.dart';
+import 'apartados.dart';
 import 'archivos.dart';
-import 'buscar.dart';
 import 'carpeta.dart';
 import 'coleccion.dart';
 import 'colecciones.dart';
 import 'dibujo.dart';
 import 'guardar.dart';
 import 'sesion.dart';
+import 'movible.dart';
 
 /// Lo primero que se ve: abrir, recientes, ubicaciones y unidades conectadas.
 class Inicio extends StatefulWidget {
@@ -146,7 +147,10 @@ class _InicioState extends State<Inicio> {
 
   /// Todo Inicio cabe en la pantalla, como en TotalTeca: solo se desplaza cada lista por dentro.
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => ConApartados(
+      actual: Apartado.inicio,
+      ir: (a) => widget.abridor.ir(Navigator.of(context), a),
+      child: Scaffold(
         body: SafeArea(
           child: ListenableBuilder(
             listenable: _ajustes,
@@ -155,7 +159,7 @@ class _InicioState extends State<Inicio> {
               final listas = [_recientes(), _colecciones(), _ubicaciones(), if (_archivos.tieneUnidades) _conectadas()];
               final escala = MediaQuery.textScalerOf(context).scale(10) / 10;
               // Con la letra muy grande o una ventana mínima no cabe: entonces sí se desplaza.
-              final alto = math.max(c.maxHeight, (ancho ? 270 : 450) * escala);
+              final alto = math.max(c.maxHeight, (ancho ? 270 : 360) * escala);
               return SingleChildScrollView(
                 child: Center(
                   child: Container(
@@ -192,59 +196,35 @@ class _InicioState extends State<Inicio> {
             }),
           ),
         ),
-      );
+      ));
 
   Widget _cabecera(bool enLinea) {
     final t = Theme.of(context).textTheme;
     final logo = SvgPicture.asset('assets/totalatril.svg', width: enLinea ? 44 : 76, height: enLinea ? 44 : 76);
     final titulo = Text('TotalAtril', style: enLinea ? t.titleLarge : t.headlineMedium);
     const lema = Text('Leer y anotar', maxLines: 1, overflow: TextOverflow.ellipsis);
-    final botones = Row(mainAxisSize: MainAxisSize.min, children: [
-      Tooltip(
-        message: 'Una partitura inventada para probar',
-        child: TextButton.icon(
-          style: const ButtonStyle(visualDensity: VisualDensity.compact),
-          onPressed: () => widget.abridor.ejemplo(Navigator.of(context)),
-          icon: const Dibujo('musical_notes', tamano: 20),
-          label: const Text('Ejemplo'),
-        ),
-      ),
-      IconButton(
-        tooltip: 'Ajustes',
-        icon: const Dibujo('artist_palette', tamano: 28),
-        onPressed: () => showDialog<void>(context: context, builder: (_) => DialogoAjustes(archivos: _archivos, ajustes: _ajustes)),
-      ),
-    ]);
     if (!enLinea) {
-      return Stack(children: [
-        Center(child: Column(children: [logo, const SizedBox(height: 4), titulo, lema])),
-        Positioned(right: 0, top: 0, child: botones),
-      ]);
+      return Column(children: [logo, const SizedBox(height: 4), titulo, lema]);
     }
     return Row(children: [
       logo,
       const SizedBox(width: 10),
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [titulo, lema])),
-      botones,
     ]);
   }
 
-  /// En una fila, o de dos en dos con el móvil de pie.
   Widget _tarjetas(bool ancho, bool bajo) {
     final nav = Navigator.of(context);
     final l = [
       _tarjeta('open_book', 'Abrir partitura', 'Un PDF o varias fotos.', bajo, () => widget.abridor.elegir(nav)),
       _tarjeta('open_file_folder', 'Abrir carpeta', 'También tarjetas y pendrives.', bajo, _elegirCarpeta),
-      _tarjeta('magnifying_glass_tilted_left', 'Buscar', 'En todas tus carpetas a la vez.', bajo,
-          () => nav.push(MaterialPageRoute<void>(builder: (_) => PantallaBuscar(abridor: widget.abridor)))),
-      _tarjeta('mantelpiece_clock', 'Para tocar', 'Metrónomo, afinador, notas y decibelios.', bajo, () => widget.abridor.musica(nav)),
     ];
     Widget fila(List<Widget> l) => IntrinsicHeight(
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             for (final (i, w) in l.indexed) ...[if (i > 0) const SizedBox(width: 8), Expanded(child: w)],
           ]),
         );
-    return ancho ? fila(l) : Column(children: [fila(l.sublist(0, 2)), const SizedBox(height: 8), fila(l.sublist(2))]);
+    return fila(l);
   }
 
   ShapeBorder get _borde => RoundedRectangleBorder(
@@ -333,16 +313,43 @@ class _InicioState extends State<Inicio> {
         Expanded(
           child: l.filas.isEmpty
               ? SingleChildScrollView(padding: const EdgeInsets.all(16), child: Text(l.vacio))
-              : ListView(key: PageStorageKey(l.titulo), padding: EdgeInsets.zero, children: l.filas),
+              : l.mover == null || l.filas.length < 2
+                  ? ListView(key: PageStorageKey(l.titulo), padding: EdgeInsets.zero, children: l.filas)
+                  : ReorderableListView(
+                      key: PageStorageKey(l.titulo),
+                      padding: EdgeInsets.zero,
+                      buildDefaultDragHandles: false,
+                      // ignore: deprecated_member_use
+                      onReorder: (de, a) => l.mover!(de, a > de ? a - 1 : a),
+                      children: [
+                        // Con el asa enseguida; por el resto de la fila, manteniendo pulsado.
+                        for (final (i, f) in l.filas.indexed)
+                          ReorderableDelayedDragStartListener(
+                            key: f.key ?? ValueKey(i),
+                            index: i,
+                            child: Row(children: [
+                              Expanded(child: f),
+                              ReorderableDragStartListener(
+                                index: i,
+                                child: const Tooltip(
+                                  message: 'Arrastra para cambiar el orden',
+                                  child: Padding(padding: EdgeInsets.fromLTRB(2, 12, 12, 12), child: Icon(Icons.drag_handle)),
+                                ),
+                              ),
+                            ]),
+                          ),
+                      ],
+                    ),
         ),
       ]),
     );
   }
 
   Widget _fila(String dibujo, String titulo, String texto,
-      {required bool falta, required VoidCallback abrir, required VoidCallback quitar}) {
+      {Key? key, required bool falta, required VoidCallback abrir, required VoidCallback quitar}) {
     final rojo = Theme.of(context).colorScheme.error;
     return ListTile(
+      key: key,
       dense: true,
       contentPadding: const EdgeInsets.only(left: 16, right: 4),
       leading: Dibujo(dibujo),
@@ -367,7 +374,7 @@ class _InicioState extends State<Inicio> {
       vacio: 'Aquí saldrán las últimas partituras que abras, por la página en la que las dejaste.',
       menu: l.isEmpty
           ? null
-          : PopupMenuButton<VoidCallback>(
+          : BotonMenu<VoidCallback>(
               tooltip: 'Más opciones',
               onSelected: (f) => f(),
               itemBuilder: (_) => [
@@ -413,9 +420,11 @@ class _InicioState extends State<Inicio> {
         'Colecciones',
         vacio: 'Agrupa partituras en orden para un concierto, un ensayo o una clase.',
         menu: IconButton(tooltip: 'Nueva colección', icon: const Dibujo('plus', tamano: 20), onPressed: _nuevaColeccion),
+        mover: _ajustes.moverColeccion,
         [
           for (final c in _ajustes.colecciones)
             ListTile(
+              key: ObjectKey(c),
               dense: true,
               leading: const Dibujo('books'),
               title: Text(c.nombre, maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodyLarge),
@@ -429,11 +438,13 @@ class _InicioState extends State<Inicio> {
   _Lista _ubicaciones() => _Lista(
         'round_pushpin',
         'Ubicaciones',
-        'Ubicaciones recientes',
+        'Tus ubicaciones',
         vacio: 'Aquí saldrán las carpetas, pendrives y nubes que uses.',
+        mover: _ajustes.moverUbicacion,
         [
           for (final u in _ajustes.ubicaciones)
             _fila(
+              key: ValueKey(u.id),
               u.carpeta ? 'file_folder' : 'card_index_dividers',
               u.nombre.split(' › ').last,
               u.carpeta ? u.nombre : 'Elegir otra partitura de aquí',
@@ -478,7 +489,7 @@ class _InicioState extends State<Inicio> {
 
 /// Lo que hay en cada cuadro de Inicio.
 class _Lista {
-  const _Lista(this.dibujo, this.corto, this.titulo, this.filas, {required this.vacio, this.menu});
+  const _Lista(this.dibujo, this.corto, this.titulo, this.filas, {required this.vacio, this.menu, this.mover});
   final String dibujo;
 
   /// El de la pestaña y el del cuadro.
@@ -486,6 +497,9 @@ class _Lista {
   final List<Widget> filas;
   final String vacio;
   final Widget? menu;
+
+  /// Si se pueden ordenar arrastrando: de dónde y a dónde.
+  final void Function(int, int)? mover;
 }
 
 /// Tema claro, oscuro o del sistema, color principal y carpeta de las anotadas.
@@ -499,76 +513,105 @@ class DialogoAjustes extends StatelessWidget {
         listenable: ajustes,
         builder: (context, _) {
           final z = MediaQuery.sizeOf(context), dos = z.width >= 700 && z.height < 700;
-          final aspecto = [
-              Wrap(spacing: 8, runSpacing: 4, children: [
-                for (final (m, t) in const [
-                  (ThemeMode.system, 'Del sistema'),
-                  (ThemeMode.light, 'Claro'),
-                  (ThemeMode.dark, 'Oscuro'),
-                ])
-                  ChoiceChip(label: Text(t), selected: ajustes.tema == m, onSelected: (_) => ajustes.tema = m),
-              ]),
-              const SizedBox(height: 12),
-              Wrap(spacing: 8, runSpacing: 4, children: [
-                for (final (id, nombre, color) in coloresTema)
-                  ChoiceChip(
-                    avatar: CircleAvatar(backgroundColor: color),
-                    showCheckmark: false,
-                    label: Text(nombre),
-                    selected: ajustes.color == id,
-                    side: ajustes.color == id ? BorderSide(color: color, width: 2) : null,
-                    onSelected: (_) => ajustes.color = id,
-                  ),
-              ]),
-              const SizedBox(height: 12),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                leading: const Dibujo('file_folder'),
-                title: const Text('Partituras anotadas'),
-                subtitle: Text(ajustes.anotadas?.nombre ?? 'Sin carpeta todavía'),
-                trailing: TextButton(
-                  onPressed: () async {
-                    final nav = Navigator.of(context);
-                    try {
-                      await elegirCarpetaAnotadas(archivos, ajustes, (n) => preguntarDentro(nav, n));
-                    } catch (e) {
-                      avisar(nav, 'No se ha podido elegir la carpeta', e);
-                    }
-                  },
-                  child: Text(ajustes.anotadas == null ? 'Elegir' : 'Cambiar'),
-                ),
+          final t = Theme.of(context).textTheme, c = Theme.of(context).colorScheme;
+          Widget titulo(String x) => Padding(padding: const EdgeInsets.only(top: 10, bottom: 4), child: Text(x, style: t.labelLarge));
+          // Una sola fila por ajuste, con todas las opciones a la vista.
+          Widget tira<T>(T valor, List<(T, String)> l, void Function(T) f) => SegmentedButton<T>(
+                segments: [
+                  for (final (v, x) in l)
+                    ButtonSegment(value: v, label: FittedBox(fit: BoxFit.scaleDown, child: Text(x, maxLines: 1))),
+                ],
+                selected: {valor},
+                showSelectedIcon: false,
+                expandedInsets: EdgeInsets.zero,
+                style: const ButtonStyle(
+                    visualDensity: VisualDensity.compact, padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 6))),
+                onSelectionChanged: (x) => f(x.first),
+              );
+          final carpeta = [
+            titulo('Carpeta de las partituras anotadas'),
+            Row(children: [
+              const Dibujo('file_folder', tamano: 26),
+              const SizedBox(width: 10),
+              Expanded(child: Text(ajustes.anotadas?.nombre ?? 'Sin carpeta todavía', style: t.bodySmall, maxLines: 3, overflow: TextOverflow.ellipsis)),
+              TextButton(
+                onPressed: () async {
+                  final nav = Navigator.of(context);
+                  try {
+                    await elegirCarpetaAnotadas(archivos, ajustes, (n) => preguntarDentro(nav, n));
+                  } catch (e) {
+                    avisar(nav, 'No se ha podido elegir la carpeta', e);
+                  }
+                },
+                child: Text(ajustes.anotadas == null ? 'Elegir' : 'Cambiar'),
               ),
+            ]),
+          ];
+          final aspecto = [
+            titulo('Tema'),
+            tira(ajustes.tema, const [(ThemeMode.system, 'Del sistema'), (ThemeMode.light, 'Claro'), (ThemeMode.dark, 'Oscuro')],
+                (v) => ajustes.tema = v),
+            titulo('Color: ${coloresTema.firstWhere((x) => x.$1 == ajustes.color).$2}'),
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              for (final (id, nombre, color) in coloresTema)
+                Tooltip(
+                  message: nombre,
+                  child: InkResponse(
+                    onTap: () => ajustes.color = id,
+                    radius: 28,
+                    child: Container(
+                      width: 44,
+                      height: 44,
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                          shape: BoxShape.circle, border: Border.all(width: 3, color: ajustes.color == id ? c.primary : Colors.transparent)),
+                      child: CircleAvatar(
+                          backgroundColor: color,
+                          child: ajustes.color == id ? const Icon(Icons.check, color: Colors.white, size: 20) : null),
+                    ),
+                  ),
+                ),
+            ]),
+            titulo('Iconos'),
+            Row(children: [
+              for (final (v, x) in const [(true, 'De colores'), (false, 'Clásicos')]) ...[
+                if (!v) const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => ajustes.iconosColores = v,
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      backgroundColor: ajustes.iconosColores == v ? c.secondaryContainer : null,
+                      foregroundColor: ajustes.iconosColores == v ? c.onSecondaryContainer : c.onSurface,
+                    ),
+                    child: EstiloIconos(
+                      colores: v,
+                      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        for (final d in const ['house', 'books']) Padding(padding: const EdgeInsets.only(right: 4), child: Dibujo(d, tamano: 20)),
+                        Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(x))),
+                      ]),
+                    ),
+                  ),
+                ),
+              ],
+            ]),
+            if (!dos) ...carpeta,
           ];
           final leer = [
-              const Text('Al abrir una partitura, empezar:'),
-              const SizedBox(height: 4),
-              Wrap(spacing: 8, runSpacing: 4, children: [
-                for (final (v, t) in const [(false, 'Por la primera página'), (true, 'Por donde la dejé')])
-                  ChoiceChip(label: Text(t), selected: ajustes.seguir == v, onSelected: (_) => ajustes.seguir = v),
-              ]),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                title: const Text('Recordar el ajuste de cada partitura'),
-                subtitle: const Text('Las nuevas se ajustan solas a los pentagramas o a la letra.'),
-                value: ajustes.recordarVista,
-                onChanged: (v) => ajustes.recordarVista = v,
-              ),
-              const Text('Si una partitura tiene copia anotada:'),
-              const SizedBox(height: 4),
-              Wrap(spacing: 8, runSpacing: 4, children: [
-                for (final (v, t) in const [
-                  (null, 'Preguntar siempre'),
-                  (true, 'Abrir la anotada'),
-                  (false, 'Abrir el original'),
-                ])
-                  ChoiceChip(
-                    label: Text(t),
-                    selected: ajustes.abrirAnotada == v,
-                    onSelected: (_) => ajustes.abrirAnotada = v,
-                  ),
-              ]),
+            titulo('Al abrir una partitura, empezar'),
+            tira(ajustes.seguir, const [(false, 'Primera página'), (true, 'Donde la dejé')], (v) => ajustes.seguir = v),
+            titulo('Si tiene copia anotada, abrir'),
+            tira<bool?>(ajustes.abrirAnotada, const [(null, 'Preguntar'), (true, 'La anotada'), (false, 'El original')],
+                (v) => ajustes.abrirAnotada = v),
+            const SizedBox(height: 4),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: const Text('Recordar cómo ajusto cada partitura'),
+              value: ajustes.recordarVista,
+              onChanged: (v) => ajustes.recordarVista = v,
+            ),
+            if (dos) ...carpeta,
           ];
           Widget columna(List<Widget> l) => SizedBox(
               width: 340, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: l));

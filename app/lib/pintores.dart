@@ -201,3 +201,48 @@ class PintorAro extends CustomPainter {
   @override
   bool shouldRepaint(PintorAro o) => o.v != v || o.punto != punto;
 }
+
+/// El lazo que se dibuja, lo que se ha cogido con él y por dónde pasa la goma.
+class PintorGestos extends CustomPainter {
+  PintorGestos(this.l, {required this.lazo, required this.goma, required this.grupo, required this.color, required Listenable repintar})
+      : super(repaint: repintar);
+  final Lienzo l;
+  final List<Offset>? Function() lazo;
+  final (Offset, double)? Function() goma;
+  final Rect? Function() grupo;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (l.encaje == null) return;
+    final linea = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6;
+    if (lazo() case final q? when q.length > 1) {
+      final c = Path()..addPolygon([for (final o in q) l.aPantalla(o)], true);
+      canvas
+        ..drawPath(c, Paint()..color = color.withAlpha(0x22))
+        ..drawPath(c, linea);
+    }
+    if (grupo() case final r?) {
+      final z = Rect.fromPoints(l.aPantalla(r.topLeft), l.aPantalla(r.bottomRight));
+      canvas.drawRect(z, linea);
+      for (final p in [z.topLeft, z.topRight, z.bottomLeft, z.bottomRight]) {
+        canvas
+          ..drawCircle(p, 8, Paint()..color = Colors.white)
+          ..drawCircle(p, 8, linea..strokeWidth = 3);
+      }
+    }
+    if (goma() case (final p, final r)) {
+      canvas
+        ..drawCircle(p, r, Paint()..color = const Color(0x55ffffff))
+        ..drawCircle(p, r, Paint()
+          ..color = const Color(0xff616161)
+          ..style = PaintingStyle.stroke);
+    }
+  }
+
+  @override
+  bool shouldRepaint(PintorGestos o) => true;
+}

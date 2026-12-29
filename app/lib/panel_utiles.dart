@@ -6,9 +6,10 @@ import 'figuras.dart';
 import 'letra.dart';
 import 'sellos.dart';
 import 'utiles.dart';
+import 'movible.dart';
 
 /// Lo que se puede cambiar de una herramienta, o de lo que está seleccionado.
-enum TipoPanel { lapiz, marcador, figura, sello, texto }
+enum TipoPanel { lapiz, marcador, figura, sello, texto, goma, varios }
 
 /// Cada valor a null no se enseña.
 class PanelUtiles extends StatelessWidget {
@@ -40,6 +41,11 @@ class PanelUtiles extends StatelessWidget {
     this.alFuente,
     this.alNegrita,
     this.alCursiva,
+    this.preparados,
+    this.alPreparado,
+    this.alGuardarPreparado,
+    this.gomaFina,
+    this.alGomaFina,
   });
 
   final String titulo;
@@ -62,6 +68,11 @@ class PanelUtiles extends StatelessWidget {
   final String fuente;
   final bool negrita, cursiva;
   final ValueChanged<String>? alFuente;
+  final List<Preparado>? preparados;
+  final ValueChanged<Preparado>? alPreparado;
+  final ValueChanged<int>? alGuardarPreparado;
+  final bool? gomaFina;
+  final ValueChanged<bool>? alGomaFina;
 
   static bool _igual(Color a, Color b) => a.toARGB32() & 0xffffff == b.toARGB32() & 0xffffff;
 
@@ -73,17 +84,12 @@ class PanelUtiles extends StatelessWidget {
       TipoPanel.marcador => (4.0, 40.0),
       TipoPanel.texto => (6.0, 72.0),
       TipoPanel.sello => (3.0, 24.0),
+      TipoPanel.goma => (4.0, 60.0),
       _ => (0.4, 12.0),
     };
-    return Card(
-      elevation: 6,
-      child: SizedBox(
-        width: 316,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(12),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(titulo, style: tema.textTheme.titleMedium),
-            const SizedBox(height: 6),
+    // Lo que se elige, y cómo sale. En una pantalla baja, uno al lado del otro: todo a la vista, sin desplazarse.
+    final elegir = <Widget>[
+            if (preparados case final l?) _Preparados(l, color, grosor, tipo == TipoPanel.marcador, alPreparado!, alGuardarPreparado!),
             if (forma case final f?)
               Wrap(children: [
                 for (final x in Forma.dibujables)
@@ -124,19 +130,44 @@ class PanelUtiles extends StatelessWidget {
                 IconButton(
                     icon: const Icon(Icons.format_bold),
                     tooltip: 'Negrita',
-                    isSelected: negrita,
                     style: _marcado(tema, negrita),
                     onPressed: () => alNegrita!(!negrita)),
                 const SizedBox(width: 6),
                 IconButton(
                     icon: const Icon(Icons.format_italic),
                     tooltip: 'Cursiva',
-                    isSelected: cursiva,
                     style: _marcado(tema, cursiva && tieneCursiva(fuente)),
                     onPressed: tieneCursiva(fuente) ? () => alCursiva!(!cursiva) : null),
               ]),
             ],
-            const SizedBox(height: 4),
+            if (gomaFina case final g?) ...[
+              Wrap(spacing: 6, children: [
+                ChoiceChip(label: const Text('Trazo entero'), selected: !g, onSelected: (_) => alGomaFina!(false)),
+                ChoiceChip(label: const Text('Solo por donde pasa'), selected: g, onSelected: (_) => alGomaFina!(true)),
+              ]),
+              const SizedBox(height: 4),
+              Text(g ? 'Parte los trazos. Los textos, los signos y lo relleno se quitan enteros.' : 'Quita entero cada trazo que toca.',
+                  style: tema.textTheme.bodySmall),
+            ],
+            if (recto case final r?)
+              Wrap(spacing: 6, children: [
+                ChoiceChip(label: const Text('A mano'), selected: !r, onSelected: (_) => alRecto!(false)),
+                ChoiceChip(label: const Text('Línea recta'), selected: r, onSelected: (_) => alRecto!(true)),
+              ]),
+            if (relleno case final r? when forma?.cerrada ?? false) ...[
+              const Text('Relleno'),
+              const SizedBox(height: 4),
+              Wrap(spacing: 6, children: [
+                for (final (i, t) in const [(0, 'Sin'), (1, 'Suave'), (2, 'Entero')])
+                  ChoiceChip(label: Text(t), selected: r == i, onSelected: (_) => alRelleno!(i)),
+              ]),
+            ],
+            if (proporcion case final p? when !(forma?.esLinea ?? true))
+              FilterChip(
+                  label: const Text('Mismo ancho y alto'), selected: p, onSelected: (v) => alProporcion!(v)),
+    ];
+    final aspecto = <Widget>[
+            if (tipo != TipoPanel.goma)
             Wrap(children: [
               for (final c in [...base, ...propios.where((p) => !base.any((b) => _igual(b, p)))])
                 Tooltip(
@@ -189,9 +220,10 @@ class PanelUtiles extends StatelessWidget {
                 ),
               ),
             ]),
+            if (tipo != TipoPanel.varios && (gomaFina ?? true))
             _Deslizador(
               key: ValueKey(tipo),
-              titulo: tipo == TipoPanel.texto || tipo == TipoPanel.sello ? 'Tamaño' : 'Grosor',
+              titulo: tipo == TipoPanel.texto || tipo == TipoPanel.sello || tipo == TipoPanel.goma ? 'Tamaño' : 'Grosor',
               sello: sello,
               valor: grosor.clamp(min, max),
               min: min,
@@ -200,30 +232,105 @@ class PanelUtiles extends StatelessWidget {
               letra: tipo == TipoPanel.texto,
               alSoltar: alGrosor,
             ),
-            if (recto case final r?)
-              Wrap(spacing: 6, children: [
-                ChoiceChip(label: const Text('A mano'), selected: !r, onSelected: (_) => alRecto!(false)),
-                ChoiceChip(label: const Text('Línea recta'), selected: r, onSelected: (_) => alRecto!(true)),
-              ]),
-            if (relleno case final r? when forma?.cerrada ?? false) ...[
-              const Text('Relleno'),
-              const SizedBox(height: 4),
-              Wrap(spacing: 6, children: [
-                for (final (i, t) in const [(0, 'Sin'), (1, 'Suave'), (2, 'Entero')])
-                  ChoiceChip(label: Text(t), selected: r == i, onSelected: (_) => alRelleno!(i)),
-              ]),
-            ],
-            if (proporcion case final p? when !(forma?.esLinea ?? true))
-              FilterChip(
-                  label: const Text('Mismo ancho y alto'), selected: p, onSelected: (v) => alProporcion!(v)),
-          ]),
+    ];
+    return LayoutBuilder(builder: (context, c) {
+      final dos = elegir.isNotEmpty && c.maxWidth >= 660 && c.maxHeight < 520;
+      Widget columna(List<Widget> l) => SizedBox(
+          width: 292, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: l));
+      return Card(
+        elevation: 6,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(titulo, style: tema.textTheme.titleMedium),
+              const SizedBox(height: 6),
+              if (dos)
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [columna(elegir), const SizedBox(width: 20), columna(aspecto)])
+              else
+                columna([...elegir, if (elegir.isNotEmpty) const SizedBox(height: 6), ...aspecto]),
+            ]),
+          ),
         ),
-      ),
-    );
+      );
+    });
   }
 
   static ButtonStyle? _marcado(ThemeData t, bool si) =>
-      si ? IconButton.styleFrom(backgroundColor: t.colorScheme.primaryContainer) : null;
+      IconButton.styleFrom(
+          // Marcado, la letra tiene que leerse sobre su fondo.
+          backgroundColor: si ? t.colorScheme.primary : t.colorScheme.surfaceContainerHighest,
+          foregroundColor: si ? t.colorScheme.onPrimary : t.colorScheme.onSurface);
+}
+
+/// Cuatro huecos con lo que más se usa. Se toca uno y ya está puesto.
+class _Preparados extends StatefulWidget {
+  const _Preparados(this.l, this.color, this.grosor, this.marcador, this.alUsar, this.alGuardar);
+  final List<Preparado> l;
+  final Color color;
+  final double grosor;
+  final bool marcador;
+  final ValueChanged<Preparado> alUsar;
+  final ValueChanged<int> alGuardar;
+
+  @override
+  State<_Preparados> createState() => _PreparadosState();
+}
+
+class _PreparadosState extends State<_Preparados> {
+  bool _guardando = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Expanded(child: Text(_guardando ? '¿En qué hueco guardo el de ahora?' : 'Preparados')),
+        TextButton(
+            style: const ButtonStyle(visualDensity: VisualDensity.compact),
+            onPressed: () => setState(() => _guardando = !_guardando),
+            child: Text(_guardando ? 'Cancelar' : 'Guardar este')),
+      ]),
+      Row(children: [
+        for (final (i, p) in widget.l.indexed)
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(left: i == 0 ? 0 : 6),
+              child: Tooltip(
+                message: 'Preparado ${i + 1}',
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () {
+                    if (!_guardando) return widget.alUsar(p);
+                    setState(() => _guardando = false);
+                    widget.alGuardar(i);
+                  },
+                  child: Container(
+                    height: 40,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                          color: _guardando || PanelUtiles._igual(p.color, widget.color) && p.grosor == widget.grosor ? c.primary : c.outlineVariant,
+                          width: _guardando || PanelUtiles._igual(p.color, widget.color) && p.grosor == widget.grosor ? 2.5 : 1),
+                    ),
+                    child: Container(
+                      height: p.grosor.clamp(1, 26),
+                      decoration: BoxDecoration(
+                          color: widget.marcador ? fosforito(p.color) : p.color, borderRadius: BorderRadius.circular(p.grosor / 2)),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ]),
+      const SizedBox(height: 8),
+    ]);
+  }
 }
 
 /// Enseña cómo va quedando y avisa al soltar.
@@ -407,7 +514,7 @@ class IconoForma extends CustomPainter {
 /// Un color a medida. null si se cancela.
 Future<Color?> elegirColor(BuildContext context, Color inicial) {
   var h = HSVColor.fromColor(inicial.withAlpha(255));
-  return showDialog<Color>(
+  return dialogo<Color>(
     context: context,
     builder: (c) => StatefulBuilder(builder: (c, pon) {
       Widget barra(String t, double v, double max, List<Color> l, ValueChanged<double> f) => Column(
@@ -427,8 +534,9 @@ Future<Color?> elegirColor(BuildContext context, Color inicial) {
           );
       return AlertDialog(
         title: const Text('Otro color'),
-        content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
+        content: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: SizedBox(width: 280, child: Column(mainAxisSize: MainAxisSize.min, children: [
             Container(
                 height: 40, decoration: BoxDecoration(color: h.toColor(), borderRadius: BorderRadius.circular(8))),
             const SizedBox(height: 12),
@@ -437,7 +545,7 @@ Future<Color?> elegirColor(BuildContext context, Color inicial) {
             barra('Viveza', h.saturation, 1, [h.withSaturation(0).toColor(), h.withSaturation(1).toColor()],
                 (x) => h = h.withSaturation(x)),
             barra('Luz', h.value, 1, [Colors.black, h.withValue(1).toColor()], (x) => h = h.withValue(x)),
-          ]),
+          ])),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancelar')),

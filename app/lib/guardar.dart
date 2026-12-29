@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'abridor.dart';
 import 'sesion.dart';
+import 'movible.dart';
 
 /// Preguntas y avisos del guardado.
 enum _Donde { alLado, otro, luego }
@@ -10,7 +11,7 @@ enum _Donde { alLado, otro, luego }
 Future<bool> proponerCarpeta(BuildContext context, Sesion s) async {
   final nav = Navigator.of(context);
   final android = s.reciente.ids.first.startsWith('content:');
-  final d = await showDialog<_Donde>(
+  final d = await dialogo<_Donde>(
     context: context,
     builder: (c) => AlertDialog(
       title: const Text('¿Dónde guardo las partituras anotadas?'),
@@ -38,7 +39,7 @@ Future<bool> proponerCarpeta(BuildContext context, Sesion s) async {
 }
 
 /// Dentro de la carpeta elegida, ¿una aparte para las anotadas?
-Future<bool?> preguntarDentro(NavigatorState nav, String nombre) => showDialog<bool>(
+Future<bool?> preguntarDentro(NavigatorState nav, String nombre) => dialogo<bool>(
       context: nav.context,
       builder: (c) => AlertDialog(
         title: Text('Has elegido «$nombre»'),
@@ -98,7 +99,7 @@ enum _Salida { guardar, como, no }
 /// Con cambios sin guardar. true si se puede salir.
 Future<bool> preguntarAlSalir(BuildContext context, Sesion s) async {
   final carpeta = s.ajustes.anotadas;
-  final r = await showDialog<_Salida>(
+  final r = await dialogo<_Salida>(
     context: context,
     builder: (c) => AlertDialog(
       title: const Text('¿Guardar las anotaciones?'),

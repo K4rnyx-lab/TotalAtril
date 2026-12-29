@@ -130,8 +130,10 @@ void main() {
       await poner(t, Carpeta(), a, s);
       await pestana(t, 'Unidades conectadas');
       await t.pump();
-      await t.tap(find.text('Pendrive'));
+      await hastaVer(t, find.text('Pendrive'));
+    await t.tap(find.text('Pendrive'));
       await esperar(t);
+      await hastaVer(t, find.text('Sonatas'));
       expect(orden(t), ['Sonatas', 'Canción de cuna', 'Foto del himno', 'Vals 2', 'Vals 10']);
       await t.tap(find.text('Fecha'));
       await t.pump();
@@ -275,6 +277,7 @@ void main() {
     await poner(t, f, a, const Size(360, 780));
     await pestana(t, 'Unidades conectadas');
     await t.pump();
+    await hastaVer(t, find.text('Pendrive'));
     await t.tap(find.text('Pendrive'));
     await esperar(t);
     Future<void> opcion(String n, String x) async {
@@ -339,6 +342,7 @@ void main() {
     await esperar(t);
     await pestana(t, 'Unidades conectadas');
     await t.pump();
+    await hastaVer(t, find.text('Pendrive'));
     await t.tap(find.text('Pendrive'));
     await esperar(t);
     await t.tap(casilla('Vals 2.pdf'));

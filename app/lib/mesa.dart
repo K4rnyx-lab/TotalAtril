@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'movible.dart';
 
 /// Reparte la pantalla entre el aparato y sus mandos. Se ve todo a la vez: nada se desplaza ni cambia de sitio.
 class Mesa extends StatelessWidget {
@@ -51,7 +52,7 @@ class Mesa extends StatelessWidget {
 }
 
 /// Una ventana con todo a la vista.
-Future<T?> ventana<T>(BuildContext context, String titulo, WidgetBuilder dentro, {double ancho = 420}) => showDialog<T>(
+Future<T?> ventana<T>(BuildContext context, String titulo, WidgetBuilder dentro, {double ancho = 420}) => dialogo<T>(
       context: context,
       builder: (context) {
         final z = MediaQuery.sizeOf(context);

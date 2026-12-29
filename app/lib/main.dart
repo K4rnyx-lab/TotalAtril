@@ -9,6 +9,7 @@ import 'package:pdfrx/pdfrx.dart';
 import 'abridor.dart';
 import 'ajustes.dart';
 import 'archivos.dart';
+import 'dibujo.dart';
 import 'inicio.dart';
 
 Future<void> main() async {
@@ -61,6 +62,7 @@ class TotalAtril extends StatelessWidget {
           theme: temaDe(abridor.ajustes.semilla, Brightness.light),
           darkTheme: temaDe(abridor.ajustes.semilla, Brightness.dark),
           themeMode: abridor.ajustes.tema,
+          builder: (_, w) => EstiloIconos(colores: abridor.ajustes.iconosColores, child: w!),
           home: inicio,
         ),
         child: Inicio(abridor: abridor),

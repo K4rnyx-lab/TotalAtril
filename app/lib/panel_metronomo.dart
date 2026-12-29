@@ -10,6 +10,7 @@ import 'aparatos.dart';
 import 'mesa.dart';
 import 'metronomo.dart';
 import 'sonido.dart';
+import 'movible.dart';
 
 /// Los tiempos del compás. Se encienden al sonar y, tocándolos, cambian de fuerte a medio, suave o callado.
 class Tiempos extends StatefulWidget {
@@ -60,6 +61,12 @@ class _TiemposState extends State<Tiempos> with SingleTickerProviderStateMixin {
     if (x != _tiempo) setState(() => _tiempo = x);
   }
 
+  /// Los mismos colores que las lámparas; el azul, el de la aplicación.
+  Color _color(int i, int a, ColorScheme c) {
+    final x = colorTiempo(i, a, widget.metronomo.estudio);
+    return x == colorTiempo(1, 1, const Estudio()) ? c.primary : x;
+  }
+
   @override
   Widget build(BuildContext context) {
     final m = widget.metronomo, c = Theme.of(context).colorScheme, a = m.pulso.acentos;
@@ -88,7 +95,7 @@ class _TiemposState extends State<Tiempos> with SingleTickerProviderStateMixin {
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: i == _tiempo && m.suena
-                          ? (i == 0 ? c.error : c.primary)
+                          ? _color(i, a[i], c)
                           : a[i] == 0
                               ? null
                               : c.secondaryContainer,
@@ -100,7 +107,9 @@ class _TiemposState extends State<Tiempos> with SingleTickerProviderStateMixin {
                             textScaler: TextScaler.noScaling,
                             style: TextStyle(
                                 fontSize: widget.tamano * 0.38,
-                                color: i == _tiempo && m.suena ? c.onPrimary : c.onSecondaryContainer)),
+                                color: i == _tiempo && m.suena
+                                    ? (ThemeData.estimateBrightnessForColor(_color(i, a[i], c)) == Brightness.dark ? Colors.white : Colors.black)
+                                    : c.onSecondaryContainer)),
                   ),
                 ),
               ),
@@ -122,7 +131,7 @@ void alternarMetronomo(BuildContext context, Metronomo m) {
 
 /// Escribir los BPM con el teclado.
 Future<void> escribirBpm(BuildContext context, Metronomo m) async {
-  final n = await showDialog<int>(context: context, builder: (_) => _EscribirBpm(m.pulso.bpm));
+  final n = await dialogo<int>(context: context, builder: (_) => _EscribirBpm(m.pulso.bpm));
   if (n != null) m.pulso = m.pulso.con(bpm: n);
 }
 
@@ -329,7 +338,7 @@ class OpcionesMetronomo extends StatelessWidget {
                 Tooltip(message: 'Volumen', child: Icon(m.volumen == 0 ? Icons.volume_off : Icons.volume_up, size: 20)),
                 Expanded(child: Slider(value: m.volumen, onChanged: (v) => m.volumen = v)),
                 TextButton.icon(
-                  onPressed: () => showDialog<void>(context: context, builder: (_) => _Subir(m)),
+                  onPressed: () => dialogo<void>(context: context, builder: (_) => _Subir(m)),
                   icon: const Icon(Icons.trending_up, size: 20),
                   label: Text(m.subida == null ? 'Subir solo' : 'Hasta ${m.subida!.hasta}'),
                 ),
@@ -384,7 +393,26 @@ class _EstudiarState extends State<_Estudiar> {
                   w,
                 ]),
               );
+          final luces = [
+            parte('Luces de los tiempos', 'También en el destello y en los números.',
+                fichas(e.luces, [for (final x in LucesTiempos.values) (x, x.nombre)], (v) => m.estudio = m.estudio.con(luces: v))),
+            if (e.luces == LucesTiempos.primero)
+              parte('Color del primero', 'Los demás, en azul.', Wrap(spacing: 6, runSpacing: 4, alignment: WrapAlignment.center, children: [
+                for (final (i, n, x) in Estudio.colores)
+                  ChoiceChip(
+                    avatar: DecoratedBox(
+                        decoration: BoxDecoration(
+                            color: Color(x), shape: BoxShape.circle, border: Border.all(color: Theme.of(context).colorScheme.outline))),
+                    label: Text(n),
+                    selected: e.color == i,
+                    showCheckmark: false,
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (_) => m.estudio = m.estudio.con(color: i),
+                  ),
+              ])),
+          ];
           return Column(mainAxisSize: MainAxisSize.min, children: [
+            ...luces,
             parte('Compás de entrada', 'Suena distinto y te da tiempo a colocarte.',
                 fichas(e.entrada, Estudio.entradas, (v) => m.estudio = m.estudio.con(entrada: v))),
             parte('Compases callados', 'Se calla a ratos para que lleves tú el pulso.',

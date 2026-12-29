@@ -33,7 +33,9 @@ class Reciente {
   /// Subcarpetas desde la carpeta en la que se empezó a mirar: la copia anotada se guarda en las mismas.
   final List<String> sub;
 
-  String get clave => ids.join('\n');
+  /// La misma aunque se haya llegado al archivo por dos caminos: eligiéndolo o desde su carpeta.
+  late final clave = claveDe(ids.join('\n'));
+  static String claveDe(String x) => x.split('\n').map(claveArchivo).join('\n');
 
   static Reciente? leer(Object? j) => switch (j) {
         {'ids': final List<dynamic> ids, 'nombre': final String n} when ids.isNotEmpty && ids.every((x) => x is String) =>
@@ -138,6 +140,9 @@ class AjustesMusica {
   bool destello = false;
 
   int timbreNota = 1, octava = 4;
+
+  /// Con la pantalla de pie y entera: el piano de lado, con las teclas anchas, o dos octavas una sobre otra.
+  bool pianoDeLado = true;
   double volumenNota = 0.6;
   double correccionDb = 0;
 
@@ -166,12 +171,14 @@ class AjustesMusica {
       ..destello = j['destello'] == true
       ..timbreNota = n('timbreNota', 1, 0, 2).round()
       ..octava = n('octava', 4, 0, 8).round()
+      ..pianoDeLado = j['pianoDeLado'] != false
       ..volumenNota = n('volumenNota', 0.6, 0, 1)
       ..correccionDb = n('correccionDb', 0, -30, 30);
   }
 
   Map<String, Object?> get json => {
         'pulso': pulso.json,
+        'pianoDeLado': pianoDeLado,
         'timbreMetronomo': timbreMetronomo,
         'volumenMetronomo': volumenMetronomo,
         'estudio': estudio.json,
@@ -366,6 +373,14 @@ class Ajustes extends ChangeNotifier {
   Timer? _espera;
   Future<void> _escritura = Future.value();
 
+  /// Iconos de colores, o los clásicos de una sola tinta.
+  bool _iconosColores = true;
+  bool get iconosColores => _iconosColores;
+  set iconosColores(bool v) {
+    _iconosColores = v;
+    _cambio();
+  }
+
   ThemeMode get tema => _tema;
   set tema(ThemeMode t) {
     _tema = t;
@@ -394,7 +409,10 @@ class Ajustes extends ChangeNotifier {
     if (j is! Map) return;
     _tema = ThemeMode.values.asNameMap()[j['tema']] ?? ThemeMode.system;
     if (coloresTema.any((c) => c.$1 == j['color'])) _color = j['color'] as String;
-    if (j['recientes'] case final List<dynamic> l) recientes.addAll(l.map(Reciente.leer).nonNulls);
+    if (j['recientes'] case final List<dynamic> l) {
+      final vistas = <String>{};
+      recientes.addAll(l.map(Reciente.leer).nonNulls.where((x) => vistas.add(x.clave)));
+    }
     _anotadas = Ubicacion.leer(j['anotadas']);
     _utiles = Utiles.leer(j['utiles']);
     if (j['abrirAnotada'] case final bool v) _abrirAnotada = v;
@@ -407,20 +425,21 @@ class Ajustes extends ChangeNotifier {
     _dosToques = DosToques.values.asNameMap()[j['dosToques']] ?? DosToques.ancho;
     _seguir = j['seguir'] == true;
     _recordarVista = j['recordarVista'] != false;
+    _iconosColores = j['iconosColores'] != false;
     if (j['vistas'] case final Map<dynamic, dynamic> m) {
       for (final MapEntry(:key, :value) in m.entries) {
-        _vistas['$key'] = VistaPartitura.leer(value);
+        _vistas[Reciente.claveDe('$key')] = VistaPartitura.leer(value);
       }
     }
     _musica = AjustesMusica.leer(j['musica']);
     if (j['pulsos'] case final Map<dynamic, dynamic> m) {
       for (final MapEntry(:key, :value) in m.entries) {
-        if (Pulso.leer(value) case final p?) _pulsos['$key'] = p;
+        if (Pulso.leer(value) case final p?) _pulsos[Reciente.claveDe('$key')] = p;
       }
     }
     if (j['copias'] case final Map<dynamic, dynamic> m) {
       for (final MapEntry(:key, :value) in m.entries) {
-        if (Copia.leer(value) case final c?) _copias['$key'] = c;
+        if (Copia.leer(value) case final c?) _copias[Reciente.claveDe('$key')] = c;
       }
     }
     if (j['fichas'] case final Map<dynamic, dynamic> m) {
@@ -439,23 +458,39 @@ class Ajustes extends ChangeNotifier {
         busquedas['$key'] = Filtros.leer(value);
       }
     }
+    ubicacionesFijas = j['ubicacionesFijas'] == true;
     if (j['ubicaciones'] case final List<dynamic> l) ubicaciones.addAll(l.map(Ubicacion.leer).nonNulls);
   }
 
   /// La pone la primera, conservando la página en la que se dejó. Devuelve la que queda y las que salen por el máximo.
   (Reciente, List<Reciente>) anotar(Reciente r) {
     final i = recientes.indexWhere((x) => x.clave == r.clave);
+    Reciente? antes;
     if (i >= 0) {
-      final antes = recientes.removeAt(i);
+      antes = recientes.removeAt(i);
       r
         ..pagina = antes.pagina
         ..paginas = antes.paginas;
     }
     recientes.insert(0, r);
-    final fuera = recientes.skip(maxRecientes).toList();
+    final fuera = [...recientes.skip(maxRecientes), if (antes != null && antes.ids.join() != r.ids.join()) antes];
     recientes.length = recientes.length.clamp(0, maxRecientes);
     _cambio();
     return (r, fuera);
+  }
+
+  /// Ya las ha ordenado a su gusto: usarlas no las cambia de sitio.
+  bool ubicacionesFijas = false;
+
+  void moverUbicacion(int de, int a) {
+    ubicaciones.insert(a, ubicaciones.removeAt(de));
+    ubicacionesFijas = true;
+    _cambio();
+  }
+
+  void moverColeccion(int de, int a) {
+    colecciones.insert(a, colecciones.removeAt(de));
+    _cambio();
   }
 
   List<Ubicacion> anotarUbicacion(Ubicacion u) {
@@ -464,7 +499,12 @@ class Ajustes extends ChangeNotifier {
       final c = ubicaciones.where((x) => x.carpeta && x.nombre == u.nombre).toList();
       if (c.isNotEmpty) u = c.firstWhere((x) => u.id.startsWith('${x.id}/'), orElse: () => c.first);
     }
-    final nueva = u;
+    final nueva = u, estaba = ubicaciones.indexWhere((x) => x.id == nueva.id);
+    if (ubicacionesFijas && estaba >= 0) {
+      ubicaciones[estaba] = nueva;
+      _cambio();
+      return const [];
+    }
     ubicaciones
       // Dos carpetas distintas pueden llamarse igual (en dos pendrives).
       ..removeWhere((x) => x.id == nueva.id || (x.nombre == nueva.nombre && !(x.carpeta && nueva.carpeta)))
@@ -528,6 +568,8 @@ class Ajustes extends ChangeNotifier {
       'dosToques': _dosToques.name,
       'seguir': _seguir,
       'recordarVista': _recordarVista,
+      'iconosColores': _iconosColores,
+      'ubicacionesFijas': ubicacionesFijas,
       'vistas': {for (final MapEntry(:key, :value) in _vistas.entries) key: value.json},
       'musica': _musica.json,
       'pulsos': {for (final MapEntry(:key, :value) in _pulsos.entries) key: value.json},

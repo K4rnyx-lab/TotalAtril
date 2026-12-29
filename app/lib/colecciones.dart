@@ -2,16 +2,18 @@ import 'package:flutter/material.dart';
 
 import 'abridor.dart';
 import 'ajustes.dart';
+import 'apartados.dart';
 import 'archivos.dart';
 import 'carpeta.dart';
 import 'coleccion.dart';
 import 'dibujo.dart';
+import 'movible.dart';
 
 /// Pide un texto. null si se cancela.
 Future<String?> pedirTexto(BuildContext context, String titulo,
     {String inicial = '', String si = 'Aceptar', String ayuda = '', bool vacio = false}) async {
   final c = TextEditingController(text: inicial)..selection = TextSelection(baseOffset: 0, extentOffset: inicial.length);
-  final r = await showDialog<String>(
+  final r = await dialogo<String>(
     context: context,
     builder: (d) => ListenableBuilder(
       listenable: c,
@@ -53,7 +55,7 @@ Future<Coleccion?> nuevaColeccion(BuildContext context, Ajustes a) async {
 /// Elige una colección o crea otra. null si se cancela.
 Future<Coleccion?> elegirColeccion(BuildContext context, Ajustes a) async {
   if (a.colecciones.isEmpty) return nuevaColeccion(context, a);
-  final r = await showDialog<Object>(
+  final r = await dialogo<Object>(
     context: context,
     builder: (d) => SimpleDialog(title: const Text('Añadir a una colección'), children: [
       for (final c in a.colecciones)
@@ -173,7 +175,7 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
   Future<void> _anadir() async {
     final nav = Navigator.of(context);
     final carpetas = [for (final u in _ajustes.ubicaciones) if (u.carpeta) u];
-    final r = await showDialog<Object>(
+    final r = await dialogo<Object>(
       context: context,
       builder: (d) => SimpleDialog(title: const Text('¿De dónde?'), children: [
         for (final u in carpetas)
@@ -220,7 +222,7 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
   Widget build(BuildContext context) {
     final t = Theme.of(context);
     final elegidas = [for (final p in c.piezas) if (_elegidas.contains(p)) p];
-    return Scaffold(
+    return ConApartados(actual: Apartado.inicio, enInicio: false, ir: (a) => widget.abridor.ir(Navigator.of(context), a), child: Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
         title: Row(children: [
@@ -235,7 +237,7 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
         ]),
         actions: [
           IconButton(tooltip: 'Añadir partituras', icon: const Dibujo('plus'), onPressed: _anadir),
-          PopupMenuButton<VoidCallback>(
+          BotonMenu<VoidCallback>(
             tooltip: 'Más opciones',
             onSelected: (f) => f(),
             itemBuilder: (_) => [
@@ -315,7 +317,7 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
           ),
         ]),
       ),
-    );
+    ));
   }
 
   Widget _fila(ThemeData t, int i) {
@@ -353,7 +355,7 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
               ]),
             ),
           ),
-          PopupMenuButton<VoidCallback>(
+          BotonMenu<VoidCallback>(
             tooltip: 'Opciones de la pieza ${i + 1}',
             onSelected: (f) => f(),
             itemBuilder: (_) => [

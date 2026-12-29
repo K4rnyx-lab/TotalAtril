@@ -5,10 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'ajustes.dart';
+import 'apartados.dart';
 import 'archivos.dart';
+import 'buscar.dart';
 import 'coleccion.dart';
 import 'exportar.dart';
 import 'indice.dart';
+import 'inicio.dart' show DialogoAjustes;
 import 'notas_pdf.dart';
 import 'dibujo.dart';
 import 'documento.dart';
@@ -17,6 +20,7 @@ import 'sesion.dart';
 import 'metronomo.dart';
 import 'musica.dart';
 import 'visor.dart';
+import 'movible.dart';
 
 /// Abre partituras desde Inicio, desde una carpeta o desde el propio visor, y las anota en los recientes.
 class Abridor {
@@ -56,8 +60,54 @@ class Abridor {
     if (_abiertos == (si ? 1 : 0)) unawaited(archivos.pantallaEncendida(si));
   }
 
-  Future<void> musica(NavigatorState nav, [Util inicial = Util.metronomo]) =>
-      nav.push(MaterialPageRoute<void>(builder: (_) => PantallaMusica(abridor: this, inicial: inicial)));
+  /// La partitura abierta. Sigue ahí, con lo anotado, mientras se busca otra o se afina.
+  Route<void>? _lector;
+  GlobalKey<VisorState>? _visor;
+
+  static const _enBuscar = RouteSettings(name: 'buscar'), _enMusica = RouteSettings(name: 'musica');
+
+  /// La última de las útiles musicales que se ha usado.
+  Util ultima = Util.metronomo;
+
+  /// Va a un apartado con los botones grandes. La partitura abierta solo se cierra al volver a Inicio, y pregunta si hay algo
+  /// sin guardar.
+  Future<void> ir(NavigatorState nav, Apartado a) async {
+    if (_ocupado) return;
+    void quitar(bool Function(Route<dynamic>) hasta) => nav.popUntil((r) => r.isFirst || r == _lector || hasta(r));
+    switch (a) {
+      case Apartado.ajustes:
+        await dialogo<void>(context: nav.context, builder: (_) => DialogoAjustes(archivos: archivos, ajustes: ajustes));
+      case Apartado.inicio:
+        quitar((_) => false);
+        if (_lector != null) await _visor?.currentState?.salir();
+        // Debajo del lector puede quedar la carpeta o la búsqueda desde la que se abrió.
+        if (!(_lector?.isActive ?? false) && nav.mounted) nav.popUntil((r) => r.isFirst);
+      case Apartado.lector:
+        if (_lector != null) return quitar((_) => false);
+        quitar((r) => r.settings.name != 'musica');
+        final l = ajustes.recientes;
+        await (l.isEmpty ? elegir(nav) : abrir(nav, Reciente(l.first.ids, l.first.nombre, sub: l.first.sub), seguir: true));
+      case Apartado.buscar:
+        quitar((r) => r.settings.name == 'buscar');
+        var ya = false;
+        nav.popUntil((r) {
+          ya = r.settings.name == 'buscar';
+          return true;
+        });
+        if (!ya) unawaited(nav.push(MaterialPageRoute<void>(settings: _enBuscar, builder: (_) => PantallaBuscar(abridor: this))));
+      case Apartado.musica:
+        await musica(nav, ultima);
+      case Apartado.metronomo || Apartado.afinador || Apartado.notas || Apartado.decibelios:
+        await musica(nav, Util.values.byName(a.name));
+    }
+  }
+
+  Future<void> musica(NavigatorState nav, [Util inicial = Util.metronomo]) {
+    ultima = inicial;
+    nav.popUntil((r) => r.settings.name != 'musica');
+    return nav.push(MaterialPageRoute<void>(settings: _enMusica, builder: (_) => PantallaMusica(abridor: this, inicial: inicial)));
+  }
+
   int _abiertos = 0, _lectores = 0;
 
   Future<void> elegir(NavigatorState nav, {String? desde, bool cambiar = false}) async {
@@ -108,7 +158,7 @@ class Abridor {
       var anotada = false;
       if (copias.isNotEmpty) {
         if (!nav.mounted) return;
-        final v = await showDialog<bool>(
+        final v = await dialogo<bool>(
           context: nav.context,
           builder: (d) => AlertDialog(
             title: const Text('¿Qué quieres compartir?'),
@@ -198,7 +248,7 @@ class Abridor {
   /// (con índice, con anotaciones), o null si se cancela.
   Future<(bool, bool)?> _comoExportar(NavigatorState nav, Coleccion c) {
     var indice = true, notas = true;
-    return showDialog<(bool, bool)>(
+    return dialogo<(bool, bool)>(
       context: nav.context,
       builder: (d) => StatefulBuilder(
         builder: (d, pon) => AlertDialog(
@@ -254,7 +304,7 @@ class Abridor {
               ),
           ]),
         );
-    await showDialog<void>(
+    await dialogo<void>(
       context: nav.context,
       builder: (d) => AlertDialog(
         title: const Text('Ubicación'),
@@ -271,10 +321,13 @@ class Abridor {
 
   /// [cambiar]: ocupa el sitio del visor que ya está abierto.
   Future<void> abrir(NavigatorState nav, Reciente r, 
-      {bool cambiar = false, Pendiente? pendiente, EnColeccion? en, bool porElFinal = false}) async {
+      {bool cambiar = false, Pendiente? pendiente, EnColeccion? en, bool porElFinal = false, bool seguir = false}) async {
     if (_ocupado) return;
     _ocupado = true;
     try {
+      // Desde la búsqueda, con otra abierta debajo.
+      if (!cambiar && _lector != null && !(await _visor?.currentState?.puedeSalir('Abrir otra') ?? true)) return;
+      if (!nav.mounted) return;
       var copia = pendiente?.copia;
       if (pendiente == null && ajustes.copiaDe(r) != null) {
         final c = ajustes.copiaDe(r)!;
@@ -304,7 +357,7 @@ class Abridor {
       for (final id in [for (final f in fuera) ...f.ids, for (final u in sobran) u.id]) {
         unawaited(soltar(id));
       }
-      _mostrar(nav, s.documento, queda, cambiar, s, recuperada: pendiente != null, en: en, porElFinal: porElFinal);
+      _mostrar(nav, s.documento, queda, cambiar, s, recuperada: pendiente != null, en: en, porElFinal: porElFinal, seguir: seguir);
     } catch (e) {
       _aviso(nav, 'No se ha podido abrir «${r.nombre}»', e);
     } finally {
@@ -312,19 +365,10 @@ class Abridor {
     }
   }
 
-  Future<void> ejemplo(NavigatorState nav) async {
-    try {
-      final d = await rootBundle.load('assets/ejemplo.pdf');
-      _mostrar(nav, await DocumentoPdf.deDatos('Ejemplo', d.buffer.asUint8List()), null, false, null);
-    } catch (e) {
-      _aviso(nav, 'No se ha podido abrir el ejemplo', e);
-    }
-  }
-
   /// true: seguir con la anotada. false: el original. null: nada.
   Future<bool?> _cual(NavigatorState nav, Copia c) async {
     var recordar = false;
-    final r = await showDialog<bool>(
+    final r = await dialogo<bool>(
       context: nav.context,
       builder: (d) => StatefulBuilder(
         builder: (d, pon) => AlertDialog(
@@ -360,7 +404,7 @@ class Abridor {
       if (!nav.mounted) return;
       final f = p.fecha;
       String dos(int n) => '$n'.padLeft(2, '0');
-      final r = await showDialog<bool>(
+      final r = await dialogo<bool>(
         context: nav.context,
         barrierDismissible: false,
         builder: (d) => AlertDialog(
@@ -389,15 +433,17 @@ class Abridor {
   }
 
   void _mostrar(NavigatorState nav, Documento doc, Reciente? r, bool cambiar, Sesion? sesion, 
-      {bool recuperada = false, EnColeccion? en, bool porElFinal = false}) {
+      {bool recuperada = false, EnColeccion? en, bool porElFinal = false, bool seguir = false}) {
     if (!nav.mounted) return sesion == null ? doc.cerrar() : sesion.cerrar();
+    final clave = GlobalKey<VisorState>(), otro = cambiar ? null : _lector;
     final ruta = MaterialPageRoute<void>(
       builder: (_) => Visor(
+        key: clave,
         inicial: doc,
         sesion: sesion,
         ajustes: ajustes,
         // Lo que se cortó a medias, por donde iba.
-        pagina: en == null && ajustes.seguir || recuperada ? r?.pagina ?? 0 : 0,
+        pagina: en == null && ajustes.seguir || recuperada || seguir ? r?.pagina ?? 0 : 0,
         porElFinal: porElFinal,
         titulo: en?.titulo,
         otraPieza: en == null
@@ -413,6 +459,7 @@ class Abridor {
         metronomo: metronomo,
         concierto: concierto,
         afinar: () => musica(nav, Util.afinador),
+        ir: (a) => ir(nav, a),
       ),
     );
     mirando(true);
@@ -421,12 +468,16 @@ class Abridor {
     // Al cambiar de partitura, el visor nuevo se abre antes de cerrar el otro.
     unawaited(ruta.popped.then((_) {
       mirando(false);
+      if (_lector == ruta) _lector = null;
       if (--_lectores == 0) {
         metronomo.ponerDe(null, ajustes.musica.pulso);
         concierto.value = false;
       }
     }));
     unawaited(cambiar ? nav.pushReplacement(ruta) : nav.push(ruta));
+    if (otro != null) nav.removeRoute(otro);
+    _lector = ruta;
+    _visor = clave;
   }
 
   /// Quita el permiso guardado si ya no lo necesita nada de las listas.

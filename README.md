@@ -34,4 +34,3 @@ El código es el mismo: no puede usar novedades de Dart posteriores a la 3.8.
 
 Pruebas: `PDFIUM_LIB=/ruta/libpdfium.so flutter test` (sin esa variable se saltan las que abren un PDF).
 
-La partitura de ejemplo es inventada.

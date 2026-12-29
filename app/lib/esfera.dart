@@ -144,10 +144,15 @@ class _PantallaAfinadorState extends State<PantallaAfinador> with SingleTickerPr
                     ]);
                   }
                   final e = math.min(s.maxWidth / 340, s.maxHeight / 330).clamp(0.4, 3.2);
+                  // De pie y con alto de sobra, todo crece para llenar la pantalla.
+                  final alta = s.maxHeight > s.maxWidth * 1.35, g = alta ? e * 1.4 : e;
                   return Column(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-                    _arriba(n, c, luz, e),
-                    Flexible(child: Center(child: AspectRatio(aspectRatio: 2.3, child: _dial(luz)))),
-                    Column(mainAxisSize: MainAxisSize.min, children: _abajo(c, luz, e)),
+                    FittedBox(fit: BoxFit.scaleDown, child: SizedBox(width: s.maxWidth * (alta ? 1.15 : 1), child: _arriba(n, c, luz, g))),
+                    Flexible(
+                        child: Center(
+                            child: AspectRatio(
+                                aspectRatio: !alta ? 2.3 : widget.vista == VistaAfinador.barras ? 1.15 : 1.45, child: _dial(luz)))),
+                    Column(mainAxisSize: MainAxisSize.min, children: _abajo(c, luz, g)),
                   ]);
                 }),
         ),

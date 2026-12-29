@@ -254,7 +254,7 @@ void main() {
     await t.tap(find.byTooltip('Anotar'));
     await t.pump();
     // Todo en una fila cada barra.
-    expect(t.getRect(find.byTooltip('Inicio (Esc)')).top, t.getRect(find.byTooltip('Más')).top);
+    expect(t.getRect(find.byTooltip('Ir a…')).top, t.getRect(find.byTooltip('Más')).top);
     expect(t.getRect(find.byTooltip('Lápiz')).top, t.getRect(find.byTooltip('Rehacer')).top);
     await t.tap(find.byTooltip('Más'));
     await esperar(t);

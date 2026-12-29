@@ -5,10 +5,12 @@ import 'package:flutter/services.dart';
 
 import 'abridor.dart';
 import 'ajustes.dart';
+import 'apartados.dart';
 import 'archivos.dart';
 import 'coleccion.dart';
 import 'colecciones.dart';
 import 'dibujo.dart';
+import 'movible.dart';
 
 /// Las partituras y subcarpetas de una carpeta.
 class PantallaCarpeta extends StatefulWidget {
@@ -145,7 +147,7 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
       onPopInvokedWithResult: (salio, _) {
         if (!salio) _ir(_camino.removeLast);
       },
-      child: Scaffold(
+      child: ConApartados(actual: Apartado.inicio, enInicio: false, ir: (a) => widget.abridor.ir(Navigator.of(context), a), child: Scaffold(
         appBar: AppBar(
           titleSpacing: 0,
           title: Row(children: [
@@ -160,13 +162,6 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
               ]),
             ),
           ]),
-          actions: [
-            IconButton(
-              tooltip: 'Volver a Inicio',
-              icon: const Icon(Icons.home),
-              onPressed: () => Navigator.of(context).popUntil((r) => r.isFirst),
-            ),
-          ],
         ),
         bottomNavigationBar: _elegidas.isEmpty ? null : _pie(esquema),
         body: SafeArea(child: Column(children: [
@@ -228,7 +223,7 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
                           ),
           ),
         ])),
-      ),
+      )),
     );
   }
 
@@ -320,9 +315,7 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
 
   /// Con el botón derecho del ratón, el mismo menú donde está el puntero.
   Future<void> _menuEn(Offset p, List<Elemento> l, Elemento e) async {
-    final caja = Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final f = await showMenu<VoidCallback>(
-        context: context, position: RelativeRect.fromRect(p & Size.zero, Offset.zero & caja.size), items: _menu(l, e));
+    final f = await desplegar<VoidCallback>(context, p & Size.zero, _menu(l, e));
     f?.call();
   }
 
@@ -366,7 +359,7 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
             ],
             SizedBox(
               width: _anchoMenu,
-              child: PopupMenuButton<VoidCallback>(
+              child: BotonMenu<VoidCallback>(
                 tooltip: 'Opciones de ${e.nombre}',
                 padding: EdgeInsets.zero,
                 onSelected: (f) => f(),

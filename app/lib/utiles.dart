@@ -30,6 +30,22 @@ const coloresMarcador = [
 
 Color fosforito(Color c) => c.withAlpha(0x99);
 
+/// Un lápiz o un fosforito ya preparado.
+class Preparado {
+  const Preparado(this.color, this.grosor);
+  final Color color;
+  final double grosor;
+  List<num> get json => [color.toARGB32(), grosor];
+
+  static List<Preparado> leer(Object? j, List<Preparado> deFabrica) => [
+        for (final (i, d) in deFabrica.indexed)
+          switch (j is List && i < j.length ? j[i] : null) {
+            [final int c, final num g] => Preparado(Color(c), g.toDouble().clamp(0.4, 40)),
+            _ => d,
+          },
+      ];
+}
+
 /// Color, grosor y demás de cada herramienta. Se recuerda de una vez para otra.
 class Utiles {
   Color lapiz = const Color(0xffd32f2f), marcador = const Color(0xffffeb3b);
@@ -51,10 +67,25 @@ class Utiles {
 
   /// Signos musicales: el elegido, el espacio del pentagrama en puntos, el color y los últimos usados.
   String sello = 'd1';
-  double tamanoSello = 7;
+  double tamanoSello = 9;
   Color colorSello = const Color(0xffd32f2f);
   List<String> sellosUsados = [];
   void selloUsado(String s) => sellosUsados = [s, ...sellosUsados.where((x) => x != s)].take(7).toList();
+
+  /// La goma quita el trazo entero, o solo por donde pasa.
+  bool gomaFina = false;
+  double tamanoGoma = 12;
+
+  static const _lapices = [
+    Preparado(Color(0xffd32f2f), 1.6), Preparado(Color(0xff1565c0), 1.6), Preparado(Color(0xff000000), 1.2), Preparado(Color(0xff2e7d32), 3), //
+  ];
+  static const _marcadores = [
+    Preparado(Color(0xffffeb3b), 12), Preparado(Color(0xff69f0ae), 12), Preparado(Color(0xffff80ab), 12), Preparado(Color(0xff40e0ff), 20), //
+  ];
+  List<Preparado> lapices = _lapices, marcadores = _marcadores;
+
+  /// Ya se ha dicho que manteniendo pulsada una herramienta salen sus opciones.
+  bool avisado = false;
 
   /// Los últimos colores hechos a medida.
   List<Color> propios = [];
@@ -85,6 +116,11 @@ class Utiles {
         'colorSello': colorSello.toARGB32(),
         'sellosUsados': sellosUsados,
         'propios': [for (final c in propios) c.toARGB32()],
+        'gomaFina': gomaFina,
+        'tamanoGoma': tamanoGoma,
+        'lapices': [for (final p in lapices) p.json],
+        'marcadores': [for (final p in marcadores) p.json],
+        'avisado': avisado,
       };
 
   /// Lo que no se entienda se queda como viene de fábrica.
@@ -115,6 +151,11 @@ class Utiles {
       ..sello = sellos.containsKey(j['sello']) ? j['sello'] as String : u.sello
       ..tamanoSello = num0('tamanoSello', u.tamanoSello, 3, 24)
       ..colorSello = color('colorSello', u.colorSello)
+      ..gomaFina = si('gomaFina')
+      ..tamanoGoma = num0('tamanoGoma', u.tamanoGoma, 4, 60)
+      ..lapices = Preparado.leer(j['lapices'], _lapices)
+      ..marcadores = Preparado.leer(j['marcadores'], _marcadores)
+      ..avisado = si('avisado')
       ..sellosUsados = [if (j['sellosUsados'] case final List<dynamic> l) ...l.whereType<String>().where(sellos.containsKey).take(7)]
       ..propios = [if (j['propios'] case final List<dynamic> l) for (final x in l.whereType<int>().take(8)) Color(x)];
   }
