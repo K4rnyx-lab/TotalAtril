@@ -273,6 +273,12 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
                                 onPressed: () => _duplicar(elegidas),
                                 icon: const Dibujo('dos_hojas', tamano: 18),
                                 label: const Text('Repetir')),
+                            if (widget.abridor.archivos.puedeCompartir)
+                              OutlinedButton.icon(
+                                  onPressed: () => widget.abridor
+                                      .compartir(Navigator.of(context), [for (final p in elegidas) p.partitura]),
+                                  icon: const Dibujo('outbox_tray', tamano: 18),
+                                  label: const Text('Compartir')),
                             OutlinedButton.icon(
                                 onPressed: () => _quitar(elegidas),
                                 icon: const Dibujo('wastebasket', tamano: 18),
@@ -352,6 +358,9 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
               for (final (d, x, f) in [
                 ('dos_hojas', 'Repetir esta pieza', () => _duplicar([p])),
                 ('memo', p.nota.isEmpty ? 'Poner una nota' : 'Cambiar la nota', () => _nota(p)),
+                if (widget.abridor.archivos.puedeCompartir)
+                  ('outbox_tray', 'Compartir…', () => widget.abridor.compartir(Navigator.of(context), [p.partitura])),
+                ('round_pushpin', 'Mostrar ubicación', () => widget.abridor.mostrarUbicacion(Navigator.of(context), p.partitura)),
                 ('wastebasket', 'Quitar de la colección', () => _quitar([p])),
               ])
                 PopupMenuItem(value: f, child: Row(children: [Dibujo(d), const SizedBox(width: 12), Text(x)])),

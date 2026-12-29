@@ -39,6 +39,17 @@ abstract class Archivos {
   Future<String> preparar(String id);
   Future<bool> existe(String id);
 
+  /// Como [preparar], con todos listos a la vez.
+  Future<List<String>> prepararVarios(List<String> ids) async => [for (final id in ids) await preparar(id)];
+
+  /// El menú de compartir del sistema (Bluetooth, correo…) con estos archivos, ya preparados.
+  bool get puedeCompartir => false;
+  Future<void> enviar(List<String> rutas) async {}
+
+  /// Abre en el explorador del sistema la carpeta en la que está.
+  bool puedeVerCarpeta(String id) => false;
+  Future<void> verCarpeta(String id) async {}
+
   // Solo para las copias anotadas: los originales no se tocan nunca.
 
   /// La carpeta [nombre] dentro de [donde]; si ya está, esa misma.
@@ -105,6 +116,20 @@ class ArchivosAndroid extends Archivos {
 
   @override
   Future<bool> existe(String id) async => await _canal.invokeMethod<bool>('existe', {'id': id}) ?? false;
+
+  @override
+  Future<List<String>> prepararVarios(List<String> ids) async =>
+      await _canal.invokeListMethod<String>('prepararVarios', {'ids': ids}) ?? const [];
+
+  @override
+  bool get puedeCompartir => true;
+  @override
+  Future<void> enviar(List<String> rutas) => _canal.invokeMethod('enviar', {'rutas': rutas});
+
+  @override
+  bool puedeVerCarpeta(String id) => id.startsWith('content://com.android.externalstorage.documents/');
+  @override
+  Future<void> verCarpeta(String id) => _canal.invokeMethod('verCarpeta', {'id': id});
 
   @override
   Future<void> soltar(String id) => _canal.invokeMethod('soltar', {'id': id});
@@ -210,6 +235,12 @@ class ArchivosDisco extends Archivos {
 
   @override
   Future<String> preparar(String id) async => id;
+
+  @override
+  bool puedeVerCarpeta(String id) => Platform.isWindows;
+  @override
+  Future<void> verCarpeta(String id) async =>
+      Process.start('explorer.exe', ['/select,${id.replaceAll('/', r'\')}'], mode: ProcessStartMode.detached);
 
   @override
   Future<bool> existe(String id) async => await FileSystemEntity.type(id) != FileSystemEntityType.notFound;

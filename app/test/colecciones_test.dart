@@ -13,6 +13,18 @@ import 'package:totalatril/visor.dart';
 import 'inicio_test.dart' show Falsos, esperar, foto, hastaVer, lib, poner, usb;
 
 class Carpeta extends Falsos {
+  final enviados = <List<String>>[], vistas = <String>[];
+  @override
+  Future<String> preparar(String id) async => faltan.contains(id) ? throw const FormatException('No se encuentra.') : 'copia de $id';
+  @override
+  bool get puedeCompartir => true;
+  @override
+  Future<void> enviar(List<String> rutas) async => enviados.add(rutas);
+  @override
+  bool puedeVerCarpeta(String id) => id.startsWith(usb);
+  @override
+  Future<void> verCarpeta(String id) async => vistas.add(id);
+
   @override
   Future<List<Elemento>> listar(String carpeta) async => carpeta != usb
       ? [const Elemento('$usb/document/s1', 'Sonata.pdf', tamano: 500000)]
@@ -23,6 +35,11 @@ class Carpeta extends Falsos {
           Elemento('$usb/document/f', 'Foto del himno.jpg', tamano: 3100000, fecha: DateTime(2023, 2, 1)),
           const Elemento('$usb/document/s', 'Sonatas', carpeta: true),
         ];
+}
+
+class CarpetaConPdf extends Carpeta {
+  @override
+  Future<String> preparar(String id) async => File('assets/ejemplo.pdf').absolute.path;
 }
 
 Finder casilla(String nombre) =>
@@ -109,7 +126,7 @@ void main() {
       ..colecciones.add(Coleccion('Ensayo', [
         for (final (i, n) in ['Uno.pdf', 'Dos.pdf', 'Tres.pdf'].indexed) Pieza(Reciente(['$usb/document/$i'], n)),
       ]));
-    final f = Carpeta();
+    final f = CarpetaConPdf();
     await poner(t, f, a, const Size(800, 1232));
     await t.tap(find.text('Ensayo'));
     await esperar(t);
@@ -192,6 +209,58 @@ void main() {
     await esperar(t);
     expect(a.colecciones, isEmpty);
     expect(find.text('Colecciones'), findsOneWidget);
+  });
+
+  testWidgets('compartir una o varias, con o sin anotaciones, y mostrar la ubicación', (t) async {
+    final f = Carpeta(), a = Ajustes();
+    a.ponerCopia(Reciente(['$usb/document/v2'], 'Vals 2.pdf'), const Copia('$usb/document/ano', 'Vals 2 2026-12-29.pdf', '2026-12-29'));
+    await poner(t, f, a, const Size(360, 780));
+    await t.ensureVisible(find.text('Pendrive'));
+    await t.pump();
+    await t.tap(find.text('Pendrive'));
+    await esperar(t);
+    Future<void> opcion(String n, String x) async {
+      await t.tap(find.byTooltip('Opciones de $n'));
+      await esperar(t);
+      if (x == 'Compartir…') await foto(t, 'c-menu');
+      await t.tap(find.text(x));
+      await esperar(t);
+    }
+
+    await opcion('Vals 10.pdf', 'Compartir…');
+    expect(f.enviados, [['copia de $usb/document/v10']]);
+    // Con copia anotada se pregunta cuál.
+    await opcion('Vals 2.pdf', 'Compartir…');
+    expect(f.enviados.length, 1);
+    await t.tap(find.text('La copia anotada'));
+    await esperar(t);
+    expect(f.enviados.last, ['copia de $usb/document/ano']);
+    // Varias; cancelar no envía nada.
+    await t.tap(casilla('Vals 2.pdf'));
+    await t.tap(casilla('Foto del himno.jpg'));
+    await t.pump();
+    await foto(t, 'c-varias');
+    await t.tap(find.text('Compartir'));
+    await esperar(t);
+    await t.tap(find.text('Cancelar'));
+    await esperar(t);
+    expect(f.enviados.length, 2);
+    await t.tap(find.text('Compartir'));
+    await esperar(t);
+    await t.tap(find.text('Los originales'));
+    await esperar(t);
+    expect(f.enviados.last, ['copia de $usb/document/v2', 'copia de $usb/document/f']);
+    await opcion('Vals 2.pdf', 'Mostrar ubicación');
+    await foto(t, 'c-ubicacion');
+    expect(find.text('Copia anotada'), findsOneWidget);
+    await t.tap(find.text('Abrir la carpeta').first);
+    await esperar(t);
+    expect(f.vistas, ['$usb/document/v2']);
+    // Si no se puede preparar, se dice y no se envía.
+    f.faltan.add('$usb/document/v10');
+    await opcion('Vals 10.pdf', 'Compartir…');
+    expect(f.enviados.length, 3);
+    expect(find.textContaining('No se ha podido compartir'), findsOneWidget);
   });
 
   testWidgets('se guardan y se vuelven a leer', (t) async {

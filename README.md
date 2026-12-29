@@ -10,7 +10,7 @@ Lector de partituras con anotaciones para Android y Windows. Los archivos origin
 - Pasa página tocando los lados, deslizando, con el teclado o con un pedal Bluetooth; con o sin animación.
 - Página de día, sepia o de noche.
 - Lápiz, fosforito (también recto), figuras, cajas de texto y goma. Todo se puede mover y cambiar después.
-- Carpetas con columnas para ordenar y casillas para elegir.
+- Carpetas con columnas para ordenar y casillas para elegir; compartir con otras aplicaciones o por Bluetooth y ver la ubicación.
 - Colecciones: partituras numeradas y en orden para tocarlas seguidas.
 
 ## Compilar

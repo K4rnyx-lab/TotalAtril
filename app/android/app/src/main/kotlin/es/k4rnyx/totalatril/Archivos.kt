@@ -1,6 +1,7 @@
 package es.k4rnyx.totalatril
 
 import android.app.Activity
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -14,6 +15,7 @@ import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.provider.Settings
 import android.view.WindowManager
+import androidx.core.content.FileProvider
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
@@ -62,6 +64,22 @@ class Archivos(private val actividad: Activity) {
             }
             "listar" -> enSegundoPlano(resultado) { listar(Uri.parse(id)) }
             "preparar" -> enSegundoPlano(resultado) { preparar(Uri.parse(id)) }
+            // Sin aligerar la caché hasta el final: hacen falta todos a la vez.
+            "prepararVarios" -> enSegundoPlano(resultado) {
+                llamada.argument<List<String>>("ids")!!.map { preparar(Uri.parse(it), aligerar = false) }
+            }
+            "enviar" -> try {
+                enviar(llamada.argument<List<String>>("rutas")!!.map { File(it) })
+                resultado.success(null)
+            } catch (e: Exception) {
+                resultado.error("sin_compartir", "Este aparato no tiene con qué compartirlo.", null)
+            }
+            "verCarpeta" -> try {
+                verCarpeta(Uri.parse(id))
+                resultado.success(null)
+            } catch (e: Exception) {
+                resultado.error("sin_explorador", "Este aparato no deja abrir la carpeta desde otra aplicación.", null)
+            }
             "existe" -> enSegundoPlano(resultado) { existe(Uri.parse(id)) }
             "soltar" -> resultado.success(soltar(Uri.parse(id)))
             "unidades" -> enSegundoPlano(resultado) { unidades() }
@@ -208,7 +226,7 @@ class Archivos(private val actividad: Activity) {
     }
 
     /** Copia de trabajo en la caché de la app. Si el original no ha cambiado, sirve la de la otra vez. */
-    private fun preparar(uri: Uri): String {
+    private fun preparar(uri: Uri, aligerar: Boolean = true): String {
         val d = datosDe(uri)
         val base = File(actividad.cacheDir, "abiertos")
         val clave = "$uri ${d.tamano} ${d.fecha}".let { "${it.hashCode().toUInt().toString(16)}-${it.length}" }
@@ -228,7 +246,7 @@ class Archivos(private val actividad: Activity) {
         } finally {
             parcial.delete()
         }
-        aligerar(base)
+        if (aligerar) aligerar(base)
         return destino.path
     }
 
@@ -240,6 +258,48 @@ class Archivos(private val actividad: Activity) {
             total += f.listFiles()?.sumOf { it.length() } ?: 0L
             if (i >= 30 && total > 300L * 1024 * 1024) f.deleteRecursively()
         }
+    }
+
+    // ---- Compartir y ver dónde está -------------------------------------------
+
+    /** El menú de compartir de Android: Bluetooth, correo, WhatsApp, Drive… Se envían copias de la caché. */
+    private fun enviar(archivos: List<File>) {
+        val uris = archivos.map { FileProvider.getUriForFile(actividad, "${actividad.packageName}.compartir", it) }
+        val tipos = archivos.map { f ->
+            when (f.extension.lowercase()) {
+                "pdf" -> PDF
+                "jpg", "jpeg" -> "image/jpeg"
+                "png", "webp", "bmp", "gif" -> "image/${f.extension.lowercase()}"
+                else -> "*/*"
+            }
+        }.distinct()
+        val intento = Intent(if (uris.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE).apply {
+            type = tipos.singleOrNull() ?: if (tipos.all { it.startsWith("image/") }) "image/*" else "*/*"
+            if (uris.size == 1) {
+                putExtra(Intent.EXTRA_STREAM, uris[0])
+            } else {
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+            }
+            clipData = ClipData.newUri(actividad.contentResolver, archivos[0].name, uris[0]).also { c ->
+                uris.drop(1).forEach { c.addItem(ClipData.Item(it)) }
+            }
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        actividad.startActivity(Intent.createChooser(intento, "Compartir"))
+    }
+
+    /** Abre en el explorador de archivos la carpeta en la que está. Solo en la memoria, tarjetas y pendrives. */
+    private fun verCarpeta(uri: Uri) {
+        val doc = if (esSoloArbol(uri)) DocumentsContract.getTreeDocumentId(uri) else DocumentsContract.getDocumentId(uri)
+        val raiz = doc.substringBefore(':') + ":"
+        val ruta = doc.substringAfter(':')
+        val carpeta = if (ruta.contains('/')) ruta.substringBeforeLast('/') else ""
+        actividad.startActivity(
+            Intent(Intent.ACTION_VIEW).setDataAndType(
+                DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", raiz + carpeta),
+                Document.MIME_TYPE_DIR,
+            ),
+        )
     }
 
     // ---- Guardar (solo copias anotadas) ---------------------------------------

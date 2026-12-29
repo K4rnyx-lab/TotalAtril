@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -227,7 +229,7 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
     );
   }
 
-  static const _anchoTipo = 84.0, _anchoTamano = 92.0, _anchoFecha = 104.0;
+  static const _anchoTipo = 84.0, _anchoTamano = 92.0, _anchoFecha = 104.0, _anchoMenu = 40.0;
 
   static String _fecha(DateTime? f) =>
       f == null ? '' : '${'${f.day}'.padLeft(2, '0')}/${'${f.month}'.padLeft(2, '0')}/${f.year}';
@@ -283,8 +285,42 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
         columna(Columna.tipo, 'Tipo', ancho: ancha ? _anchoTipo : 54),
         columna(Columna.tamano, 'Tamaño', ancho: ancha ? _anchoTamano : 90, derecha: ancha),
         columna(Columna.fecha, 'Fecha', ancho: ancha ? _anchoFecha : 68, derecha: ancha),
+        if (ancha) const SizedBox(width: _anchoMenu),
       ]),
     );
+  }
+
+  List<PopupMenuEntry<VoidCallback>> _menu(List<Elemento> l, Elemento e) {
+    final nav = Navigator.of(context), a = widget.abridor;
+    return [
+      for (final (d, x, f) in [
+        if (e.carpeta) ('open_file_folder', 'Abrir', () => _tocar(e)) else ('open_book', 'Abrir', () => _tocar(e)),
+        if (!e.carpeta && a.archivos.puedeCompartir) ('outbox_tray', 'Compartir…', () => unawaited(a.compartir(nav, [_reciente(e)]))),
+        ('round_pushpin', 'Mostrar ubicación', () => unawaited(a.mostrarUbicacion(nav, _reciente(e)))),
+        if (!e.carpeta)
+          (
+            'books',
+            widget.para == null ? 'Añadir a una colección…' : 'Elegir o quitar',
+            () {
+              if (widget.para != null) return _casilla(l, e);
+              setState(() {
+                _elegidas.clear();
+                _marcar(e, true);
+              });
+              unawaited(_aColeccion());
+            }
+          ),
+      ])
+        PopupMenuItem(value: f, child: Row(children: [Dibujo(d), const SizedBox(width: 12), Text(x)])),
+    ];
+  }
+
+  /// Con el botón derecho del ratón, el mismo menú donde está el puntero.
+  Future<void> _menuEn(Offset p, List<Elemento> l, Elemento e) async {
+    final caja = Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final f = await showMenu<VoidCallback>(
+        context: context, position: RelativeRect.fromRect(p & Size.zero, Offset.zero & caja.size), items: _menu(l, e));
+    f?.call();
   }
 
   Widget _fila(List<Elemento> l, int i, bool ancha) {
@@ -302,6 +338,7 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
               : t.colorScheme.surface,
       child: InkWell(
         onTap: () => !e.carpeta && (widget.para != null || HardwareKeyboard.instance.isControlPressed) ? _casilla(l, e) : _tocar(e),
+        onSecondaryTapDown: (d) => _menuEn(d.globalPosition, l, e),
         onLongPress: e.carpeta ? null : () => _casilla(l, e),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 48),
@@ -323,8 +360,16 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
               SizedBox(width: _anchoTipo, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Text(_tipo(e), style: menor))),
               dato(tam, _anchoTamano),
               dato(_fecha(e.fecha), _anchoFecha),
-            ] else if (e.carpeta)
-              Icon(Icons.chevron_right, color: t.colorScheme.outline),
+            ],
+            SizedBox(
+              width: _anchoMenu,
+              child: PopupMenuButton<VoidCallback>(
+                tooltip: 'Opciones de ${e.nombre}',
+                padding: EdgeInsets.zero,
+                onSelected: (f) => f(),
+                itemBuilder: (_) => _menu(l, e),
+              ),
+            ),
           ]),
         ),
       ),
@@ -350,6 +395,12 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
                     onPressed: _aColeccion,
                     icon: const Dibujo('books', tamano: 18),
                     label: Text(widget.para == null ? 'Añadir a una colección' : 'Añadir')),
+                if (widget.para == null && widget.abridor.archivos.puedeCompartir)
+                  OutlinedButton.icon(
+                      onPressed: () => widget.abridor
+                          .compartir(Navigator.of(context), [for (final p in _elegidas.values) p.partitura]),
+                      icon: const Dibujo('outbox_tray', tamano: 18),
+                      label: const Text('Compartir')),
                 TextButton(onPressed: () => setState(_elegidas.clear), child: const Text('Nada elegido')),
               ]),
         ),

@@ -48,3 +48,7 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
 ## Pruebas
 
 - Un solo `flutter test` por carpeta a la vez (`-j 3` para ir en paralelo). Varios a la vez estropean `build/test_cache` y el compilador se queda sin memoria.
+
+## Compartir
+
+- Se comparte con el menú de Android (`enviar` en `Archivos.kt`) una copia de la caché, por `FileProvider`: nunca la dirección del original. En Windows aún no está.

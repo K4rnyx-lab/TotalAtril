@@ -59,6 +59,92 @@ class Abridor {
     return abrir(nav, Reciente(p.ids, p.nombre, sub: p.sub), cambiar: cambiar, en: en, porElFinal: porElFinal);
   }
 
+  /// Comparte los archivos con otra aplicación, por Bluetooth… Si alguno tiene copia anotada, pregunta cuál.
+  Future<void> compartir(NavigatorState nav, List<Reciente> l) async {
+    if (_ocupado || l.isEmpty) return;
+    _ocupado = true;
+    try {
+      final copias = <Reciente, Copia>{};
+      for (final r in l) {
+        final c = ajustes.copiaDe(r);
+        if (c != null && c.id != r.ids.first && await archivos.existe(c.id)) copias[r] = c;
+      }
+      var anotada = false;
+      if (copias.isNotEmpty) {
+        if (!nav.mounted) return;
+        final v = await showDialog<bool>(
+          context: nav.context,
+          builder: (d) => AlertDialog(
+            title: const Text('¿Qué quieres compartir?'),
+            content: Text(l.length == 1
+                ? '«${l.first.nombre}» tiene una copia con tus anotaciones: «${copias.values.first.nombre}».'
+                : '${copias.length} de las ${l.length} tienen una copia con tus anotaciones.'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancelar')),
+              TextButton(onPressed: () => Navigator.pop(d, false), child: Text(l.length == 1 ? 'El original' : 'Los originales')),
+              FilledButton(
+                  onPressed: () => Navigator.pop(d, true), child: Text(l.length == 1 ? 'La copia anotada' : 'Las anotadas')),
+            ],
+          ),
+        );
+        if (v == null) return;
+        anotada = v;
+      }
+      final ids = {
+        for (final r in l)
+          if (anotada && copias[r] != null) copias[r]!.id else ...r.ids,
+      }.toList();
+      if (!nav.mounted) return;
+      final rutas = await _conEspera(nav, 'Preparando…', () => archivos.prepararVarios(ids));
+      if (rutas != null) await archivos.enviar(rutas);
+    } catch (e) {
+      _aviso(nav, 'No se ha podido compartir', e);
+    } finally {
+      _ocupado = false;
+    }
+  }
+
+  /// Dónde está un archivo o una carpeta, y su copia anotada si la tiene.
+  Future<void> mostrarUbicacion(NavigatorState nav, Reciente r) async {
+    final c = ajustes.copiaDe(r);
+    Widget sitio(BuildContext d, String titulo, String nombre, String id) => Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(titulo, style: Theme.of(d).textTheme.labelLarge),
+            const SizedBox(height: 2),
+            SelectableText([if (lugarDe(id) case final x when x.isNotEmpty) x, nombre]
+                .join(id.startsWith('content:') ? ' › ' : Platform.pathSeparator)),
+            if (archivos.puedeVerCarpeta(id))
+              TextButton.icon(
+                style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                icon: const Dibujo('open_file_folder', tamano: 20),
+                label: const Text('Abrir la carpeta'),
+                onPressed: () async {
+                  Navigator.pop(d);
+                  try {
+                    await archivos.verCarpeta(id);
+                  } catch (e) {
+                    _aviso(nav, 'No se ha podido abrir la carpeta', e);
+                  }
+                },
+              ),
+          ]),
+        );
+    await showDialog<void>(
+      context: nav.context,
+      builder: (d) => AlertDialog(
+        title: const Text('Ubicación'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            sitio(d, c == null ? 'Está en' : 'Original', r.nombre, r.ids.first),
+            if (c != null && c.id != r.ids.first) sitio(d, 'Copia anotada', c.nombre, c.id),
+          ]),
+        ),
+        actions: [FilledButton(onPressed: () => Navigator.pop(d), child: const Text('Cerrar'))],
+      ),
+    );
+  }
+
   /// [cambiar]: ocupa el sitio del visor que ya está abierto.
   Future<void> abrir(NavigatorState nav, Reciente r, 
       {bool cambiar = false, Pendiente? pendiente, EnColeccion? en, bool porElFinal = false}) async {
@@ -217,7 +303,7 @@ class Abridor {
   }
 
   /// Desde una nube puede tardar: se ve que está en ello y se puede cancelar.
-  Future<Sesion?> _conEspera(NavigatorState nav, String texto, Future<Sesion> Function() tarea) async {
+  Future<T?> _conEspera<T>(NavigatorState nav, String texto, Future<T> Function() tarea) async {
     var cancelado = false;
     var abierto = true;
     final dialogo = DialogRoute<void>(
@@ -238,7 +324,7 @@ class Abridor {
     try {
       final d = await tarea();
       if (cancelado) {
-        d.cerrar();
+        if (d is Sesion) d.cerrar();
         return null;
       }
       return d;
