@@ -10,6 +10,7 @@ import 'package:totalatril/analisis.dart';
 import 'package:totalatril/archivos.dart';
 import 'package:totalatril/documento.dart';
 import 'package:totalatril/mandos.dart';
+import 'package:totalatril/numero.dart';
 import 'package:totalatril/utiles.dart';
 import 'package:totalatril/vista.dart';
 import 'package:totalatril/visor.dart';
@@ -139,10 +140,14 @@ void main() {
     await esperar(t);
     await foto(t, 'ma-vista');
     expect(malCortados(t), isEmpty);
+    await t.tap(find.text('Márgenes'));
+    await t.pump();
     await t.tap(find.text('Cuenta'));
     await esperar(t, 3);
     expect(v.lienzo.encaje!.origen.bottom, greaterThan(770));
     expect(find.text('1 / 3'), findsNothing); // ya se ve el impreso
+    await t.tap(find.text('Página'));
+    await t.pump();
     await t.tap(find.text('Siempre'));
     await esperar(t);
     expect(find.text('1 / 3'), findsOneWidget);
@@ -151,6 +156,57 @@ void main() {
     expect(find.text('1 / 3'), findsNothing);
     expect((a.numeroCuenta, a.verNumero), (true, VerNumero.nunca));
   });
+
+  test('el número: cada mitad es una, y se guarda', () {
+    const e = EstiloNumero();
+    expect([for (final m in [1, 2]) for (final p in [0, 1]) e.texto(p, 2, m)], ['1 / 4', '3 / 4', '2 / 4', '4 / 4']);
+    expect(e.texto(1, 2, 0), '2 / 2');
+    expect(e.con(letras: true).texto(1, 2, 2), '2B / 2');
+    expect(e.con(total: false).texto(1, 2, 2), '4');
+    final x = e.con(sitio: 1, tamano: 22, color: 0xffd32f2f, fondo: false, total: false, letras: true);
+    expect(EstiloNumero.leer(jsonDecode(jsonEncode(x.json))).json, x.json);
+    expect(EstiloNumero.leer({'sitio': 9, 'tamano': 900}).json, e.con(tamano: 40).json);
+  });
+
+  for (final (n, s) in const [('movil', Size(384, 780)), ('tumbado', Size(780, 360)), ('chico', Size(320, 568)), ('tableta', Size(800, 1232))]) {
+    testWidgets('el número de página se configura: $n', (t) async {
+      final a = Ajustes()..utiles.paso = Paso.sin;
+      final v = await abrir(t, s, a);
+      if (n == 'tumbado') {
+        expect(find.text('1 / 8'), findsOneWidget);
+        await t.tapAt(const Offset(760, 200));
+        await esperar(t, 3);
+        expect((v.pagina, v.mitad), (0, 2));
+        expect((find.text('2 / 8').evaluate().length, find.text('2/8').evaluate().length), (1, 1));
+      }
+      await t.tap(find.byTooltip('Vista'));
+      await t.pump();
+      await t.tap(find.text('Página'));
+      await t.pump();
+      await foto(t, 'num-vista-$n');
+      await t.tap(find.text('Cómo se ve…'));
+      await t.pumpAndSettle();
+      expect(malCortados(t), isEmpty);
+      for (final x in [find.byTooltip('Arriba, en el centro'), find.byTooltip('Rojo'), find.text('Sin fondo')]) {
+        await t.tap(x);
+        await t.pump();
+      }
+      await t.drag(find.byType(Slider), const Offset(20, 0));
+      await t.pumpAndSettle();
+      await foto(t, 'num-$n');
+      expect(malCortados(t), isEmpty);
+      final e = a.estiloNumero;
+      expect((e.sitio, e.color, e.fondo), (1, 0xffd32f2f, false));
+      expect(e.tamano, greaterThan(20));
+      await t.tap(find.text('Listo'));
+      await t.pumpAndSettle();
+      await foto(t, 'num-hoja-$n');
+      final r = t.getRect(find.byType(NumeroPagina));
+      expect(r.center.dx, closeTo(s.width / 2, 2));
+      expect(r.top, lessThan(100));
+      expect(t.takeException(), isNull);
+    });
+  }
 
   testWidgets('en concierto: cada parte hace lo suyo', (t) async {
     final a = Ajustes()..utiles.paso = Paso.sin;

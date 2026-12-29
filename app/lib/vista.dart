@@ -38,7 +38,8 @@ enum VerNumero {
 enum Margenes {
   musica('Pentagramas o letra'),
   impreso('Todo lo impreso'),
-  hoja('Sin quitar');
+  hoja('Sin quitar'),
+  area('Elegir área…');
 
   const Margenes(this.nombre);
   final String nombre;
@@ -46,13 +47,17 @@ enum Margenes {
 
 /// El ajuste de una partitura. Se recuerda para la próxima vez.
 class VistaPartitura {
-  const VistaPartitura({this.modo = ModoVista.automatico, this.margenes = Margenes.musica, this.llenar = 0, this.llenarMitad, this.letra = const VistaLetra()});
+  const VistaPartitura({this.modo = ModoVista.automatico, this.margenes = Margenes.musica, this.llenar = 0, this.llenarMitad, this.areas = const {}, this.letra = const VistaLetra()});
   final ModoVista modo;
   final Margenes margenes;
 
   /// Cuánto se estira la hoja entera y, aparte, las mitades. null: lo normal (véase [encajar]).
   final double llenar;
   final double? llenarMitad;
+
+  /// Lo que se ha marcado con el dedo, en fracciones de la página: por página o, con [todas], para las demás.
+  final Map<int, Rect> areas;
+  static const todas = -1;
 
   /// Solo cuenta en las de Word o texto.
   final VistaLetra letra;
@@ -64,9 +69,17 @@ class VistaPartitura {
           margenes: Margenes.values.asNameMap()[j['margenes']] ?? Margenes.musica,
           llenar: j['llenar'] is num ? (j['llenar'] as num).toDouble().clamp(0, 1) : 0,
           llenarMitad: j['llenarMitad'] is num ? (j['llenarMitad'] as num).toDouble().clamp(0, 1) : null,
+          areas: leerAreas(j['areas']),
           letra: VistaLetra.leer(j['letra']),
         );
-  Map<String, Object?> get json => {'modo': modo.name, 'margenes': margenes.name, 'llenar': llenar, 'llenarMitad': ?llenarMitad, if (!letra.normal) 'letra': letra.json};
+  static Map<int, Rect> leerAreas(Object? j) => {
+        if (j is Map)
+          for (final x in j.entries)
+            if ((int.tryParse('${x.key}'), x.value) case (final int p, [final num a, final num b, final num c, final num d])
+                when a >= 0 && b >= 0 && c <= 1 && d <= 1 && c > a && d > b)
+              p: Rect.fromLTRB(a.toDouble(), b.toDouble(), c.toDouble(), d.toDouble()),
+      };
+  Map<String, Object?> get json => {'modo': modo.name, 'margenes': margenes.name, 'llenar': llenar, 'llenarMitad': ?llenarMitad, if (areas.isNotEmpty) 'areas': {for (final x in areas.entries) '${x.key}': [x.value.left, x.value.top, x.value.right, x.value.bottom]}, if (!letra.normal) 'letra': letra.json};
 }
 
 /// Cómo se ve una letra de Word o de texto.
@@ -125,7 +138,7 @@ class Encaje {
 /// [llenar]: 0 sin deformar, 1 llena la pantalla. null: lo normal, que es llenarla mientras la música no salga más de
 /// un [estirarHasta] más ancha o más alta. [ancho]: a lo ancho, y el resto se ve bajando.
 /// [conNumero]: si el número de página impreso cuenta para los márgenes.
-/// [anotado]: lo escrito en la página, que no puede quedarse fuera.
+/// [anotado]: lo escrito en la página, que no puede quedarse fuera. [area]: la zona marcada, que manda sobre todo lo demás.
 const estirarHasta = 0.6;
 Encaje encajar({
   required Size pagina,
@@ -136,17 +149,20 @@ Encaje encajar({
   required Size pantalla,
   bool ancho = false,
   Rect? anotado,
+  Rect? area,
   bool conNumero = true,
 }) {
   if (!conNumero) analisis = analisis.sinNumero ?? analisis;
+  final marcada = margenes == Margenes.area ? area : null;
   final r = switch (margenes) {
+    Margenes.area => area ?? analisis.musica,
     Margenes.musica => analisis.musica,
     Margenes.impreso => analisis.tinta,
     Margenes.hoja => const Rect.fromLTWH(0, 0, 1, 1),
   };
   var hoja = Rect.fromLTRB(
       r.left * pagina.width, r.top * pagina.height, r.right * pagina.width, r.bottom * pagina.height);
-  if (anotado != null) {
+  if (anotado != null && marcada == null) {
     // Un poco que asome no cambia el ajuste.
     final a = anotado.intersect(Offset.zero & pagina), m = pagina.width * 0.01;
     if (a.width >= 0 && a.height >= 0) {
@@ -158,7 +174,7 @@ Encaje encajar({
     final e = pantalla.width / hoja.width, alto = hoja.height * e;
     return Encaje(hoja, Rect.fromLTWH(0, math.max(0, (pantalla.height - alto) / 2), pantalla.width, alto));
   }
-  final corte = analisis.corte * pagina.height;
+  final corte = (marcada == null ? analisis.corte : corteDe(marcada, analisis)) * pagina.height;
   final origen = switch (mitad) {
     1 => Rect.fromLTRB(hoja.left, hoja.top, hoja.right, corte),
     2 => Rect.fromLTRB(hoja.left, corte, hoja.right, hoja.bottom),
@@ -175,6 +191,14 @@ Encaje encajar({
   final tam = Size(origen.width * ex, origen.height * ey);
   return Encaje(
       origen, Offset((pantalla.width - tam.width) / 2, (pantalla.height - tam.height) / 2) & tam, l);
+}
+
+/// Por dónde partir en dos la zona marcada: el blanco entre pentagramas más cercano a su mitad.
+double corteDe(Rect area, Analisis a) {
+  final medio = area.center.dy;
+  return [for (final h in [a.corte, ...a.huecos]) if ((h - medio).abs() <= area.height * 0.25) h]
+          .fold<double?>(null, (m, h) => m == null || (h - medio).abs() < (m - medio).abs() ? h : m) ??
+      medio;
 }
 
 /// Zoom sobre la vista: pantalla = desplazamiento + zoom × base.

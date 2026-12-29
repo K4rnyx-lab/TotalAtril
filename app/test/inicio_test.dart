@@ -314,6 +314,8 @@ void main() {
     await t.tap(find.byTooltip('Vista'));
     await t.pump();
     await t.tap(find.text('Ancho completo'));
+    await t.tap(find.text('Márgenes'));
+    await t.pump();
     await t.tap(find.text('Todo lo impreso'));
     await esperar(t);
     await t.sendKeyEvent(LogicalKeyboardKey.escape);

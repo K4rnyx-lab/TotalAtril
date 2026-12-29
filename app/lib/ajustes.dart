@@ -17,6 +17,7 @@ import 'coleccion.dart';
 import 'hojas.dart' show Impresion;
 import 'instrumentos.dart';
 import 'mandos.dart';
+import 'numero.dart';
 import 'metronomo.dart';
 import 'utiles.dart';
 import 'vista.dart';
@@ -370,6 +371,13 @@ class Ajustes extends ChangeNotifier {
     _cambio();
   }
 
+  EstiloNumero _estiloNumero = const EstiloNumero();
+  EstiloNumero get estiloNumero => _estiloNumero;
+  set estiloNumero(EstiloNumero v) {
+    _estiloNumero = v;
+    _cambio();
+  }
+
   /// El número impreso cuenta como lo demás al quitar los márgenes.
   bool _numeroCuenta = false;
   bool get numeroCuenta => _numeroCuenta;
@@ -541,6 +549,7 @@ class Ajustes extends ChangeNotifier {
     _escaneadas = Ubicacion.leer(j['escaneadas']);
     _verNumero = VerNumero.values.asNameMap()[j['verNumero']] ?? VerNumero.siFalta;
     _numeroCuenta = j['numeroCuenta'] == true;
+    _estiloNumero = EstiloNumero.leer(j['estiloNumero']);
     _seguir = j['seguir'] == true;
     _recordarVista = j['recordarVista'] != false;
     _iconosColores = j['iconosColores'] != false;
@@ -753,6 +762,7 @@ class Ajustes extends ChangeNotifier {
       if (_escaneadas case final u?) 'escaneadas': u.json,
       'verNumero': _verNumero.name,
       'numeroCuenta': _numeroCuenta,
+      'estiloNumero': _estiloNumero.json,
       'seguir': _seguir,
       'recordarVista': _recordarVista,
       'iconosColores': _iconosColores,

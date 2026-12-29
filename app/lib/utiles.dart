@@ -8,8 +8,8 @@ enum Herramienta { lapiz, marcador, figuras, sellos, texto, goma, seleccionar }
 
 /// Cómo se pasa la hoja.
 enum Paso {
-  hoja('Hoja que se dobla'),
-  deslizar('Deslizar'),
+  hoja('Se dobla'),
+  deslizar('Se desliza'),
   sin('Sin animación');
 
   const Paso(this.nombre);

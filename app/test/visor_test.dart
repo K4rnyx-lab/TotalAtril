@@ -1,4 +1,5 @@
 // Con el PDF de ejemplo y PDFium de verdad: PDFIUM_LIB = ruta de libpdfium.so. Con CAPTURAS=carpeta guarda imágenes.
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -10,7 +11,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:totalatril/documento.dart';
 import 'package:totalatril/visor.dart';
+import 'package:totalatril/vista.dart';
 
+import 'cabe.dart';
 import 'fuentes_de_prueba.dart';
 
 final lib = Platform.environment['PDFIUM_LIB'];
@@ -150,7 +153,13 @@ void main() {
     await t.tap(find.byTooltip('Vista'));
     await t.pump();
     await foto(t, 'vista-tableta');
-    await t.drag(find.byType(Slider), const Offset(-400, 0));
+    final g = await t.startGesture(t.getCenter(find.byType(Slider)));
+    await g.moveBy(const Offset(-30, 0));
+    await g.moveBy(const Offset(-400, 0));
+    await t.pump();
+    // Se ve al momento, sin esperar a que se vuelva a dibujar.
+    expect(v.lienzo.encaje!.ex, closeTo(v.lienzo.encaje!.ey, 1e-6));
+    await g.up();
     await esperar(t);
     expect((v.llenar, v.llenarMitad), (0, 0));
     expect(v.lienzo.encaje!.ex, closeTo(v.lienzo.encaje!.ey, 1e-6));
@@ -169,9 +178,21 @@ void main() {
       await esperar(t);
       await foto(t, 'vista-$n');
       final todo = Offset.zero & s;
-      for (final x in ['Automático', 'Sin quitar', 'Noche', 'Sin animación', 'Libre', 'Nada', 'Es lo normal']) {
-        final r = t.getRect(find.text(x));
-        expect(todo.contains(r.topLeft) && todo.contains(r.bottomRight), isTrue, reason: '$x $r');
+      final sitio = t.getRect(find.ancestor(of: find.text('Márgenes'), matching: find.byType(Card)).first);
+      // Deja ver la hoja: más de media pantalla queda libre, salvo en una mínima.
+      expect(sitio.width * sitio.height, lessThan(s.width * s.height * (n == 'chico' ? 0.63 : 0.45)), reason: '$sitio');
+      for (final (p, l) in const [
+        ('Hoja', ['Automático', 'Es lo normal']), ('Márgenes', ['Sin quitar', 'Elegir área…', 'Cuenta']), //
+        ('Página', ['Noche', 'Nunca', 'Sin animación']), ('Toques', ['Libre', 'Nada']),
+      ]) {
+        await t.tap(find.text(p));
+        await t.pump();
+        await foto(t, 'vista-$n-$p');
+        expect(t.getRect(find.ancestor(of: find.text('Márgenes'), matching: find.byType(Card)).first), sitio);
+        for (final x in l) {
+          final r = t.getRect(find.text(x));
+          expect(todo.contains(r.topLeft) && todo.contains(r.bottomRight), isTrue, reason: '$x $r');
+        }
       }
       expect(t.takeException(), isNull);
     });
@@ -206,13 +227,16 @@ void main() {
     // Pellizcando no pasa del ancho, y al juntar los dedos no baja del ajuste.
     await pellizco(60, 300);
     expect(v.lienzo.encaje!.destino.width * z.z, closeTo(860, 1));
-    // Pasar baja primero por la mitad que se ve, y al cambiar sigue a lo ancho y por arriba.
-    final antes = z.d.dy;
-    for (var i = 0; i < 6 && v.mitad == 1; i++) {
-      await t.tapAt(const Offset(840, 250));
-      await esperar(t);
-      if (i == 0) expect(z.d.dy, lessThan(antes));
-    }
+    // La mitad cabe entera: pasar lleva a la otra mitad, y sigue a lo ancho.
+    expect(v.lienzo.encaje!.destino.height * z.z, lessThanOrEqualTo(388));
+    await t.tapAt(const Offset(840, 250));
+    await esperar(t);
+    expect((v.pagina, v.mitad), (0, 2));
+    await t.tapAt(const Offset(840, 250));
+    await esperar(t);
+    expect((v.pagina, v.mitad), (1, 1));
+    await t.tapAt(const Offset(20, 250));
+    await esperar(t);
     expect((v.pagina, v.mitad), (0, 2));
     expect(v.lienzo.encaje!.destino.width * z.z, closeTo(860, 1));
     expect(izquierda(), closeTo(0, 1));
@@ -224,6 +248,8 @@ void main() {
     // Libre: más allá del ancho.
     await t.tap(find.byTooltip('Vista'));
     await t.pump();
+    await t.tap(find.text('Toques'));
+    await t.pump();
     await t.tap(find.text('Libre'));
     await t.pump();
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -231,6 +257,76 @@ void main() {
     await pellizco(60, 300);
     expect(z.z, greaterThan(3));
   });
+
+  for (final (n, s) in const [('movil', Size(411, 870)), ('tumbado', Size(860, 387)), ('tableta', Size(800, 1232))]) {
+    testWidgets('elegir con el dedo lo que se ve: $n', (t) async {
+      final v = await abrir(t, s);
+      Future<void> marcar() async {
+        await t.tap(find.byTooltip('Vista'));
+        await t.pump();
+        await t.tap(find.text('Márgenes'));
+        await t.pump();
+        await t.tap(find.text('Elegir área…'));
+        await esperar(t);
+      }
+
+      await marcar();
+      final h = t.getRect(find.byWidgetPredicate((w) => w is CustomPaint && w.foregroundPainter != null).first);
+      Offset en(double x, double y) => h.topLeft + Offset(h.width * x, h.height * y);
+      Future<void> tira(Offset a, Offset b) async {
+        final g = await t.startGesture(a);
+        await g.moveTo(Offset.lerp(a, b, 0.5)!);
+        await g.moveTo(b);
+        await g.up();
+        await t.pump();
+      }
+
+      await tira(en(0.3, 0.3), en(0.8, 0.7));
+      await tira(en(0.8, 0.7), en(0.9, 0.75)); // la esquina
+      await foto(t, 'area-$n');
+      expect(malCortados(t), isEmpty);
+      for (final x in ['Cancelar', 'Ver así', 'Toda la hoja']) {
+        expect(find.text(x).hitTestable(), findsOneWidget);
+      }
+      await t.tap(find.text('Ver así'));
+      await esperar(t);
+      await foto(t, 'area-$n-vista');
+      final z = v.areas[VistaPartitura.todas]!, tam = v.lienzo.encaje!;
+      expect(v.margenes, Margenes.area);
+      for (final (a, b) in [(z.left, 0.3), (z.top, 0.3), (z.right, 0.9), (z.bottom, 0.75)]) {
+        expect(a, closeTo(b, 0.03));
+      }
+      expect(tam.origen.width, closeTo(595 * z.width, 3));
+      // Se guarda con la partitura.
+      final otra = VistaPartitura.leer(jsonDecode(jsonEncode(VistaPartitura(margenes: v.margenes, areas: v.areas).json)));
+      expect(otra.margenes, Margenes.area);
+      expect(otra.areas, v.areas);
+      // Otra solo para esta página; las demás siguen con la suya.
+      await marcar();
+      await t.tap(find.text('Solo en esta'));
+      await tira(en(0.6, 0.5), en(0.55, 0.5)); // moverla entera
+      await t.tap(find.text('Ver así'));
+      await esperar(t);
+      expect(v.areas.keys, [VistaPartitura.todas, 0]);
+      expect(v.areas[0]!.left, closeTo(z.left - 0.05, 0.02));
+      expect(v.areas[0]!.width, closeTo(z.width, 1e-6));
+      // Cancelar no cambia nada; toda la hoja vuelve a lo de siempre.
+      await marcar();
+      await t.tap(find.text('Toda la hoja'));
+      await t.pump();
+      await t.tap(find.text('Cancelar'));
+      await esperar(t);
+      expect(v.margenes, Margenes.area);
+      await marcar();
+      await t.tap(find.text('Toda la hoja'));
+      await t.tap(find.text('En todas las páginas'));
+      await t.pump();
+      await t.tap(find.text('Ver así'));
+      await esperar(t);
+      expect((v.margenes, v.areas.length), (Margenes.hoja, 0));
+      expect(t.takeException(), isNull);
+    });
+  }
 
   testWidgets('pantalla completa: el botón de arriba, el toque en el centro y Atrás', (t) async {
     final v = await abrir(t, const Size(411, 870));

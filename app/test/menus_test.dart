@@ -1,4 +1,4 @@
-// Menús que caben y se arrastran, y opciones de las herramientas antes de usarlas. Con PDFIUM_LIB.
+// Menús que caben y no se mueven, y opciones de las herramientas antes de usarlas. Con PDFIUM_LIB.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -193,7 +193,7 @@ void main() {
   });
 
   for (final (n, s) in const [('movil', Size(411, 850)), ('tumbado', Size(860, 387)), ('chico', Size(320, 568)), ('tableta', Size(1280, 752))]) {
-    testWidgets('las opciones se ven enteras y se pueden apartar: $n', (t) async {
+    testWidgets('las opciones se ven enteras y los menús no se mueven: $n', (t) async {
       enNegrita(t);
       await abrir(t, s, Ajustes());
       await anotar(t);
@@ -214,7 +214,7 @@ void main() {
       await t.drag(find.text('Qué se ve'), const Offset(-60, 40));
       await t.pump();
       final d = t.getTopLeft(find.text('Qué se ve')) - antes;
-      expect(d.dx < -20 && d.dy > 5, isTrue, reason: '$d');
+      expect(d, Offset.zero);
       await escape(t);
       if (find.byTooltip('Más').evaluate().isNotEmpty) {
         await t.tap(find.byTooltip('Más'));

@@ -9,6 +9,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import 'analisis.dart';
+import 'area.dart';
 import 'documento.dart';
 import 'dibujo.dart';
 import 'ajustes.dart';
@@ -24,6 +25,7 @@ import 'miniaturas.dart';
 import 'panel_metronomo.dart';
 import 'panel_utiles.dart';
 import 'sellos.dart';
+import 'numero.dart';
 import 'pasar_hoja.dart';
 import 'pintores.dart';
 import 'sesion.dart';
@@ -144,6 +146,8 @@ class _Edicion {
   Trazo get trazo => medir(borrador.copia(texto: control.text, id: borrador.id));
 }
 
+typedef _Clave = (int, Rect, int, int);
+
 enum _Menu { ir, vista, opciones, metronomo }
 
 class VisorState extends State<Visor> with TickerProviderStateMixin {
@@ -164,6 +168,8 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   late Margenes margenes = widget.vista.margenes;
   late double llenar = widget.vista.llenar;
   late double? llenarMitad = widget.vista.llenarMitad;
+  late Map<int, Rect> areas = widget.vista.areas;
+  late Margenes _margenesAntes = margenes == Margenes.hoja ? Margenes.musica : margenes; // al quitar «Sin quitar»
   late VistaLetra vistaLetra = widget.vista.letra;
   final mandoLetra = MandoLetra();
 
@@ -245,7 +251,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   Timer? _reposo;
 
   // Páginas ya dibujadas: la que se ve y sus vecinas.
-  final Map<String, Future<ui.Image>> _cache = {};
+  final Map<_Clave, Future<ui.Image>> _cache = {};
 
   // Gestos
   final Map<int, _Contacto> _contactos = {};
@@ -290,6 +296,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   void dispose() {
     SchedulerBinding.instance.removeTimingsCallback(_tiempos);
     _reposo?.cancel();
+    _estirando?.cancel();
     _toque?.cancel();
     _sostenido?.cancel();
     if (!_barra && !enConcierto) _barrasDelSistema(true);
@@ -570,7 +577,46 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   void _elegirVista(VoidCallback f) {
     _aTodoAncho = false;
     _cambiarVista(f);
-    widget.alCambiarVista?.call(VistaPartitura(modo: modo, margenes: margenes, llenar: llenar, llenarMitad: llenarMitad, letra: vistaLetra));
+    widget.alCambiarVista?.call(
+        VistaPartitura(modo: modo, margenes: margenes, llenar: llenar, llenarMitad: llenarMitad, areas: areas, letra: vistaLetra));
+  }
+
+  /// Mientras se mueve el mando se estira la imagen que ya hay, que es inmediato; al parar se dibuja nítida.
+  Timer? _estirando;
+  void _estirarA(double x) {
+    setState(() => enMitades ? llenarMitad = x : llenar = x);
+    _aTodoAncho = false;
+    _quitarGiro();
+    if (_doc case final doc? when lienzo.encaje != null && _mostrada == (pagina, mitad)) {
+      lienzo
+        ..quitarDetalle()
+        ..encaje = _encaje(doc, pagina, mitad, _analisis);
+      _colocarZoom(lienzo);
+      lienzo.avisar();
+      _capa.value++;
+      _panel.value++;
+    }
+    _estirando?.cancel();
+    _estirando = Timer(const Duration(milliseconds: 180), () => mounted ? _elegirVista(() {}) : null);
+  }
+
+  Future<void> _marcarArea() async {
+    final doc = _doc;
+    if (doc == null) return;
+    setState(() => _menu = null);
+    final p = pagina, propia = areas[p];
+    final x = await elegirArea(context, doc, p,
+        antes: propia ?? areas[VistaPartitura.todas], todas: propia == null, filtro: papel.filtro);
+    if (x == null || !mounted) return;
+    _elegirVista(() {
+      if (x.todas && x.zona == const Rect.fromLTWH(0, 0, 1, 1)) {
+        margenes = Margenes.hoja;
+        areas = const {};
+        return;
+      }
+      margenes = _margenesAntes = Margenes.area;
+      areas = x.todas ? {VistaPartitura.todas: x.zona} : {...areas, p: x.zona};
+    });
   }
 
   void ponerLetra(VistaLetra v) => _elegirVista(() => vistaLetra = v);
@@ -613,6 +659,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       _analisis = a;
       if (_mostrada.$1 != pagina) widget.alCambiarPagina?.call(pagina, doc.paginas);
       _mostrada = (pagina, mitad);
+      _llenaPuesta = _aTodoAncho;
       final arriba = lienzo.encaje?.aPagina(lienzo.zoom.aBase(Offset.zero));
       lienzo
         ..quitarDetalle()
@@ -648,7 +695,9 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
         anotado: _anotado(p),
         conNumero: widget.ajustes?.numeroCuenta ?? false,
         mitad: m,
-        llenar: m == 0 ? llenar : llenarMitad,
+        // Una mitad «a lo ancho» llena la pantalla: así cabe entera y lo siguiente es la otra mitad.
+        llenar: m == 0 ? llenar : _aTodoAncho ? 1 : llenarMitad,
+        area: areas[p] ?? areas[VistaPartitura.todas],
         pantalla: _pantalla,
       );
 
@@ -660,8 +709,9 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     return r;
   }
 
-  static String _clave(int p, Encaje e) =>
-      '$p ${e.origen} ${e.destino.width.toStringAsFixed(1)} ${e.destino.height.toStringAsFixed(1)}';
+  /// Con los números, no con un texto: en la versión para instalar, Flutter deja el texto de un Rect en «Instance of 'Rect'», y las
+  /// dos mitades de una hoja compartían imagen.
+  static _Clave _clave(int p, Encaje e) => (p, e.origen, (e.destino.width * 10).round(), (e.destino.height * 10).round());
 
   Future<ui.Image> _imagen(Documento doc, int p, Encaje e) => _cache[_clave(p, e)] ??= doc.dibujar(
       p, e.origen, math.max(1, (e.destino.width * _dpr).round()), math.max(1, (e.destino.height * _dpr).round()));
@@ -748,13 +798,21 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   /// La página se ve a lo ancho y sigue por debajo de la pantalla.
   bool get _aLoLargo {
     final e = lienzo.encaje;
-    if (e == null) return false;
+    if (e == null || enMitades) return false;
     return modo == ModoVista.ancho && e.destino.height > _pantalla.height + 1 ||
         _aTodoAncho && e.destino.height * lienzo.zoom.z > _pantalla.height + 1;
   }
 
   /// Ampliada justo hasta el ancho de la pantalla. Se conserva al pasar de página.
   bool _aTodoAncho = false;
+  bool _llenaPuesta = false; // si la mitad que se ve se ha colocado así
+
+  /// Tras ampliar o reducir una mitad, la coloca llenando la pantalla o como estaba.
+  void _acomodarMitad() {
+    if (!enMitades || _aTodoAncho == _llenaPuesta || !_aTodoAncho && !lienzo.zoom.ajustado) return;
+    _cambiarVista(() {});
+  }
+
   double _zoomAncho(Encaje e) => _pantalla.width / e.destino.width;
 
   /// La página recién puesta: ajustada o a todo el ancho, por arriba o por abajo.
@@ -965,10 +1023,11 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     // Leyendo, hasta el ancho de la pantalla; anotando, lo que haga falta.
     final libre = zoomLibre || anotar, ancho = math.max(1.0, _zoomAncho(e)), antes = lienzo.zoom.z;
     lienzo.zoom.ampliar(factor, foco, e.destino, _pantalla, de: libre ? Zoom.minimo : 1, a: libre ? Zoom.maximo : ancho);
-    _aTodoAncho = ancho > 1.01 && (lienzo.zoom.z / ancho - 1).abs() < 0.004;
+    _aTodoAncho = ancho > 1.01 && (lienzo.zoom.z / ancho - 1).abs() < 0.004 || enMitades && _aTodoAncho && factor >= 1 && lienzo.zoom.ajustado;
     if (!libre && factor > 1 && antes == lienzo.zoom.z && ancho <= 1.01) _yaAncha();
     lienzo.avisar();
     _pedirDetalle();
+    if (_contactos.isEmpty) _acomodarMitad();
   }
 
   bool _avisado = false;
@@ -997,6 +1056,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     lienzo.zoom.limitar(e.destino, _pantalla);
     lienzo.quitarDetalle();
     lienzo.avisar();
+    _acomodarMitad();
   }
 
   void _zoomCentro(double f) => enLetra ? _tamanoLetra(f > 1 ? 1 : -1) : _zoom(f, _pantalla.center(Offset.zero));
@@ -1272,9 +1332,10 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     final d = e.localPosition - c.inicio;
     final rapido = e.timeStamp - c.cuando < const Duration(milliseconds: 350);
     if (_siguiendo) {
-      _soltarDedo(pasa: e is! PointerCancelEvent && (_avance.value > 0.3 || rapido && d.dx.abs() > 60));
+      _soltarDedo(pasa: e is! PointerCancelEvent && (_avance.value > 0.18 || rapido && d.dx.abs() > 40));
       return;
     }
+    if (_huboVarios && _contactos.isEmpty) _acomodarMitad();
     if (e is PointerCancelEvent || _huboVarios || _contactos.isNotEmpty) return;
     if (_salto != null && d.distance < 18) {
       if (_mostrada == (pagina, mitad)) unawaited(_ponerSalto(e.localPosition));
@@ -1365,7 +1426,9 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     if (e == null) return;
     if (!lienzo.zoom.ajustado) return ajustarZoom();
     final ancho = _zoomAncho(e);
-    if (ancho > 1.01) {
+    if (enMitades && _aTodoAncho) {
+      ajustarZoom();
+    } else if (ancho > 1.01) {
       _zoom(ancho, p);
     } else if (zoomLibre) {
       _zoom(2, p);
@@ -1878,7 +1941,18 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
                         icon: const Icon(Icons.fullscreen_exit),
                       ),
                     ),
-                  if (_verNumero != VerNumero.nunca && !_verPanel && !enLetra) Positioned(right: 8, bottom: 6, child: IgnorePointer(child: _numero())),
+                  if (_verNumero != VerNumero.nunca && !_verPanel && !enLetra) 
+                    ListenableBuilder(
+                      listenable: widget.metronomo ?? lienzo,
+                      builder: (context, _) => Positioned(
+                        left: 8,
+                        // Arriba a la derecha pueden estar el botón de los menús y el metrónomo.
+                        right: _estiloNumero.sitio == 2 && completa ? 54 : 8,
+                        top: _estiloNumero.sitio == 2 && (widget.metronomo?.suena ?? false) ? 50 : 6,
+                        bottom: 6,
+                        child: IgnorePointer(child: Align(alignment: _estiloNumero.lugar, child: _numero())),
+                      ),
+                    ),
                   if (_verZonas && enConcierto)
                     Positioned.fill(
                         child: AvisoZonas(widget.ajustes?.zonas ?? const Zonas(), alAcabar: () => setState(() => _verZonas = false))),
@@ -1906,10 +1980,14 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
                       top: 4,
                       bottom: 8 + MediaQuery.viewInsetsOf(context).bottom,
                       child: Align(
-                        alignment: _menu == _Menu.vista ? Alignment.topRight : Alignment.topCenter,
-                        child: Movible(
+                        // Vista deja la hoja a la vista para ver lo que cambia: debajo con el aparato derecho y a un lado si está tumbado.
+                        alignment: _menu != _Menu.vista
+                            ? Alignment.topCenter
+                            : MediaQuery.orientationOf(context) == Orientation.portrait
+                                ? Alignment.bottomCenter
+                                : Alignment.topRight,
+                        child: KeyedSubtree(
                           key: ValueKey(_menu),
-                          asa: true,
                           child: switch (_menu!) {
                             _Menu.ir => _panelIr(),
                             _Menu.vista => _panelVista(),
@@ -1929,6 +2007,8 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
 
   VerNumero get _verNumero => widget.ajustes?.verNumero ?? VerNumero.siFalta;
 
+  EstiloNumero get _estiloNumero => widget.ajustes?.estiloNumero ?? const EstiloNumero();
+
   /// El número de la página, encima de la hoja. No se guarda ni se imprime.
   Widget _numero() => ListenableBuilder(
         listenable: lienzo,
@@ -1942,13 +2022,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
               if (e.origen.contains(Offset(n.center.dx * t.width, n.center.dy * t.height))) return const SizedBox();
             }
           }
-          return DecoratedBox(
-            decoration: BoxDecoration(color: const Color(0x99202423), borderRadius: BorderRadius.circular(10)),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-              child: Text('${p + 1} / ${doc.paginas}', style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),
-            ),
-          );
+          return NumeroPagina(_estiloNumero.texto(p, doc.paginas, _mostrada.$2), _estiloNumero);
         },
       );
 
@@ -2174,8 +2248,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     }
   }
 
-  void _alternarMargenes() =>
-      _elegirVista(() => margenes = margenes == Margenes.hoja ? Margenes.musica : Margenes.hoja);
+  void _alternarMargenes() => _elegirVista(() => margenes = margenes == Margenes.hoja ? _margenesAntes : Margenes.hoja);
 
   Future<void> _alternarLetra() async {
     if (anotar) {
@@ -2204,7 +2277,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     final d = _doc;
     final sitio = d == null
         ? ''
-        : '${pagina + 1}/${d.paginas}${mitad == 0 ? '' : mitad == 1 ? ' arriba' : ' abajo'}';
+        : _estiloNumero.texto(pagina, d.paginas, mitad, junto: true, conTotal: true);
     final estrecha = _estrecha, conMenu = estrecha || _justa;
     return Material(
       color: Theme.of(context).colorScheme.surface,
@@ -2700,93 +2773,169 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     );
   }
 
-  Widget _panelVista() => LayoutBuilder(builder: (context, c) {
-        final como = _comoLetra();
-        final ver = _apartado('Qué se ve', [
-          for (final x in ModoVista.values) (x.nombre, modo == x, () => _elegirVista(() => modo = x)),
-        ]);
-        final quitar = _apartado('Quitar los márgenes, hasta…', [
-          for (final x in Margenes.values) (x.nombre, margenes == x, () => _elegirVista(() => margenes = x)),
-        ]);
-        final color = _apartado('Página', [
-          for (final x in Papel.values)
-            (
-              x.nombre,
-              papel == x,
-              () {
-                _quitarGiro();
-                setState(() => widget.ajustes == null ? _papelSuelto = x : widget.ajustes!.papel = x);
-              },
-            ),
-        ]);
-        if (enLetra) {
-          return _tarjetaVista(c.maxHeight < 560 && c.maxWidth >= 640
-              ? [[como, _panelTamano()], [_panelTono(), color]]
-              : [[como, _panelTamano(), _panelTono(), color]]);
-        }
-        final paso = _apartado('Al pasar la página', [
-          for (final x in Paso.values)
-            (
-              x.nombre,
-              utiles.paso == x,
-              () {
-                setState(() => utiles.paso = x);
-                widget.ajustes?.utilesCambiados();
-              },
-            ),
-        ]);
-        final zoom = _apartado('Ampliar al leer', [
-          for (final (libre, n) in const [(false, 'Hasta el ancho'), (true, 'Libre')])
-            (
-              n,
-              zoomLibre == libre,
-              () {
-                setState(() => widget.ajustes == null ? _zoomSuelto = libre : widget.ajustes!.zoomLibre = libre);
-                if (!libre) ajustarZoom();
-              },
-            ),
-        ]);
-        final toques = _apartado('Dos toques en el centro', [
-          for (final x in DosToques.values)
-            (x.nombre, dosToques == x, () => setState(() => widget.ajustes == null ? _dosSueltos = x : widget.ajustes!.dosToques = x)),
-        ]);
-        final numero = _apartado('Número de página', [
-          for (final x in VerNumero.values)
-            (x.nombre, _verNumero == x, () => setState(() => widget.ajustes?.verNumero = x)),
-        ]);
-        final cuenta = widget.ajustes?.numeroCuenta ?? false;
-        final impreso = _apartado('El número impreso, al quitar márgenes', [
-          for (final (si, n) in const [(false, 'No cuenta'), (true, 'Cuenta')])
-            (n, cuenta == si, () => _cambiarVista(() => widget.ajustes?.numeroCuenta = si)),
-        ]);
-        // Todo a la vista, sin desplazarse: en las columnas que quepan y, si aún falta sitio, más pequeño.
-        final columnas = c.maxWidth >= 780 && c.maxHeight < 560
-            ? [[como, ver, _estirar(), numero], [quitar, impreso, color], [paso, zoom, toques]]
-            : c.maxWidth >= 620
-                ? [[como, ver, _estirar(), quitar, impreso], [numero, color, paso, zoom, toques]]
-                : [[como, ver, _estirar(), quitar, impreso, numero, color, paso, zoom, toques]];
-        return _tarjetaVista([for (final l in columnas) l.nonNulls.toList()]);
-      });
+  int _apVista = 0;
 
-  Widget _tarjetaVista(List<List<Widget?>> columnas) => Card(
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-              for (final (i, l) in columnas.indexed) ...[
-                if (i > 0) const SizedBox(width: 18),
-                SizedBox(
-                  width: 300,
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    for (final (j, w) in l.nonNulls.indexed) ...[if (j > 0) const SizedBox(height: 10), w],
-                  ]),
-                ),
-              ],
-            ]),
-          ),
+  Widget _panelVista() {
+    final como = _comoLetra(), tono = enLetra ? _panelTono() : null;
+    final color = _apartado('Color de la página', [
+      for (final x in Papel.values)
+        (
+          x.nombre,
+          papel == x,
+          () {
+            _quitarGiro();
+            setState(() => widget.ajustes == null ? _papelSuelto = x : widget.ajustes!.papel = x);
+          },
         ),
-      );
+    ]);
+    if (enLetra) {
+      return _tarjetaVista([
+        ('Letra', [?como, _panelTamano()]),
+        if (tono != null) ('Acordes', [tono]),
+        ('Página', [color]),
+      ]);
+    }
+    final cuenta = widget.ajustes?.numeroCuenta ?? false;
+    return _tarjetaVista([
+      if (como != null) ('Letra', [como]),
+      (
+        'Hoja',
+        [
+          _apartado('Qué se ve', [
+            for (final x in ModoVista.values) (x.nombre, modo == x, () => _elegirVista(() => modo = x)),
+          ]),
+          _estirar(),
+        ]
+      ),
+      (
+        'Márgenes',
+        [
+          _apartado('Quitar los márgenes, hasta…', [
+            for (final x in Margenes.values)
+              (
+                x.nombre,
+                margenes == x,
+                x == Margenes.area
+                    ? () => unawaited(_marcarArea())
+                    : () => _elegirVista(() {
+                          margenes = x;
+                          if (x != Margenes.hoja) _margenesAntes = x;
+                        })
+              ),
+          ]),
+          _apartado('El número impreso, al quitar márgenes', [
+            for (final (si, n) in const [(false, 'No cuenta'), (true, 'Cuenta')])
+              (n, cuenta == si, () => _cambiarVista(() => widget.ajustes?.numeroCuenta = si)),
+          ]),
+        ]
+      ),
+      (
+        'Página',
+        [
+          color,
+          _apartado('Número de página', [
+            for (final x in VerNumero.values) (x.nombre, _verNumero == x, () => setState(() => widget.ajustes?.verNumero = x)),
+            if (widget.ajustes case final a?)
+              (
+                'Cómo se ve…',
+                false,
+                () {
+                  setState(() {
+                    _menu = null;
+                    // Para ver lo que se cambia.
+                    if (a.verNumero == VerNumero.nunca) a.verNumero = VerNumero.siempre;
+                  });
+                  unawaited(configurarNumero(context, a, () => mounted ? setState(() {}) : null));
+                }
+              ),
+          ]),
+          _apartado('Al pasar la página', [
+            for (final x in Paso.values)
+              (
+                x.nombre,
+                utiles.paso == x,
+                () {
+                  setState(() => utiles.paso = x);
+                  widget.ajustes?.utilesCambiados();
+                },
+              ),
+          ]),
+        ]
+      ),
+      (
+        'Toques',
+        [
+          _apartado('Ampliar al leer', [
+            for (final (libre, n) in const [(false, 'Hasta el ancho'), (true, 'Libre')])
+              (
+                n,
+                zoomLibre == libre,
+                () {
+                  setState(() => widget.ajustes == null ? _zoomSuelto = libre : widget.ajustes!.zoomLibre = libre);
+                  if (!libre) ajustarZoom();
+                },
+              ),
+          ]),
+          _apartado('Dos toques en el centro', [
+            for (final x in DosToques.values)
+              (x.nombre, dosToques == x, () => setState(() => widget.ajustes == null ? _dosSueltos = x : widget.ajustes!.dosToques = x)),
+          ]),
+        ]
+      ),
+    ]);
+  }
+
+  /// En pestañas, para que tape poco. Mide siempre lo que la más alta: al cambiar de pestaña nada se mueve.
+  Widget _tarjetaVista(List<(String, List<Widget>)> l) {
+    final k = _apVista.clamp(0, l.length - 1), c = Theme.of(context).colorScheme, derecho = MediaQuery.orientationOf(context) == Orientation.portrait;
+    final ancho = derecho ? math.min(_pantalla.width - 24, 460.0) : 340.0;
+    return Card(
+      elevation: 6,
+      clipBehavior: Clip.antiAlias,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: SizedBox(
+          width: ancho,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            SizedBox(
+              height: 40,
+              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                for (final (i, x) in l.indexed)
+                  Expanded(
+                    child: Semantics(
+                      button: true,
+                      selected: i == k,
+                      child: InkWell(
+                        onTap: () => setState(() => _apVista = i),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                              color: i == k ? c.secondaryContainer : null,
+                              border: Border(bottom: BorderSide(width: 3, color: i == k ? c.primary : c.outlineVariant))),
+                          child: Center(
+                              child: Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                                  child: FittedBox(
+                                      fit: BoxFit.scaleDown, child: Text(x.$1, softWrap: false, style: Theme.of(context).textTheme.labelLarge)))),
+                        ),
+                      ),
+                    ),
+                  ),
+              ]),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+              child: IndexedStack(index: k, alignment: Alignment.topLeft, children: [
+                for (final x in l)
+                  Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    for (final (j, w) in x.$2.indexed) ...[if (j > 0) const SizedBox(height: 8), w],
+                  ]),
+              ]),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
 
   /// Letra a lo ancho o las hojas de Word. null si no es una letra.
   Widget? _comoLetra() => !tieneLetra
@@ -2868,13 +3017,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
               height: 36,
               child: Slider(
                   value: v,
-                  onChanged: si
-                      ? (v) {
-                          final x = (v * 20).round() / 20;
-                          if (x == (enMitades ? llenarMitad : llenar)) return;
-                          _elegirVista(() => enMitades ? llenarMitad = x : llenar = x);
-                        }
-                      : null),
+                  onChanged: si ? (v) => _estirarA((v * 100).round() / 100) : null),
             ),
             Row(children: [
               Expanded(
@@ -2893,7 +3036,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       );
 
   Widget _apartado(String titulo, List<(String, bool, VoidCallback)> l) => SizedBox(
-        width: 300,
+        width: double.infinity,
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(titulo),
           const SizedBox(height: 4),

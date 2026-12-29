@@ -430,6 +430,8 @@ void main() {
     for (final (n, p) in [('Noche', Papel.noche), ('Sepia', Papel.sepia)]) {
       await t.tap(find.byTooltip('Vista'));
       await t.pump();
+      await t.tap(find.text('Página'));
+      await t.pump();
       await t.tap(find.text(n));
       await t.pump();
       await t.tapAt(const Offset(100, 1100));

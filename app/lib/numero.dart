@@ -1,0 +1,229 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import 'ajustes.dart';
+import 'movible.dart';
+
+/// Cómo se ve el número de página que pone la aplicación.
+class EstiloNumero {
+  const EstiloNumero({this.sitio = 5, this.tamano = 14, this.color = 0xffffffff, this.fondo = true, this.total = true, this.letras = false});
+
+  /// De izquierda a derecha: 0 a 2 arriba, 3 a 5 abajo.
+  final int sitio;
+  final double tamano;
+  final int color;
+  final bool fondo;
+
+  /// Con cuántas hay: «3 / 8» o solo «3».
+  final bool total;
+
+  /// Las mitades, «1A, 1B, 2A…», en lugar de contar cada una: «1, 2, 3…».
+  final bool letras;
+
+  static const menor = 10.0, mayor = 40.0;
+
+  EstiloNumero con({int? sitio, double? tamano, int? color, bool? fondo, bool? total, bool? letras}) => EstiloNumero(
+      sitio: sitio ?? this.sitio,
+      tamano: tamano ?? this.tamano,
+      color: color ?? this.color,
+      fondo: fondo ?? this.fondo,
+      total: total ?? this.total,
+      letras: letras ?? this.letras);
+
+  /// [mitad]: 0 la hoja entera, 1 la de arriba, 2 la de abajo. Con [junto], sin espacios, para la barra.
+  String texto(int pagina, int paginas, int mitad, {bool junto = false, bool? conTotal}) {
+    final (n, de) = switch (mitad) {
+      0 => ('${pagina + 1}', paginas),
+      _ when letras => ('${pagina + 1}${mitad == 1 ? 'A' : 'B'}', paginas),
+      _ => ('${pagina * 2 + mitad}', paginas * 2),
+    };
+    return !(conTotal ?? total) ? n : junto ? '$n/$de' : '$n / $de';
+  }
+
+  static EstiloNumero leer(Object? j) => j is! Map
+      ? const EstiloNumero()
+      : EstiloNumero(
+          sitio: switch (j['sitio']) { final int n when n >= 0 && n < 6 => n, _ => 5 },
+          tamano: switch (j['tamano']) { final num n => n.toDouble().clamp(menor, mayor), _ => 14 },
+          color: switch (j['color']) { final int n => n | 0xff000000, _ => 0xffffffff },
+          fondo: j['fondo'] != false,
+          total: j['total'] != false,
+          letras: j['letras'] == true);
+  Map<String, Object?> get json => {'sitio': sitio, 'tamano': tamano, 'color': color, 'fondo': fondo, 'total': total, 'letras': letras};
+
+  Alignment get lugar => Alignment(sitio % 3 - 1.0, sitio < 3 ? -1 : 1);
+}
+
+class NumeroPagina extends StatelessWidget {
+  const NumeroPagina(this.texto, this.estilo, {super.key, this.escala = 1});
+  final String texto;
+  final EstiloNumero estilo;
+  final double escala;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Color(estilo.color), claro = color.computeLuminance() > 0.4, t = estilo.tamano * escala;
+    // El fondo y el borde, al contrario que el número: se lee sobre cualquier papel.
+    final contra = claro ? const Color(0xff202423) : Colors.white;
+    return DecoratedBox(
+      decoration: BoxDecoration(color: estilo.fondo ? contra.withValues(alpha: 0.6) : null, borderRadius: BorderRadius.circular(t * 0.7)),
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: t * 0.64, vertical: t * 0.2),
+        child: Text(texto,
+            softWrap: false,
+            textScaler: TextScaler.noScaling,
+            style: TextStyle(
+                color: color,
+                fontSize: t,
+                fontWeight: FontWeight.w600,
+                shadows: estilo.fondo ? null : [for (final d in const [Offset(1, 1), Offset(-1, -1), Offset(1, -1), Offset(-1, 1)]) Shadow(color: contra, offset: d, blurRadius: 1.5)])),
+      ),
+    );
+  }
+}
+
+const _colores = [
+  (0xffffffff, 'Blanco'), (0xff000000, 'Negro'), (0xffd32f2f, 'Rojo'), (0xffef6c00, 'Naranja'), //
+  (0xfff9a825, 'Amarillo'), (0xff2e7d32, 'Verde'), (0xff1565c0, 'Azul'), (0xff7b1fa2, 'Morado'),
+];
+const _sitios = ['Arriba, a la izquierda', 'Arriba, en el centro', 'Arriba, a la derecha', 'Abajo, a la izquierda', 'Abajo, en el centro', 'Abajo, a la derecha'];
+
+/// El sitio, el tamaño, el color… del número. Cambia al momento, y la ventana se puede apartar para verlo.
+Future<void> configurarNumero(BuildContext context, Ajustes ajustes, VoidCallback alCambiar) => dialogo<void>(
+      context: context,
+      sombra: Colors.black26,
+      builder: (context) => StatefulBuilder(builder: (context, pon) {
+        final e = ajustes.estiloNumero, t = Theme.of(context), c = t.colorScheme;
+        void cambia(EstiloNumero n) {
+          pon(() => ajustes.estiloNumero = n);
+          alCambiar();
+        }
+
+        Widget apartado(String titulo, List<(String, bool, EstiloNumero)> l) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(titulo),
+              const SizedBox(height: 4),
+              Wrap(spacing: 6, runSpacing: 4, children: [
+                for (final (n, si, x) in l)
+                  ChoiceChip(label: Text(n), selected: si, showCheckmark: false, visualDensity: VisualDensity.compact, onSelected: (_) => cambia(x)),
+              ]),
+            ]);
+
+        final sitio = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Sitio: tócalo en la hoja'),
+          const SizedBox(height: 4),
+          Container(
+            height: 118,
+            decoration: BoxDecoration(color: const Color(0xfff6efdc), border: Border.all(color: c.outline), borderRadius: BorderRadius.circular(8)),
+            child: Stack(children: [
+              Column(children: [
+                for (final f in const [0, 3])
+                  Expanded(
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      for (var i = f; i < f + 3; i++)
+                        Expanded(
+                          child: Semantics(
+                            button: true,
+                            selected: e.sitio == i,
+                            child: Tooltip(
+                              message: _sitios[i],
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () => cambia(e.con(sitio: i)),
+                                child: Align(
+                                  alignment: Alignment(i % 3 - 1.0, i < 3 ? -1 : 1),
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(10),
+                                    child: e.sitio == i ? null : const Icon(Icons.radio_button_unchecked, size: 18, color: Color(0xff8a8371)),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ]),
+                  ),
+              ]),
+              IgnorePointer(
+                child: Align(
+                  alignment: e.lugar,
+                  child: Padding(padding: const EdgeInsets.all(5), child: NumeroPagina(e.texto(1, 4, 0), e)),
+                ),
+              ),
+            ]),
+          ),
+        ]);
+        final tamano = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Tamaño: ${e.tamano.round()}'),
+          SizedBox(
+            height: 36,
+            child: Slider(
+                value: e.tamano, min: EstiloNumero.menor, max: EstiloNumero.mayor, onChanged: (v) => cambia(e.con(tamano: v.roundToDouble()))),
+          ),
+        ]);
+        final color = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Color'),
+          const SizedBox(height: 4),
+          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            for (final (x, n) in _colores)
+              Semantics(
+                button: true,
+                selected: e.color == x,
+                child: Tooltip(
+                  message: n,
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () => cambia(e.con(color: x)),
+                    child: Container(
+                      width: 34,
+                      height: 34,
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(width: 2.5, color: e.color == x ? c.primary : Colors.transparent)),
+                      child: DecoratedBox(
+                          decoration: BoxDecoration(shape: BoxShape.circle, color: Color(x), border: Border.all(color: c.outline))),
+                    ),
+                  ),
+                ),
+              ),
+          ]),
+        ]);
+        final fondo = apartado('Detrás del número', [('Con fondo', e.fondo, e.con(fondo: true)), ('Sin fondo', !e.fondo, e.con(fondo: false))]);
+        final total = apartado('Qué pone', [('2 / 4', e.total, e.con(total: true)), ('2', !e.total, e.con(total: false))]);
+        final mitades = apartado('En medias hojas, cada mitad', [('1, 2, 3, 4…', !e.letras, e.con(letras: false)), ('1A, 1B, 2A…', e.letras, e.con(letras: true))]);
+
+        Widget columna(List<Widget> l) => SizedBox(
+            width: 300,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+              for (final (i, w) in l.indexed) ...[if (i > 0) const SizedBox(height: 10), w],
+            ]));
+        final z = MediaQuery.sizeOf(context), dos = z.width > z.height && z.width >= 660;
+        final normal = TextButton(
+            onPressed: '${e.json}' == '${const EstiloNumero().json}' ? null : () => cambia(const EstiloNumero()), child: const Text('Lo normal'));
+        final listo = FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Listo'));
+        return Dialog(
+          insetPadding: const EdgeInsets.all(12),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: math.max(0, z.height - 24)),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(18, 14, 18, 12),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text('Número de página', style: t.textTheme.titleLarge),
+                  const SizedBox(height: 10),
+                  dos
+                      ? Row(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                          columna([sitio, tamano]),
+                          const SizedBox(width: 24),
+                          columna([color, fondo, total, mitades]),
+                        ])
+                      : columna([sitio, tamano, color, fondo, total, mitades]),
+                  const SizedBox(height: 12),
+                  Row(mainAxisSize: MainAxisSize.min, children: [normal, const SizedBox(width: 16), listo]),
+                ]),
+              ),
+            ),
+          ),
+        );
+      }),
+    );

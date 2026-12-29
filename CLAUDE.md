@@ -31,6 +31,10 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
 - En el PDF, figuras y trazos son anotaciones Ink; los textos, Stamp (las dos únicas a las que PDFium deja añadir objetos).
 - `utiles.dart`: color, grosor y demás de cada herramienta; se guardan en `Ajustes`.
 - `pasar_hoja.dart`: animación con fotos (`ui.Picture`) de las dos páginas. Debajo ya está puesta la nueva.
+- Nunca usar el texto (`toString`, `'$x'`) de `Rect`, `Offset`, `Size` o `Color` como clave ni para comparar: en release todos ponen «Instance of…» y las pruebas no lo ven.
+- `numero.dart`: el número que pone la aplicación (sitio, tamaño, color…). En medias hojas cada mitad cuenta como una.
+- `area.dart`: elegir con el dedo lo que se ve de la hoja (`Margenes.area`, `VistaPartitura.areas`).
+- Los menús desplegables son fijos; solo se arrastran las ventanas (`dialogo`). El menú Vista va en pestañas.
 - Los menús del visor se cierran tocando fuera (capa «fuera»), con Escape o con Atrás.
 
 ## Ajuste a la pantalla
@@ -97,7 +101,7 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
 - Pantalla completa: siempre con botón arriba a la derecha para volver; también Atrás, Esc y tocar en el centro.
 - **Inicio y Ajustes no se desplazan**: solo las listas, por dentro. En estrecho van en pestañas.
 - Carpeta de anotadas: si la elegida no lleva «anotad» en el nombre, se pregunta si crear dentro «Partituras anotadas» o guardar ahí mismo.
-- Todo a la vista: ajustes y menús sin desplazamiento, en tiras de una fila; los menús y diálogos se arrastran (`dialogo`, `BotonMenu` de `movible.dart`). `test/cabe.dart` comprueba textos cortados y cosas escondidas, también con la negrita del sistema.
+- Todo a la vista: ajustes y menús sin desplazamiento, en tiras de una fila; los diálogos se arrastran (`dialogo` de `movible.dart`). `test/cabe.dart` comprueba textos cortados y cosas escondidas, también con la negrita del sistema.
 - `ConApartados`: botones grandes para ir a cada apartado; la partitura abierta no se cierra al buscar o afinar.
 - Metrónomo: por defecto solo destaca el color del primer tiempo; los demás, iguales. Se elige en sus opciones.
 - `Reciente.clave` junta el mismo archivo llegado por dos caminos (elegido o desde su carpeta).

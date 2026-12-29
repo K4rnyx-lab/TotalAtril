@@ -3,13 +3,10 @@ import 'dart:ui' show SemanticsRole;
 
 import 'package:flutter/material.dart';
 
-/// Algo que se puede apartar arrastrándolo por donde no haya un mando.
+/// Una ventana que se puede apartar arrastrándola por donde no haya un mando, para ver lo de detrás. Los menús desplegables no se mueven.
 class Movible extends StatefulWidget {
-  const Movible({super.key, required this.child, this.asa = false});
+  const Movible({super.key, required this.child});
   final Widget child;
-
-  /// La rayita de arriba que dice que se puede mover.
-  final bool asa;
 
   @override
   State<Movible> createState() => _MovibleState();
@@ -46,30 +43,15 @@ class _MovibleState extends State<Movible> {
           onPanUpdate: _mueve,
           child: KeyedSubtree(
             key: _caja,
-            child: !widget.asa
-                ? widget.child
-                : Stack(alignment: Alignment.topCenter, children: [
-                    widget.child,
-                    Positioned(
-                      top: 8,
-                      child: IgnorePointer(
-                        child: Container(
-                          width: 36,
-                          height: 4,
-                          decoration: BoxDecoration(
-                              color: Theme.of(context).colorScheme.outlineVariant, borderRadius: BorderRadius.circular(2)),
-                        ),
-                      ),
-                    ),
-                  ]),
+            child: widget.child,
           ),
         ),
       );
 }
 
 /// Como showDialog, pero la ventana se puede apartar para ver lo de detrás.
-Future<T?> dialogo<T>({required BuildContext context, required WidgetBuilder builder, bool barrierDismissible = true}) =>
-    showDialog<T>(context: context, barrierDismissible: barrierDismissible, builder: (c) => Movible(child: Builder(builder: builder)));
+Future<T?> dialogo<T>({required BuildContext context, required WidgetBuilder builder, bool barrierDismissible = true, Color? sombra}) =>
+    showDialog<T>(context: context, barrierDismissible: barrierDismissible, barrierColor: sombra, builder: (c) => Movible(child: Builder(builder: builder)));
 
 /// Un menú que sale junto a [junto], con todo a la vista: en las columnas que hagan falta, sin desplazarse.
 Future<T?> desplegar<T>(BuildContext context, Rect junto, List<PopupMenuEntry<T>> l) => showGeneralDialog<T>(
@@ -101,9 +83,7 @@ class _Desplegado<T> extends StatelessWidget {
         final alto = l.fold(0.0, (n, e) => n + e.height);
         final caben = (alto / math.max(1, c.maxHeight - 28)).ceil().clamp(1, c.maxWidth >= 700 ? 3 : c.maxWidth >= 480 ? 2 : 1);
         final porColumna = (l.length / caben).ceil();
-        return Movible(
-          asa: true,
-          child: Material(
+        return Material(
             elevation: 8,
             color: Theme.of(context).colorScheme.surfaceContainer,
             borderRadius: BorderRadius.circular(12),
@@ -113,7 +93,7 @@ class _Desplegado<T> extends StatelessWidget {
               child: ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: c.maxWidth),
                 child: Padding(
-                  padding: const EdgeInsets.only(top: 14, bottom: 6),
+                  padding: const EdgeInsets.only(top: 6, bottom: 6),
                   child: IntrinsicHeight(
                     child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                       for (var i = 0; i < l.length; i += porColumna)
@@ -138,7 +118,6 @@ class _Desplegado<T> extends StatelessWidget {
                 ),
               ),
             ),
-          ),
         );
       });
 }

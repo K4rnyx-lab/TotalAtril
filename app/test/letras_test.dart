@@ -184,12 +184,16 @@ void main() {
         await t.tap(find.byTooltip('Letra más grande'));
         await t.pumpAndSettle();
         expect(v.mandoLetra.tamano, greaterThan(antes));
+        await t.tap(find.text('Acordes'));
+        await t.pump();
         await t.tap(find.byTooltip('Subir el tono'));
         await t.pump();
         await t.tap(find.byTooltip('Subir el tono'));
         await t.pumpAndSettle();
         expect(find.text('SIm'), findsWidgets);
         expect(find.text('LAm'), findsNothing);
+        await t.tap(find.text('Letra'));
+        await t.pump();
         await t.tap(find.text('En su hoja'));
         await esperar(t);
         expect(v.enLetra, isFalse);
