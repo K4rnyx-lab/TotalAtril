@@ -21,47 +21,47 @@ class Muestra {
 
 /// Resultado del análisis, en fracciones de la página (0 a 1).
 class Analisis {
-  const Analisis(this.recorte, this.corte);
+  const Analisis(this.musica, this.tinta, this.corte, {this.huecos = const [], this.pentagramas = 0});
 
-  /// Zona con música, con un pequeño margen.
-  final Rect recorte;
+  /// Los lados los marcan los pentagramas que más sobresalen o, si es letra, los renglones.
+  final Rect musica;
+
+  /// Todo lo impreso.
+  final Rect tinta;
 
   /// Altura por la que partir la hoja en dos sin cortar un pentagrama.
   final double corte;
 
-  static const entera = Analisis(Rect.fromLTWH(0, 0, 1, 1), 0.5);
+  /// Alturas en blanco de lado a lado, de arriba abajo: por ahí se puede cortar.
+  final List<double> huecos;
+
+  /// Cuántos se han reconocido.
+  final int pentagramas;
+
+  static const entera = Analisis(Rect.fromLTWH(0, 0, 1, 1), Rect.fromLTWH(0, 0, 1, 1), 0.5);
 }
 
 Analisis analizar(Muestra m) {
   final w = m.ancho, h = m.alto;
   if (w < 20 || h < 20) return Analisis.entera;
-
-  // Papel: el tono claro más corriente (los escaneos no son blancos del todo).
-  final hist = List.filled(256, 0);
-  for (final v in m.gris) {
-    hist[v]++;
-  }
-  var papel = 255;
-  for (var v = 255; v >= 100; v--) {
-    if (hist[v] > hist[papel]) papel = v;
-  }
-  final umbral = papel - 60;
+  final negro = _tinta(m);
 
   final filas = List.filled(h, 0), columnas = List.filled(w, 0);
   for (var y = 0; y < h; y++) {
     for (var x = 0; x < w; x++) {
-      if (m.gris[y * w + x] < umbral) {
+      if (negro[y * w + x] != 0) {
         filas[y]++;
         columnas[x]++;
       }
     }
   }
 
-  // Bordes negros de escaneo: líneas casi enteras oscuras pegadas a un lado (como mucho, un 10 %).
+  // Bordes negros de escaneo: una franja casi entera oscura que empieza en el mismo canto (como mucho, un 10 %). Una
+  // línea suelta más adentro puede ser del último pentagrama.
   int borde(List<int> l, int largo, bool alReves) {
-    final tope = l.length ~/ 10;
+    final tope = l.length ~/ 10, salto = math.max(3, l.length ~/ 150);
     var fin = 0;
-    for (var i = 0; i < tope; i++) {
+    for (var i = 0; i < tope && i - fin <= salto; i++) {
       if (l[alReves ? l.length - 1 - i : i] > largo * 0.6) fin = i + 1;
     }
     return fin == 0 ? 0 : math.min(fin + 2, tope);
@@ -72,9 +72,11 @@ Analisis analizar(Muestra m) {
 
   // Se vuelve a contar sin esos bordes: una franja negra lateral ensucia todas las filas.
   final f = List.filled(h, 0), c = List.filled(w, 0);
-  for (var y = y0; y < y1; y++) {
-    for (var x = x0; x < x1; x++) {
-      if (m.gris[y * w + x] < umbral) {
+  for (var y = 0; y < h; y++) {
+    for (var x = 0; x < w; x++) {
+      if (y < y0 || y >= y1 || x < x0 || x >= x1) {
+        negro[y * w + x] = 0;
+      } else if (negro[y * w + x] != 0) {
         f[y]++;
         c[x]++;
       }
@@ -101,14 +103,266 @@ Analisis analizar(Muestra m) {
   // Página en blanco o casi: no se recorta.
   if (izq < 0 || arr < 0 || der - izq < w * 0.15 || aba - arr < h * 0.05) return Analisis.entera;
 
-  final aire = w * 0.012;
-  final r = Rect.fromLTRB(
-    math.max(0, izq - aire) / w,
-    math.max(0, arr - aire) / h,
-    math.min(w.toDouble(), der + aire) / w,
-    math.min(h.toDouble(), aba + aire) / h,
-  );
-  return Analisis(r, _corte(f, arr, aba) / h);
+  Rect con(num l, num t, num r, num b, double aire) => Rect.fromLTRB(math.max(0, l - aire) / w,
+      math.max(0, t - aire) / h, math.min(w.toDouble(), r + aire) / w, math.min(h.toDouble(), b + aire) / h);
+  final tinta = con(izq, arr, der, aba, w * 0.008);
+
+  final pentas = _pentagramas(negro, w, h);
+  final (a, b, s, i) = _lados(negro, w, h, pentas, arr, aba);
+  final musica = b - a < w * 0.15 || i <= s ? tinta : con(a, s, b, i, w * 0.004);
+
+  final huecos = <double>[];
+  for (var y = arr; y < aba; y++) {
+    if (f[y] > 1) continue;
+    var j = y;
+    while (j < aba && f[j] <= 1) {
+      j++;
+    }
+    if (j - y >= math.max(2, h * 0.003)) huecos.add((y + j) / 2 / h);
+    y = j;
+  }
+  return Analisis(musica, tinta, _corte(f, arr, aba) / h, huecos: huecos, pentagramas: pentas.length);
+}
+
+/// 1 donde hay tinta. El tono del papel se mira por zonas: una foto tiene sombras.
+Uint8List _tinta(Muestra m) {
+  final w = m.ancho, h = m.alto;
+  int percentil(List<int> hist, int total, double p) {
+    var quedan = total * (1 - p);
+    for (var v = 255; v > 0; v--) {
+      quedan -= hist[v];
+      if (quedan <= 0) return v;
+    }
+    return 0;
+  }
+
+  final todo = List.filled(256, 0);
+  for (final v in m.gris) {
+    todo[v]++;
+  }
+  // El tono claro más corriente (los escaneos no son blancos del todo).
+  var papel = 255;
+  for (var v = 255; v >= 100; v--) {
+    if (todo[v] > todo[papel]) papel = v;
+  }
+  final lado = math.max(16, w ~/ 14);
+  final out = Uint8List(w * h);
+  for (var ty = 0; ty < h; ty += lado) {
+    for (var tx = 0; tx < w; tx += lado) {
+      final fx = math.min(w, tx + lado), fy = math.min(h, ty + lado);
+      final hist = List.filled(256, 0);
+      for (var y = ty; y < fy; y++) {
+        for (var x = tx; x < fx; x++) {
+          hist[m.gris[y * w + x]]++;
+        }
+      }
+      // Una zona muy oscura es un borde o un dibujo, no papel en sombra.
+      final local = percentil(hist, (fx - tx) * (fy - ty), 0.8);
+      final umbral = (local < papel * 0.45 ? papel : math.min(local, papel)) * 0.78;
+      for (var y = ty; y < fy; y++) {
+        for (var x = tx; x < fx; x++) {
+          if (m.gris[y * w + x] < umbral) out[y * w + x] = 1;
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/// Un pentagrama: de [x0] a [x1], la línea de arriba en cada extremo ([y0], [y1]) y lo que separa dos líneas.
+class _Penta {
+  _Penta(this.x0, this.y0, this.paso)
+      : x1 = x0,
+        y1 = y0;
+  double x0, y0, x1, y1, paso;
+  int trozos = 1;
+
+  double get pendiente => x1 > x0 ? (y1 - y0) / (x1 - x0) : 0;
+  double en(num x) => y0 + (x - x0) * pendiente;
+}
+
+/// Busca cinco líneas horizontales a la misma distancia en tiras verticales estrechas y une las que se siguen. Por
+/// tiras, un escaneo algo torcido también vale.
+List<_Penta> _pentagramas(Uint8List negro, int w, int h) {
+  final tira = math.max(8, w ~/ 40);
+  final l = <_Penta>[];
+  for (var x = 0; x + tira <= w; x += tira) {
+    // Alturas de las líneas que cruzan la tira.
+    final lineas = <double>[];
+    var desde = -1;
+    for (var y = 0; y <= h; y++) {
+      var n = 0;
+      if (y < h - 1) {
+        for (var k = x; k < x + tira; k++) {
+          n += negro[y * w + k] | negro[(y + 1) * w + k];
+        }
+      }
+      if (n >= tira * 0.8) {
+        if (desde < 0) desde = y;
+      } else if (desde >= 0) {
+        // Lo grueso es una barra de corcheas, no una línea.
+        if (y - desde <= math.max(4, w * 0.006)) lineas.add((desde + y) / 2);
+        desde = -1;
+      }
+    }
+    for (var i = 0; i + 4 < lineas.length; i++) {
+      final paso = (lineas[i + 4] - lineas[i]) / 4;
+      if (paso < 3 || paso > w * 0.03) continue;
+      final margen = math.max(1.0, paso * 0.16);
+      if ([for (var k = 1; k < 4; k++) (lineas[i + k] - lineas[i] - paso * k).abs()].any((d) => d > margen)) continue;
+      final cx = x + tira / 2, y = lineas[i];
+      _Penta? de;
+      for (final p in l) {
+        final dx = cx - p.x1;
+        if (dx <= 0 || dx > w * 0.25 || (p.paso - paso).abs() > math.max(0.8, paso * 0.15)) continue;
+        if ((y - p.y1).abs() < paso * 0.5 + dx * 0.02) de = p;
+      }
+      if (de == null) {
+        l.add(_Penta(cx, y, paso));
+      } else {
+        de
+          ..x1 = cx
+          ..y1 = y
+          ..trozos += 1;
+      }
+      i += 4;
+    }
+  }
+  return l.where((p) => p.trozos >= 5).toList();
+}
+
+/// De dónde a dónde llega la música: izquierda, derecha, arriba y abajo, en píxeles.
+(int, int, int, int) _lados(Uint8List negro, int w, int h, List<_Penta> pentas, int arr, int aba) {
+  var izq = w, der = 0;
+  final deMusica = Uint8List(h);
+  for (final p in pentas) {
+    // Las cinco líneas, columna a columna, hasta que se acaban.
+    int seguir(double desde, int d) {
+      var x = desde.round(), ultimo = x, faltan = 0;
+      for (; x >= 0 && x < w && faltan <= 4; x += d) {
+        var n = 0;
+        for (var k = 0; k < 5; k++) {
+          final y = (p.en(x) + p.paso * k).round();
+          for (var j = math.max(0, y - 2); j <= math.min(h - 1, y + 1); j++) {
+            if (negro[j * w + x] != 0) {
+              n++;
+              break;
+            }
+          }
+        }
+        if (n >= 4) {
+          ultimo = x;
+          faltan = 0;
+        } else {
+          faltan++;
+        }
+      }
+      // Lo que va pegado: llaves, corchetes, el nombre del instrumento…
+      final tope = w * 0.15;
+      var hueco = 0;
+      final fin = ultimo;
+      for (x = ultimo + d; x >= 0 && x < w && hueco <= p.paso * 1.6 && (x - fin).abs() < tope; x += d) {
+        var n = 0;
+        final a = math.max(0, p.en(x).round()), b = math.min(h, (p.en(x) + p.paso * 4).round() + 1);
+        for (var y = a; y < b; y++) {
+          n += negro[y * w + x];
+        }
+        if (n >= 2) {
+          ultimo = x;
+          hueco = 0;
+        } else {
+          hueco++;
+        }
+      }
+      return ultimo;
+    }
+
+    izq = math.min(izq, seguir(p.x0, -1));
+    der = math.max(der, seguir(p.x1, 1) + 1);
+    final a = math.max(0, (math.min(p.y0, p.y1) - p.paso * 2).round());
+    final b = math.min(h, (math.max(p.y0, p.y1) + p.paso * 6).round());
+    deMusica.fillRange(a, math.max(a, b), 1);
+  }
+
+  // Los renglones de letra, uno a uno: los largos también marcan los lados.
+  var arriba = -1, abajo = -1;
+  final renglones = <(int, int, int, int)>[];
+  for (var y = arr; y < aba; y++) {
+    if (deMusica[y] != 0) {
+      if (arriba < 0) arriba = y;
+      abajo = y + 1;
+      continue;
+    }
+    final col = Uint8List(w);
+    var j = y, algo = false;
+    for (; j < aba && deMusica[j] == 0; j++) {
+      var n = 0;
+      for (var x = 0; x < w; x++) {
+        if (negro[j * w + x] != 0) {
+          n++;
+          col[x] = 1;
+        }
+      }
+      if (n == 0) break;
+      algo = true;
+    }
+    if (!algo) continue;
+    if (_largo(col, w, j - y, conMusica: pentas.isNotEmpty) case (final a, final b)) renglones.add((a, b, y, j));
+    y = j - 1;
+  }
+  for (final (a, b, y, j) in renglones) {
+    final largo = b - a;
+    if (pentas.isEmpty || largo > w * 0.25) {
+      izq = math.min(izq, a);
+      der = math.max(der, b);
+    }
+    // El número de página suelto arriba o abajo no gasta sitio.
+    if (largo < w * 0.1 && (y > h * 0.88 || j < h * 0.1) && _suelto(renglones, deMusica, y, j, h)) continue;
+    if (arriba < 0 || y < arriba) arriba = y;
+    abajo = math.max(abajo, j);
+  }
+  return (izq, der, math.max(arriba, 0), abajo);
+}
+
+bool _suelto(List<(int, int, int, int)> l, Uint8List deMusica, int y, int j, int h) {
+  final d = (h * 0.015).round();
+  for (var k = math.max(0, y - d); k < math.min(h, j + d); k++) {
+    if (deMusica[k] != 0) return false;
+  }
+  return !l.any((r) => r.$3 != y && r.$3 < j + d && r.$4 > y - d);
+}
+
+/// Dónde empieza y acaba un renglón, sin las motas ni lo suelto del margen.
+(int, int)? _largo(Uint8List col, int w, int alto, {required bool conMusica}) {
+  final mota = math.max(2, w * 0.004), hueco = w * 0.04;
+  final l = <(int, int)>[];
+  for (var x = 0; x < w; x++) {
+    if (col[x] == 0) continue;
+    var j = x;
+    while (j < w && col[j] != 0) {
+      j++;
+    }
+    // Se juntan las letras de la misma palabra.
+    if (l.isNotEmpty && x - l.last.$2 < w * 0.012) {
+      l.last = (l.last.$1, j);
+    } else {
+      l.add((x, j));
+    }
+    x = j;
+  }
+  bool sobra((int, int) r, int d) {
+    final n = r.$2 - r.$1;
+    return n < mota && alto < mota * 2 || n < mota / 2 && d > hueco || conMusica && n < w * 0.015 && d > hueco;
+  }
+
+  while (l.length > 1 && sobra(l.first, l[1].$1 - l.first.$2)) {
+    l.removeAt(0);
+  }
+  while (l.length > 1 && sobra(l.last, l.last.$1 - l[l.length - 2].$2)) {
+    l.removeLast();
+  }
+  if (l.isEmpty || l.length == 1 && sobra(l.first, w)) return null;
+  return (l.first.$1, l.last.$2);
 }
 
 /// El hueco en blanco más cercano al centro. Dentro de un sistema, las barras de compás unen los pentagramas, así que

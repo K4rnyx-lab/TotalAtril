@@ -25,10 +25,10 @@ void main() {
 
   test('recorta a la tinta y parte por un hueco entre sistemas', () {
     final a = analizar(hoja(sistemas));
-    expect(a.recorte.left, closeTo(40 / 400, 0.02));
-    expect(a.recorte.right, closeTo(360 / 400, 0.02));
-    expect(a.recorte.top, closeTo(60 / 560, 0.02));
-    expect(a.recorte.bottom, closeTo(500 / 560, 0.02));
+    expect(a.tinta.left, closeTo(40 / 400, 0.02));
+    expect(a.tinta.right, closeTo(360 / 400, 0.02));
+    expect(a.tinta.top, closeTo(60 / 560, 0.02));
+    expect(a.tinta.bottom, closeTo(500 / 560, 0.02));
     // El centro cae en el tercer sistema: el corte va a un hueco de al lado, no por encima de la música.
     final y = a.corte * 560;
     expect(sistemas.any((r) => y > r.top && y < r.bottom), isFalse, reason: 'corte en $y');
@@ -40,18 +40,86 @@ void main() {
       const Rect.fromLTRB(0, 0, 12, 560),
       const Rect.fromLTRB(390, 540, 391, 541),
     ], papel: 215));
-    expect(a.recorte.left, closeTo(40 / 400, 0.02));
-    expect(a.recorte.bottom, closeTo(500 / 560, 0.02));
+    expect(a.tinta.left, closeTo(40 / 400, 0.02));
+    expect(a.tinta.bottom, closeTo(500 / 560, 0.02));
+  });
+
+  /// Pentagramas de 1000×1400 con [torcido] píxeles de caída por cada 100.
+  Muestra partitura(List<(int, int, int)> l, {double torcido = 0, List<Rect> mas = const []}) {
+    final g = Uint8List(1000 * 1400)..fillRange(0, 1000 * 1400, 250);
+    void punto(num x, num y) => g[y.round() * 1000 + x.round()] = 30;
+    for (final (a, b, y) in l) {
+      for (var x = a; x < b; x++) {
+        for (var k = 0; k < 5; k++) {
+          punto(x, y + k * 9 + x * torcido / 100);
+          punto(x, y + k * 9 + 1 + x * torcido / 100);
+        }
+        for (var k = 0; k < 8 && (x - a) % 60 > 50; k++) {
+          punto(x, y + (x % 7) * 4 + k + x * torcido / 100);
+        }
+      }
+    }
+    for (final r in mas) {
+      for (var y = r.top; y < r.bottom; y++) {
+        for (var x = r.left; x < r.right; x++) {
+          punto(x, y);
+        }
+      }
+    }
+    return Muestra(1000, 1400, g);
+  }
+
+  test('los lados los marcan los pentagramas que más sobresalen', () {
+    const l = [(140, 900, 200), (90, 900, 400), (90, 930, 600), (90, 900, 1290)];
+    for (final t in [0.0, 1.5]) {
+      final a = analizar(partitura(l, torcido: t, mas: const [
+        Rect.fromLTRB(20, 700, 50, 720), // un apunte en el margen
+        Rect.fromLTRB(970, 30, 985, 45), // el número de página
+        Rect.fromLTRB(400, 100, 600, 130), // el título
+      ]));
+      expect(a.pentagramas, 4);
+      expect(a.musica.left, closeTo(0.09, 0.008), reason: 'torcido $t');
+      expect(a.musica.right, closeTo(0.93, 0.008), reason: 'torcido $t');
+      expect(a.musica.top, closeTo(100 / 1400, 0.01));
+      expect(a.musica.bottom, greaterThan(1326 / 1400)); // el último pentagrama no es un borde de escáner
+      expect(a.tinta.left, closeTo(0.02, 0.01));
+    }
+  });
+
+  test('un corchete pegado y una estrofa más ancha también cuentan', () {
+    final a = analizar(partitura(const [(140, 900, 200), (140, 900, 400)], mas: const [
+      Rect.fromLTRB(128, 195, 134, 445),
+      Rect.fromLTRB(100, 700, 940, 712),
+    ]));
+    expect(a.musica.left, closeTo(0.10, 0.008));
+    expect(a.musica.right, closeTo(0.94, 0.008));
+    expect(analizar(partitura(const [(140, 900, 200), (140, 900, 400)], mas: const [Rect.fromLTRB(128, 195, 134, 445)])).musica.left,
+        closeTo(0.128, 0.008));
+  });
+
+  test('a lo ancho, y sin dejar fuera lo anotado', () {
+    Encaje f(Rect? anotado) => encajar(
+          pagina: const Size(600, 800),
+          analisis: const Analisis(Rect.fromLTRB(0.1, 0.05, 0.9, 0.95), Rect.fromLTWH(0, 0, 1, 1), 0.5),
+          mitad: 0,
+          llenar: 0,
+          pantalla: const Size(960, 500),
+          ancho: true,
+          anotado: anotado,
+        );
+    expect(f(null).destino, const Rect.fromLTWH(0, 0, 960, 1440));
+    expect(f(null).origen.left, closeTo(60, 1e-9));
+    expect(f(const Rect.fromLTRB(57, 100, 90, 120)).origen.left, closeTo(60, 1e-9));
+    expect(f(const Rect.fromLTRB(20, 100, 90, 120)).origen.left, closeTo(20, 1e-9));
   });
 
   test('una página en blanco no se recorta', () {
-    expect(analizar(hoja([])).recorte, const Rect.fromLTWH(0, 0, 1, 1));
+    expect(analizar(hoja([])).tinta, const Rect.fromLTWH(0, 0, 1, 1));
   });
 
   Encaje e(int mitad, double llenar) => encajar(
         pagina: const Size(595, 842),
-        analisis: const Analisis(Rect.fromLTRB(0.07, 0.05, 0.93, 0.95), 0.48),
-        recortar: true,
+        analisis: const Analisis(Rect.fromLTRB(0.07, 0.05, 0.93, 0.95), Rect.fromLTRB(0.02, 0.01, 0.98, 0.99), 0.48),
         mitad: mitad,
         llenar: llenar,
         pantalla: const Size(1280, 800),

@@ -3,7 +3,43 @@ import 'dart:ui';
 
 import 'analisis.dart';
 
-enum ModoVista { automatico, hojaEntera, mediaHoja }
+/// Cuánto de la hoja se ve de una vez.
+enum ModoVista {
+  automatico('Automático'),
+  hojaEntera('Hoja entera'),
+  mediaHoja('Media hoja'),
+  ancho('Ancho completo');
+
+  const ModoVista(this.nombre);
+  final String nombre;
+}
+
+/// Hasta dónde se quitan los márgenes.
+enum Margenes {
+  musica('Pentagramas o letra'),
+  impreso('Todo lo impreso'),
+  hoja('Sin quitar');
+
+  const Margenes(this.nombre);
+  final String nombre;
+}
+
+/// El ajuste de una partitura. Se recuerda para la próxima vez.
+class VistaPartitura {
+  const VistaPartitura({this.modo = ModoVista.automatico, this.margenes = Margenes.musica, this.llenar = 0});
+  final ModoVista modo;
+  final Margenes margenes;
+  final double llenar;
+
+  static VistaPartitura leer(Object? j) => j is! Map
+      ? const VistaPartitura()
+      : VistaPartitura(
+          modo: ModoVista.values.asNameMap()[j['modo']] ?? ModoVista.automatico,
+          margenes: Margenes.values.asNameMap()[j['margenes']] ?? Margenes.musica,
+          llenar: j['llenar'] is num ? (j['llenar'] as num).toDouble().clamp(0, 1) : 0,
+        );
+  Map<String, Object?> get json => {'modo': modo.name, 'margenes': margenes.name, 'llenar': llenar};
+}
 
 /// Trozo de una página que se ve en pantalla y dónde se coloca. [origen] va en puntos de la página y [destino], en
 /// píxeles lógicos de la pantalla sin zoom.
@@ -21,18 +57,37 @@ class Encaje {
 }
 
 /// Calcula qué se ve. [mitad]: 0 la hoja entera, 1 la mitad de arriba, 2 la de abajo.
-/// [llenar]: 0 sin deformar, 1 llena la pantalla.
+/// [llenar]: 0 sin deformar, 1 llena la pantalla. [ancho]: a lo ancho, y el resto se ve bajando.
+/// [anotado]: lo escrito en la página, que no puede quedarse fuera.
 Encaje encajar({
   required Size pagina,
   required Analisis analisis,
-  required bool recortar,
+  Margenes margenes = Margenes.musica,
   required int mitad,
   required double llenar,
   required Size pantalla,
+  bool ancho = false,
+  Rect? anotado,
 }) {
-  final r = recortar ? analisis.recorte : const Rect.fromLTWH(0, 0, 1, 1);
-  final hoja = Rect.fromLTRB(
+  final r = switch (margenes) {
+    Margenes.musica => analisis.musica,
+    Margenes.impreso => analisis.tinta,
+    Margenes.hoja => const Rect.fromLTWH(0, 0, 1, 1),
+  };
+  var hoja = Rect.fromLTRB(
       r.left * pagina.width, r.top * pagina.height, r.right * pagina.width, r.bottom * pagina.height);
+  if (anotado != null) {
+    // Un poco que asome no cambia el ajuste.
+    final a = anotado.intersect(Offset.zero & pagina), m = pagina.width * 0.01;
+    if (a.width >= 0 && a.height >= 0) {
+      hoja = Rect.fromLTRB(a.left < hoja.left - m ? a.left : hoja.left, a.top < hoja.top - m ? a.top : hoja.top,
+          a.right > hoja.right + m ? a.right : hoja.right, a.bottom > hoja.bottom + m ? a.bottom : hoja.bottom);
+    }
+  }
+  if (ancho) {
+    final e = pantalla.width / hoja.width, alto = hoja.height * e;
+    return Encaje(hoja, Rect.fromLTWH(0, math.max(0, (pantalla.height - alto) / 2), pantalla.width, alto));
+  }
   final corte = analisis.corte * pagina.height;
   final origen = switch (mitad) {
     1 => Rect.fromLTRB(hoja.left, hoja.top, hoja.right, corte),
@@ -61,7 +116,7 @@ class Zoom {
     d = Offset.zero;
   }
 
-  bool get ajustado => (z - 1).abs() < 0.01 && d.distance < 1;
+  bool get ajustado => (z - 1).abs() < 0.01;
 
   Offset aBase(Offset p) => (p - d) / z;
 

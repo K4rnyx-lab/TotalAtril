@@ -27,7 +27,7 @@ import 'vista.dart';
 enum Dedo { automatico, escribe, mueve }
 
 class Visor extends StatefulWidget {
-  const Visor({super.key, required this.inicial, this.sesion, this.ajustes, this.pagina = 0, this.alCambiarPagina, this.abrirOtra});
+  const Visor({super.key, required this.inicial, this.sesion, this.ajustes, this.pagina = 0, this.vista = const VistaPartitura(), this.alCambiarPagina, this.alCambiarVista, this.abrirOtra});
 
   /// Documento ya abierto. El visor lo cierra al salir.
   final Documento inicial;
@@ -40,6 +40,10 @@ class Visor extends StatefulWidget {
 
   /// Página por la que se abre.
   final int pagina;
+
+  /// Con qué ajuste se abre, y a quién se le dice si cambia.
+  final VistaPartitura vista;
+  final void Function(VistaPartitura)? alCambiarVista;
 
   /// Para que Inicio recuerde por dónde se dejó.
   final void Function(int pagina, int paginas)? alCambiarPagina;
@@ -88,7 +92,7 @@ class _Edicion {
 
 enum _Menu { vista, opciones }
 
-class VisorState extends State<Visor> with SingleTickerProviderStateMixin {
+class VisorState extends State<Visor> with TickerProviderStateMixin {
   final lienzo = Lienzo();
   final _foco = FocusNode();
   final _capa = ValueNotifier(0); // trazos terminados
@@ -102,9 +106,11 @@ class VisorState extends State<Visor> with SingleTickerProviderStateMixin {
   (int, int) _mostrada = (-1, 0); // la que está ya en pantalla
   Analisis _analisis = Analisis.entera;
 
-  ModoVista modo = ModoVista.automatico;
-  bool recortar = true;
-  double llenar = 0;
+  late ModoVista modo = widget.vista.modo;
+  late Margenes margenes = widget.vista.margenes;
+  late double llenar = widget.vista.llenar;
+  Papel _papelSuelto = Papel.blanco;
+  Papel get papel => widget.ajustes?.papel ?? _papelSuelto;
   bool anotar = false;
   bool _barra = true;
   bool _verPanel = false;
@@ -129,6 +135,11 @@ class VisorState extends State<Visor> with SingleTickerProviderStateMixin {
   bool _siguiendo = false; // la hoja va con el dedo
   (ui.Picture, Rect, bool)? _sale; // la que se va, mientras se prepara la otra
   final Map<int, (Encaje, ui.Image)> _listas = {}; // la siguiente (1) y la anterior (-1)
+
+  // Bajar por la página cuando se ve a lo ancho
+  late final AnimationController _bajada;
+  double _bajaDe = 0, _bajaA = 0;
+  bool _alFinal = false; // la página anterior se empieza por abajo
 
   Size _pantalla = Size.zero;
   double _dpr = 1;
@@ -166,6 +177,8 @@ class VisorState extends State<Visor> with SingleTickerProviderStateMixin {
   void initState() {
     super.initState();
     _avance = AnimationController(vsync: this)..addStatusListener(_finPaso);
+    _bajada = AnimationController(vsync: this, duration: const Duration(milliseconds: 260))
+      ..addListener(() => _bajar(ui.lerpDouble(_bajaDe, _bajaA, Curves.easeInOut.transform(_bajada.value))!));
     SchedulerBinding.instance.addTimingsCallback(_tiempos);
     _poner(widget.inicial, widget.pagina);
   }
@@ -176,6 +189,7 @@ class VisorState extends State<Visor> with SingleTickerProviderStateMixin {
     _reposo?.cancel();
     _toque?.cancel();
     _avance.dispose();
+    _bajada.dispose();
     _giro?.soltar();
     _sale?.$1.dispose();
     _edicion?.control.dispose();
@@ -270,7 +284,7 @@ class VisorState extends State<Visor> with SingleTickerProviderStateMixin {
 
   bool get _quiereMitades => switch (modo) {
         ModoVista.automatico => _pantalla.width > _pantalla.height,
-        ModoVista.hojaEntera => false,
+        ModoVista.hojaEntera || ModoVista.ancho => false,
         ModoVista.mediaHoja => true,
       };
 
@@ -283,6 +297,12 @@ class VisorState extends State<Visor> with SingleTickerProviderStateMixin {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _cambiarVista(() {}, ajustar: girada);
     });
+  }
+
+  /// Un cambio pedido por la persona: se recuerda.
+  void _elegirVista(VoidCallback f) {
+    _cambiarVista(f);
+    widget.alCambiarVista?.call(VistaPartitura(modo: modo, margenes: margenes, llenar: llenar));
   }
 
   /// Cambia algo de la vista y la vuelve a colocar, sin perder la página.
@@ -303,6 +323,7 @@ class VisorState extends State<Visor> with SingleTickerProviderStateMixin {
     final doc = _doc;
     if (doc == null || _pantalla.isEmpty) return;
     final turno = ++_turno;
+    _bajada.stop();
     _listas.clear();
     final reloj = Stopwatch()..start();
     try {
@@ -318,7 +339,11 @@ class VisorState extends State<Visor> with SingleTickerProviderStateMixin {
         ..quitarDetalle()
         ..encaje = e
         ..imagen = img;
-      if (ajustar) lienzo.zoom.ajustar();
+      if (ajustar) {
+        lienzo.zoom.ajustar();
+        if (_alFinal) lienzo.zoom.d = const Offset(0, -1e6);
+        _alFinal = false;
+      }
       lienzo.zoom.limitar(e.destino, _pantalla);
       _msHoja = reloj.elapsedMilliseconds;
       _empezarPaso();
@@ -336,11 +361,21 @@ class VisorState extends State<Visor> with SingleTickerProviderStateMixin {
   Encaje _encaje(Documento doc, int p, int m, Analisis a) => encajar(
         pagina: doc.tamano(p),
         analisis: a,
-        recortar: recortar,
+        margenes: margenes,
+        ancho: modo == ModoVista.ancho,
+        anotado: _anotado(p),
         mitad: m,
         llenar: llenar,
         pantalla: _pantalla,
       );
+
+  Rect? _anotado(int p) {
+    Rect? r;
+    for (final t in anotaciones.dePagina(p)) {
+      r = r?.expandToInclude(t.limites) ?? t.limites;
+    }
+    return r;
+  }
 
   static String _clave(int p, Encaje e) =>
       '$p ${e.origen} ${e.destino.width.toStringAsFixed(1)} ${e.destino.height.toStringAsFixed(1)}';
@@ -401,7 +436,57 @@ class VisorState extends State<Visor> with SingleTickerProviderStateMixin {
     return p < 0 || p >= (_doc?.paginas ?? 0) ? null : (p, m);
   }
 
+  /// Lo siguiente que hay que leer: más abajo si la página no cabe, o la página de al lado.
   void pasar(int d) {
+    if (_aLoLargo && _seguirBajando(d)) return;
+    _pasarPagina(d);
+  }
+
+  /// La página se ve a lo ancho y sigue por debajo de la pantalla.
+  bool get _aLoLargo =>
+      modo == ModoVista.ancho && lienzo.encaje != null && lienzo.encaje!.destino.height > _pantalla.height + 1;
+
+  void _bajar(double arriba) {
+    final e = lienzo.encaje;
+    if (e == null) return;
+    lienzo.zoom
+      ..d = Offset(lienzo.zoom.d.dx, -arriba * lienzo.zoom.z)
+      ..limitar(e.destino, _pantalla);
+    lienzo.avisar();
+  }
+
+  /// Baja o sube hasta el hueco entre sistemas que deje arriba lo que aún no se ha visto entero.
+  bool _seguirBajando(int d) {
+    if (_mostrada != (pagina, mitad)) return true;
+    final e = lienzo.encaje!, z = lienzo.zoom, alto = _pantalla.height / z.z, total = e.destino.height;
+    final a = _bajada.isAnimating ? _bajaA : -z.d.dy / z.z;
+    final fin = total - alto;
+    if (d > 0 ? a >= fin - 2 : a <= 2) {
+      if (d < 0 && _paso(-1) != null) _alFinal = true;
+      return false;
+    }
+    final huecos = [for (final h in _analisis.huecos) e.aBase(Offset(0, h * _doc!.tamano(pagina).height)).dy];
+    final double hasta;
+    if (d > 0) {
+      final l = huecos.where((h) => h <= a + alto && h > a + alto * 0.35);
+      hasta = l.isEmpty ? a + alto * 0.88 : l.last;
+    } else {
+      final l = huecos.where((h) => h >= a - alto && h < a - alto * 0.35);
+      hasta = l.isEmpty ? a - alto * 0.88 : l.first;
+    }
+    _bajaDe = _bajada.isAnimating ? -z.d.dy / z.z : a;
+    _bajaA = hasta.clamp(0, fin);
+    lienzo.quitarDetalle();
+    if (_conAnimacion) {
+      _bajada.forward(from: 0);
+    } else {
+      _bajar(_bajaA);
+    }
+    _pedirDetalle();
+    return true;
+  }
+
+  void _pasarPagina(int d) {
     final s = _paso(d);
     if (s == null) return;
     _terminarTexto();
@@ -431,11 +516,13 @@ class VisorState extends State<Visor> with SingleTickerProviderStateMixin {
   (ui.Picture, Rect) _retrato(Lienzo l, int p) {
     final g = ui.PictureRecorder();
     final c = Canvas(g)..drawRect(Offset.zero & _pantalla, Paint()..color = _fondo);
+    if (papel.filtro case final f?) c.saveLayer(Offset.zero & _pantalla, Paint()..colorFilter = f);
     PintorHoja(l).paint(c, _pantalla);
     PintorTrazos(l, () => anotaciones.dePagina(p)).paint(c, _pantalla);
+    if (papel.filtro != null) c.restore();
     final d = l.encaje!.destino, z = l.zoom;
-    final papel = Rect.fromPoints(z.d + d.topLeft * z.z, z.d + d.bottomRight * z.z);
-    return (g.endRecording(), papel.intersect(Offset.zero & _pantalla));
+    final hoja = Rect.fromPoints(z.d + d.topLeft * z.z, z.d + d.bottomRight * z.z);
+    return (g.endRecording(), hoja.intersect(Offset.zero & _pantalla));
   }
 
   /// La página nueva ya está debajo: empieza la animación.
@@ -553,7 +640,13 @@ class VisorState extends State<Visor> with SingleTickerProviderStateMixin {
   }
 
   void ajustarZoom() {
+    final e = lienzo.encaje;
+    if (e == null) return;
+    final arriba = -lienzo.zoom.d.dy / lienzo.zoom.z;
     lienzo.zoom.ajustar();
+    // A lo ancho, sin irse de donde se estaba.
+    if (_aLoLargo) lienzo.zoom.d = Offset(0, -arriba);
+    lienzo.zoom.limitar(e.destino, _pantalla);
     lienzo.quitarDetalle();
     lienzo.avisar();
   }
@@ -599,6 +692,7 @@ class VisorState extends State<Visor> with SingleTickerProviderStateMixin {
   void _baja(PointerDownEvent e) {
     // Tocar fuera de la caja de texto la da por terminada.
     if (_edicion != null) return _terminarTexto();
+    _bajada.stop();
     if (_giro != null && !_siguiendo && _mostrada == (pagina, mitad)) _quitarGiro();
     _foco.requestFocus();
     _anotarDatos(e);
@@ -729,6 +823,7 @@ class VisorState extends State<Visor> with SingleTickerProviderStateMixin {
     if (_contactos.length != 1) return;
     if (lienzo.zoom.z > 1.01) return _mover(d);
     final v = e.localPosition - c.inicio;
+    if (_aLoLargo && !_siguiendo && v.dx.abs() <= v.dy.abs() * 1.5) return _mover(Offset(0, d.dy));
     if (_siguiendo || !anotar && !_huboVarios && _conAnimacion && v.dx.abs() > 18 && v.dx.abs() > v.dy.abs() * 1.5) {
       _seguirDedo(v.dx);
     }
@@ -782,7 +877,7 @@ class VisorState extends State<Visor> with SingleTickerProviderStateMixin {
     if (d.distance < 18 && rapido) {
       _tocar(e.localPosition);
     } else if (lienzo.zoom.z <= 1.01 && d.dx.abs() > 60 && d.dx.abs() > d.dy.abs() * 1.5) {
-      pasar(d.dx < 0 ? 1 : -1);
+      _pasarPagina(d.dx < 0 ? 1 : -1);
     }
   }
 
@@ -976,6 +1071,10 @@ class VisorState extends State<Visor> with SingleTickerProviderStateMixin {
         _zoom(math.exp(-e.scrollDelta.dy / 300), e.localPosition);
       } else if (lienzo.zoom.z > 1.01) {
         _mover(-e.scrollDelta);
+      } else if (_aLoLargo) {
+        final antes = lienzo.zoom.d;
+        _mover(Offset(0, -e.scrollDelta.dy));
+        if (lienzo.zoom.d == antes && e.scrollDelta.dy.abs() > 20) pasar(e.scrollDelta.dy > 0 ? 1 : -1);
       } else if (e.scrollDelta.dy.abs() > 20) {
         pasar(e.scrollDelta.dy > 0 ? 1 : -1);
       }
@@ -986,7 +1085,7 @@ class VisorState extends State<Visor> with SingleTickerProviderStateMixin {
 
   double _escalaPanel = 1;
   void _panelTactil(PointerPanZoomUpdateEvent e) {
-    if (lienzo.zoom.z > 1.01) _mover(e.localPanDelta);
+    if (lienzo.zoom.z > 1.01 || _aLoLargo) _mover(e.localPanDelta);
     if (e.scale != _escalaPanel) _zoom(e.scale / _escalaPanel, e.localPosition);
     _escalaPanel = e.scale;
   }
@@ -1174,6 +1273,9 @@ class VisorState extends State<Visor> with SingleTickerProviderStateMixin {
     return math.max(0, lienzo.aPantalla(x.trazo.limites.bottomLeft).dy + 20 - (alto - teclado));
   }
 
+  /// De día, sepia o de noche. Solo cambia lo que se ve.
+  Widget _conPapel(Widget w) => switch (papel.filtro) { final f? => ColorFiltered(colorFilter: f, child: w), _ => w };
+
   Widget _hojaTocable() => Stack(fit: StackFit.expand, children: [
         MouseRegion(
           cursor: anotar ? SystemMouseCursors.precise : MouseCursor.defer,
@@ -1194,19 +1296,21 @@ class VisorState extends State<Visor> with SingleTickerProviderStateMixin {
               _anotarDatos(e);
             },
             child: Stack(fit: StackFit.expand, children: [
-              RepaintBoundary(child: CustomPaint(painter: PintorHoja(lienzo))),
+              RepaintBoundary(child: _conPapel(CustomPaint(size: Size.infinite, painter: PintorHoja(lienzo)))),
               RepaintBoundary(
-                child: CustomPaint(
+                child: _conPapel(CustomPaint(
+                  size: Size.infinite,
                   painter: PintorTrazos(
                       lienzo, () => anotaciones.dePagina(_mostrada.$1).where((t) =>
                           !_borrados.contains(t) &&
                           t != _edicion?.original &&
                           !(_arrastre != null && _arrastre!.movido && t == _arrastre!.original)),
                       repintar: Listenable.merge([lienzo, _capa])),
-                ),
+                )),
               ),
               RepaintBoundary(
-                child: CustomPaint(
+                child: _conPapel(CustomPaint(
+                  size: Size.infinite,
                   painter: PintorTrazos(
                       lienzo,
                       () => [
@@ -1214,7 +1318,7 @@ class VisorState extends State<Visor> with SingleTickerProviderStateMixin {
                             if (_arrastre case final a? when a.movido) a.actual,
                           ],
                       repintar: Listenable.merge([lienzo, _vivo])),
-                ),
+                )),
               ),
               if (seleccion case final s? when _edicion == null)
                 IgnorePointer(
@@ -1225,7 +1329,7 @@ class VisorState extends State<Visor> with SingleTickerProviderStateMixin {
                 ),
               if (_giro case final g?)
                 IgnorePointer(
-                  child: RepaintBoundary(child: CustomPaint(painter: PintorGiro(g, _avance, utiles.paso))),
+                  child: RepaintBoundary(child: CustomPaint(painter: PintorGiro(g, _avance, utiles.paso, reverso: papel.reverso))),
                 ),
             ]),
           ),
@@ -1329,6 +1433,9 @@ class VisorState extends State<Visor> with SingleTickerProviderStateMixin {
 
   void _alternarMenu(_Menu m) => setState(() => _menu = _menu == m ? null : m);
 
+  void _alternarMargenes() =>
+      _elegirVista(() => margenes = margenes == Margenes.hoja ? Margenes.musica : Margenes.hoja);
+
   void _alternarDatos() => setState(() {
         _verPanel = !_verPanel;
         _ultimo = null;
@@ -1363,7 +1470,7 @@ class VisorState extends State<Visor> with SingleTickerProviderStateMixin {
               _boton(Icons.zoom_out, 'Reducir (Ctrl y -)', () => _zoomCentro(0.8)),
               _boton(Icons.zoom_in, 'Ampliar (Ctrl y +)', () => _zoomCentro(1.25)),
               _boton(Icons.fit_screen, 'Ajustar (Ctrl y 0)', ajustarZoom),
-              _boton(Icons.crop, 'Quitar márgenes', () => _cambiarVista(() => recortar = !recortar), activo: recortar),
+              _boton(Icons.crop, 'Quitar márgenes', _alternarMargenes, activo: margenes != Margenes.hoja),
             ],
             _boton(Icons.tune, 'Vista', () => _alternarMenu(_Menu.vista), activo: _menu == _Menu.vista, menu: _Menu.vista),
             _boton(Icons.edit, anotar ? 'Dejar de anotar' : 'Anotar', _alternarAnotar, activo: anotar),
@@ -1393,7 +1500,7 @@ class VisorState extends State<Visor> with SingleTickerProviderStateMixin {
             (Icons.fit_screen, 'Ajustar a la pantalla', ajustarZoom, false),
             (Icons.zoom_in, 'Ampliar', () => _zoomCentro(1.25), false),
             (Icons.zoom_out, 'Reducir', () => _zoomCentro(0.8), false),
-            (Icons.crop, 'Quitar márgenes', () => _cambiarVista(() => recortar = !recortar), recortar),
+            (Icons.crop, 'Quitar márgenes', _alternarMargenes, margenes != Margenes.hoja),
             if (anotar) (Icons.touch_app, _textoDedo, _cambiarDedo, false),
             if (anotar) (Icons.delete_outline, 'Borrar la página', _borrarPagina, false),
             (Icons.info_outline, 'Datos del lápiz', _alternarDatos, _verPanel),
@@ -1620,45 +1727,74 @@ class VisorState extends State<Visor> with SingleTickerProviderStateMixin {
     );
   }
 
-  Widget _panelVista() => Card(
-        child: SizedBox(
-          width: 300,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(12),
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('Qué se ve'),
-              const SizedBox(height: 6),
-              Wrap(spacing: 6, runSpacing: 6, children: [
-                for (final (m, t) in [
-                  (ModoVista.automatico, 'Automático'),
-                  (ModoVista.hojaEntera, 'Hoja entera'),
-                  (ModoVista.mediaHoja, 'Media hoja'),
-                ])
-                  ChoiceChip(
-                      label: Text(t), selected: modo == m, onSelected: (_) => _cambiarVista(() => modo = m)),
-              ]),
-              const SizedBox(height: 12),
-              Text('Deformar para llenar: ${(llenar * 100).round()} %'),
-              Slider(value: llenar, divisions: 20, onChanged: (v) => _cambiarVista(() => llenar = v)),
-              if (lienzo.encaje case final e?)
-                Text('Ahora, ${_deformacion(e)}.', style: Theme.of(context).textTheme.bodySmall),
-              const SizedBox(height: 12),
-              const Text('Al pasar la página'),
-              const SizedBox(height: 6),
-              Wrap(spacing: 6, runSpacing: 6, children: [
-                for (final p in Paso.values)
-                  ChoiceChip(
-                    label: Text(p.nombre),
-                    selected: utiles.paso == p,
-                    onSelected: (_) {
-                      setState(() => utiles.paso = p);
-                      widget.ajustes?.utilesCambiados();
-                    },
-                  ),
-              ]),
-            ]),
+  Widget _panelVista() {
+    final m = MediaQuery.sizeOf(context);
+    // En un móvil tumbado, a dos columnas para no tener que desplazarse.
+    final dos = m.width >= 660 && m.height < 900;
+    final apartados = [
+      _apartado('Qué se ve', [
+        for (final x in ModoVista.values) (x.nombre, modo == x, () => _elegirVista(() => modo = x)),
+      ]),
+      _apartado('Quitar los márgenes, hasta…', [
+        for (final x in Margenes.values) (x.nombre, margenes == x, () => _elegirVista(() => margenes = x)),
+      ]),
+      _apartado('Página', [
+        for (final x in Papel.values)
+          (
+            x.nombre,
+            papel == x,
+            () {
+              _quitarGiro();
+              setState(() => widget.ajustes == null ? _papelSuelto = x : widget.ajustes!.papel = x);
+            },
           ),
+      ]),
+      _apartado('Al pasar la página', [
+        for (final x in Paso.values)
+          (
+            x.nombre,
+            utiles.paso == x,
+            () {
+              setState(() => utiles.paso = x);
+              widget.ajustes?.utilesCambiados();
+            },
+          ),
+      ]),
+      if (modo != ModoVista.ancho)
+        SizedBox(
+          width: 300,
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Deformar para llenar: ${(llenar * 100).round()} %'),
+            Slider(value: llenar, divisions: 20, onChanged: (v) => _elegirVista(() => llenar = v)),
+            if (lienzo.encaje case final e?)
+              Text('Ahora, ${_deformacion(e)}.', style: Theme.of(context).textTheme.bodySmall),
+          ]),
         ),
+    ];
+    return Card(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(12),
+        child: SizedBox(width: dos ? 620 : 300, child: Wrap(spacing: 20, runSpacing: 10, children: apartados)),
+      ),
+    );
+  }
+
+  Widget _apartado(String titulo, List<(String, bool, VoidCallback)> l) => SizedBox(
+        width: 300,
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(titulo),
+          const SizedBox(height: 4),
+          Wrap(spacing: 6, runSpacing: 4, children: [
+            for (final (t, si, f) in l)
+              ChoiceChip(
+                label: Text(t),
+                selected: si,
+                showCheckmark: false,
+                visualDensity: VisualDensity.compact,
+                onSelected: (_) => f(),
+              ),
+          ]),
+        ]),
       );
 
   static String _deformacion(Encaje e) {

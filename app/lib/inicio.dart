@@ -454,6 +454,20 @@ class DialogoAjustes extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 4),
+              const Text('Al abrir una partitura, empezar:'),
+              const SizedBox(height: 4),
+              Wrap(spacing: 8, runSpacing: 4, children: [
+                for (final (v, t) in const [(false, 'Por la primera página'), (true, 'Por donde la dejé')])
+                  ChoiceChip(label: Text(t), selected: ajustes.seguir == v, onSelected: (_) => ajustes.seguir = v),
+              ]),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: const Text('Recordar el ajuste de cada partitura'),
+                subtitle: const Text('Las nuevas se ajustan solas a los pentagramas o a la letra.'),
+                value: ajustes.recordarVista,
+                onChanged: (v) => ajustes.recordarVista = v,
+              ),
               const Text('Si una partitura tiene copia anotada:'),
               const SizedBox(height: 4),
               Wrap(spacing: 8, runSpacing: 4, children: [

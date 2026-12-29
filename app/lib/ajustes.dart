@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import 'utiles.dart';
+import 'vista.dart';
 
 /// Colores principales que se pueden elegir. El primero es el de fábrica.
 const coloresTema = <(String, String, Color)>[
@@ -65,6 +66,35 @@ class Ubicacion {
   Map<String, Object?> get json => {'id': id, 'nombre': nombre, 'carpeta': carpeta};
 }
 
+/// El color de la página al leer. No cambia el archivo.
+enum Papel {
+  blanco('Día'),
+  sepia('Sepia'),
+  noche('Noche');
+
+  const Papel(this.nombre);
+  final String nombre;
+
+  ColorFilter? get filtro => switch (this) {
+        blanco => null,
+        sepia => const ColorFilter.mode(Color(0xfff4e6c9), BlendMode.modulate),
+        // Se invierte la claridad y se conserva el tono: el rojo sigue siendo rojo.
+        noche => const ColorFilter.matrix([
+            0.52, -1.29, -0.13, 0, 240, //
+            -0.38, -0.39, -0.13, 0, 240,
+            -0.38, -1.29, 0.77, 0, 240,
+            0, 0, 0, 1, 0,
+          ]),
+      };
+
+  /// El reverso de la hoja al pasarla.
+  Color get reverso => switch (this) {
+        blanco => const Color(0xe6f6f4ef),
+        sepia => const Color(0xe6eadcbe),
+        noche => const Color(0xe6262a2e),
+      };
+}
+
 /// Tema, color y recientes. Se guardan solos en ajustes.json.
 class Ajustes extends ChangeNotifier {
   Ajustes([this._archivo]);
@@ -95,6 +125,38 @@ class Ajustes extends ChangeNotifier {
   bool? get abrirAnotada => _abrirAnotada;
   set abrirAnotada(bool? v) {
     _abrirAnotada = v;
+    _cambio();
+  }
+
+  Papel _papel = Papel.blanco;
+  Papel get papel => _papel;
+  set papel(Papel p) {
+    _papel = p;
+    _cambio();
+  }
+
+  /// Abrir por donde se dejó. Si no, por la primera página.
+  bool _seguir = false;
+  bool get seguir => _seguir;
+  set seguir(bool v) {
+    _seguir = v;
+    _cambio();
+  }
+
+  /// Cada partitura se abre con el ajuste que tenía. Si no, siempre con el automático.
+  bool _recordarVista = true;
+  bool get recordarVista => _recordarVista;
+  set recordarVista(bool v) {
+    _recordarVista = v;
+    _cambio();
+  }
+
+  final Map<String, VistaPartitura> _vistas = {};
+  VistaPartitura vistaDe(Reciente? r) => _recordarVista && _vistas[r?.clave] != null ? _vistas[r!.clave]! : const VistaPartitura();
+  void ponerVista(Reciente r, VistaPartitura v) {
+    _vistas.remove(r.clave);
+    _vistas[r.clave] = v;
+    if (_vistas.length > 3000) _vistas.remove(_vistas.keys.first);
     _cambio();
   }
 
@@ -152,6 +214,14 @@ class Ajustes extends ChangeNotifier {
     _utiles = Utiles.leer(j['utiles']);
     if (j['abrirAnotada'] case final bool v) _abrirAnotada = v;
     _carpetaOfrecida = j['carpetaOfrecida'] == true;
+    _papel = Papel.values.asNameMap()[j['papel']] ?? Papel.blanco;
+    _seguir = j['seguir'] == true;
+    _recordarVista = j['recordarVista'] != false;
+    if (j['vistas'] case final Map<dynamic, dynamic> m) {
+      for (final MapEntry(:key, :value) in m.entries) {
+        _vistas['$key'] = VistaPartitura.leer(value);
+      }
+    }
     if (j['copias'] case final Map<dynamic, dynamic> m) {
       for (final MapEntry(:key, :value) in m.entries) {
         if (Copia.leer(value) case final c?) _copias['$key'] = c;
@@ -237,6 +307,10 @@ class Ajustes extends ChangeNotifier {
       'utiles': _utiles.json,
       'abrirAnotada': ?_abrirAnotada,
       'carpetaOfrecida': _carpetaOfrecida,
+      'papel': _papel.name,
+      'seguir': _seguir,
+      'recordarVista': _recordarVista,
+      'vistas': {for (final MapEntry(:key, :value) in _vistas.entries) key: value.json},
       'copias': {for (final MapEntry(:key, :value) in _copias.entries) key: value.json},
       'recientes': [for (final r in recientes) r.json],
       'ubicaciones': [for (final u in ubicaciones) u.json],

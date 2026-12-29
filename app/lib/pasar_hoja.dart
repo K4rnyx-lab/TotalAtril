@@ -22,10 +22,11 @@ class Giro {
 }
 
 class PintorGiro extends CustomPainter {
-  PintorGiro(this.giro, this.avance, this.paso) : super(repaint: avance);
+  PintorGiro(this.giro, this.avance, this.paso, {required this.reverso}) : super(repaint: avance);
   final Giro giro;
   final Animation<double> avance;
   final Paso paso;
+  final Color reverso;
 
   @override
   void paint(Canvas c, Size s) {
@@ -93,7 +94,7 @@ class PintorGiro extends CustomPainter {
     c.clipRect(papel);
     c.drawPicture(encima);
     // La música se trasluce un poco.
-    c.drawRect(papel, Paint()..color = const Color(0xe6f6f4ef));
+    c.drawRect(papel, Paint()..color = reverso);
     c.drawPaint(sombra(0, 60, 0.22));
     c.restore();
   }

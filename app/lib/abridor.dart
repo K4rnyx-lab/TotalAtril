@@ -68,7 +68,7 @@ class Abridor {
       for (final id in [for (final f in fuera) ...f.ids, for (final u in sobran) u.id]) {
         unawaited(soltar(id));
       }
-      _mostrar(nav, s.documento, queda, cambiar, s);
+      _mostrar(nav, s.documento, queda, cambiar, s, recuperada: pendiente != null);
     } catch (e) {
       _aviso(nav, 'No se ha podido abrir «${r.nombre}»', e);
     } finally {
@@ -152,14 +152,17 @@ class Abridor {
     }
   }
 
-  void _mostrar(NavigatorState nav, Documento doc, Reciente? r, bool cambiar, Sesion? sesion) {
+  void _mostrar(NavigatorState nav, Documento doc, Reciente? r, bool cambiar, Sesion? sesion, {bool recuperada = false}) {
     if (!nav.mounted) return sesion == null ? doc.cerrar() : sesion.cerrar();
     final ruta = MaterialPageRoute<void>(
       builder: (_) => Visor(
         inicial: doc,
         sesion: sesion,
         ajustes: ajustes,
-        pagina: r?.pagina ?? 0,
+        // Lo que se cortó a medias, por donde iba.
+        pagina: ajustes.seguir || recuperada ? r?.pagina ?? 0 : 0,
+        vista: ajustes.vistaDe(r),
+        alCambiarVista: r == null ? null : (v) => ajustes.ponerVista(r, v),
         alCambiarPagina: r == null ? null : (p, n) => ajustes.pagina(r, p, n),
         abrirOtra: () => elegir(nav, cambiar: true),
       ),

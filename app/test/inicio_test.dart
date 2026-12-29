@@ -11,6 +11,7 @@ import 'package:totalatril/abridor.dart';
 import 'package:totalatril/ajustes.dart';
 import 'package:totalatril/archivos.dart';
 import 'package:totalatril/main.dart';
+import 'package:totalatril/vista.dart';
 import 'package:totalatril/visor.dart';
 
 final lib = Platform.environment['PDFIUM_LIB'];
@@ -256,9 +257,32 @@ void main() {
     await esperar(t);
     expect(f.encendida, [true, false]);
     expect(find.textContaining('Dropbox · página 2 de 4'), findsOneWidget);
+    // De fábrica se abre por la primera; en Ajustes se puede pedir por donde se dejó.
+    await t.tap(find.text('Mi vals.pdf'));
+    await hastaVer(t, find.byType(Visor));
+    expect(t.state<VisorState>(find.byType(Visor)).pagina, 0);
+    await t.tapAt(const Offset(760, 600));
+    await esperar(t);
+    await t.tap(find.byTooltip('Inicio (Esc)'));
+    await esperar(t);
+    a.seguir = true;
     await t.tap(find.text('Mi vals.pdf'));
     await hastaVer(t, find.byType(Visor));
     expect(t.state<VisorState>(find.byType(Visor)).pagina, 1);
+    // El ajuste elegido vuelve con esta partitura, y no con otra.
+    await t.tap(find.byTooltip('Vista'));
+    await t.pump();
+    await t.tap(find.text('Ancho completo'));
+    await t.tap(find.text('Todo lo impreso'));
+    await esperar(t);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pump();
+    await t.tap(find.byTooltip('Inicio (Esc)'));
+    await esperar(t);
+    await t.tap(find.text('Mi vals.pdf'));
+    await hastaVer(t, find.byType(Visor));
+    final v = t.state<VisorState>(find.byType(Visor));
+    expect((v.modo, v.margenes), (ModoVista.ancho, Margenes.impreso));
     // Otra, desde el visor: un solo visor, y al volver se llega a Inicio.
     f.elegidos = const [Elemento('content://com.dropbox.x/document/10', 'Otra.pdf')];
     await t.tap(find.byTooltip('Abrir (Ctrl+O)'));
@@ -269,6 +293,7 @@ void main() {
     expect(f.encendida.last, isTrue);
     expect(a.recientes.first.nombre, 'Otra.pdf');
     expect(t.state<VisorState>(find.byType(Visor)).pagina, 0);
+    expect(t.state<VisorState>(find.byType(Visor)).modo, ModoVista.automatico);
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await esperar(t);
     expect(find.text('Archivos recientes'), findsOneWidget);

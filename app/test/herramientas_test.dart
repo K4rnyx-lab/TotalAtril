@@ -286,10 +286,103 @@ void main() {
     await foto(t, 'h-teclado-panel');
   });
 
+  testWidgets('a lo ancho: se baja sin saltarse nada, y al acabar pasa la página', (t) async {
+    final a = Ajustes()..utiles.paso = Paso.sin;
+    final v = await abrir(t, const Size(1232, 700), a);
+    expect(v.enMitades, isTrue);
+    await t.tap(find.byTooltip('Vista'));
+    await t.pump();
+    await foto(t, 'v-tumbado');
+    await t.tap(find.text('Ancho completo'));
+    await esperar(t);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pump();
+    expect(v.enMitades, isFalse);
+    final e = v.lienzo.encaje!;
+    expect(e.destino.width, 1232);
+    final alto = t.getSize(find.byWidgetPredicate((w) => w is Listener && w.onPointerHover != null)).height;
+    var fin = alto, pasos = 0;
+    await foto(t, 'v-ancho1');
+    while (v.pagina == 0 && pasos < 9) {
+      await t.sendKeyEvent(LogicalKeyboardKey.pageDown);
+      await esperar(t, 2);
+      if (v.pagina == 0) {
+        final arriba = -v.lienzo.zoom.d.dy;
+        expect(arriba, lessThanOrEqualTo(fin + 0.5)); // no queda nada sin ver
+        fin = arriba + alto;
+      } else {
+        expect(fin, closeTo(e.destino.height, 1));
+      }
+      if (++pasos == 1) await foto(t, 'v-ancho2');
+    }
+    expect(v.pagina, 1);
+    expect(pasos, greaterThan(1));
+    await esperar(t);
+    expect(v.lienzo.zoom.d.dy, 0);
+    // Hacia atrás, por el final de la anterior.
+    await t.sendKeyEvent(LogicalKeyboardKey.pageUp);
+    await esperar(t);
+    expect(v.pagina, 0);
+    expect(-v.lienzo.zoom.d.dy, closeTo(v.lienzo.encaje!.destino.height - alto, 1));
+    // Con el dedo se sube, sin pasar página.
+    await arrastrar(t, const Offset(600, 200), const Offset(610, 500));
+    await esperar(t, 2);
+    expect(-v.lienzo.zoom.d.dy, closeTo(v.lienzo.encaje!.destino.height - alto - 300, 8));
+    expect(v.pagina, 0);
+    await arrastrar(t, const Offset(900, 300), const Offset(400, 300));
+    await esperar(t);
+    expect(v.pagina, 1);
+  });
+
+  testWidgets('de noche y sepia, con lo anotado', (t) async {
+    final a = Ajustes();
+    final v = await abrir(t, const Size(800, 1232), a);
+    await t.tap(find.byTooltip('Anotar'));
+    await t.pump();
+    await arrastrar(t, const Offset(150, 420), const Offset(600, 440));
+    await t.tap(find.byTooltip('Fosforito'));
+    await t.pump();
+    await arrastrar(t, const Offset(150, 520), const Offset(600, 540));
+    Future<Color> pixel() async {
+      final b = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+      return (await t.runAsync(() async {
+        final d = (await (await b.toImage()).toByteData(format: ui.ImageByteFormat.rawRgba))!;
+        final i = (1100 * 800 + 20) * 4;
+        return Color.fromARGB(255, d.getUint8(i), d.getUint8(i + 1), d.getUint8(i + 2));
+      }))!;
+    }
+
+    expect((await pixel()).computeLuminance(), greaterThan(0.95));
+    for (final (n, p) in [('Noche', Papel.noche), ('Sepia', Papel.sepia)]) {
+      await t.tap(find.byTooltip('Vista'));
+      await t.pump();
+      await t.tap(find.text(n));
+      await t.pump();
+      await t.tapAt(const Offset(100, 1100));
+      await t.pump();
+      expect(a.papel, p);
+      await foto(t, 'v-$n');
+      final l = (await pixel()).computeLuminance();
+      expect(l, p == Papel.noche ? lessThan(0.03) : inInclusiveRange(0.7, 0.9));
+    }
+    a.papel = Papel.noche;
+    await t.tap(find.byTooltip('Dejar de anotar'));
+    await t.pump();
+    await t.tapAt(const Offset(760, 600));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 60));
+    await t.pump(const Duration(milliseconds: 170));
+    await foto(t, 'v-hoja-noche');
+    await esperar(t);
+    expect(v.pagina, 1);
+  });
+
   testWidgets('pasar la hoja: se dobla, sigue al dedo y se puede arrepentir', (t) async {
     final a = Ajustes();
     final v = await abrir(t, const Size(800, 1232), a);
     Finder giro() => find.byWidgetPredicate((w) => w is CustomPaint && w.painter is PintorGiro);
+    await esperar(t);
     await t.tapAt(const Offset(760, 600));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
     await t.pump();

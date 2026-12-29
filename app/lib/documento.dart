@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -27,16 +28,20 @@ abstract class Documento {
 
   Future<Analisis> _analizar(int pagina) async {
     final t = tamano(pagina);
-    const w = 700;
+    const w = 1200;
     final h = math.max(1, (w * t.height / t.width).round());
     final img = await dibujar(pagina, ui.Offset.zero & t, w, h);
     try {
       final datos = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
-      return analizar(Muestra.dePixeles(w, h, datos!.buffer.asUint8List()));
+      return await _enOtroHilo(w, h, datos!.buffer.asUint8List());
     } finally {
       img.dispose();
     }
   }
+
+  /// En una tableta modesta tarda lo bastante para que se note en la pantalla.
+  static Future<Analisis> _enOtroHilo(int w, int h, Uint8List px) =>
+      Isolate.run(() => analizar(Muestra.dePixeles(w, h, px)));
 
   static bool esPdf(String ruta) => ruta.toLowerCase().endsWith('.pdf');
 
