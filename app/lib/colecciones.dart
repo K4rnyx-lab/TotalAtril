@@ -7,6 +7,8 @@ import 'archivos.dart';
 import 'carpeta.dart';
 import 'coleccion.dart';
 import 'dibujo.dart';
+import 'ficha.dart';
+import 'ficha_ui.dart';
 import 'movible.dart';
 import 'renombrar.dart';
 
@@ -73,6 +75,12 @@ Future<Coleccion?> elegirColeccion(BuildContext context, Ajustes a) async {
   return r == null || !context.mounted ? null : nuevaColeccion(context, a);
 }
 
+/// «12 partituras · 42 min», y si alguna no tiene puesta la duración, cuántas.
+String cuantasYDuran(Coleccion c, Ajustes a) {
+  final (s, sin) = duracionDe([for (final p in c.piezas) a.ficha(p.partitura.ids.first)]);
+  return [cuantas(c.piezas.length), if (s > 0) duracionLarga(s), if (s > 0 && sin > 0) 'sin contar $sin'].join(' · ');
+}
+
 String cuantas(int n) => n == 1 ? '1 partitura' : '$n partituras';
 
 /// Las piezas de una colección, numeradas y en el orden en que se tocan.
@@ -132,6 +140,12 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
     for (final p in l) {
       p.partitura.ids.forEach(widget.abridor.soltar);
     }
+  }
+
+  Future<void> _ficha(List<Pieza> l) async {
+    // La misma partitura puede estar varias veces.
+    final varias = {for (final p in l) p.partitura.ids.first: p.partitura.nombre};
+    if (await pedirFicha(context, _ajustes, [for (final MapEntry(:key, :value) in varias.entries) (key, value)]) && mounted) setState(() {});
   }
 
   Future<void> _nota(Pieza p) async {
@@ -245,7 +259,7 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(c.nombre, style: t.textTheme.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
-              Text(cuantas(c.piezas.length), style: t.textTheme.bodySmall),
+              FittedBox(fit: BoxFit.scaleDown, child: Text(cuantasYDuran(c, _ajustes), style: t.textTheme.bodySmall)),
             ]),
           ),
         ]),
@@ -295,6 +309,8 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
                                 onPressed: () => _duplicar(elegidas),
                                 icon: const Dibujo('dos_hojas', tamano: 18),
                                 label: const Text('Repetir')),
+                            OutlinedButton.icon(
+                                onPressed: () => _ficha(elegidas), icon: const Dibujo('clipboard', tamano: 18), label: const Text('Ficha')),
                             if (widget.abridor.archivos.puedeCompartir)
                               OutlinedButton.icon(
                                   onPressed: () => widget.abridor
@@ -370,6 +386,8 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
                 if (falta || p.nota.isNotEmpty)
                   Text([if (falta) 'No se encuentra', if (p.nota.isNotEmpty) p.nota].join(' · '),
                       style: t.textTheme.bodySmall?.copyWith(color: falta ? rojo : null)),
+                if (_ajustes.ficha(p.partitura.ids.first)?.resumen() case final x? when x.isNotEmpty)
+                  Text(x, maxLines: 2, overflow: TextOverflow.ellipsis, style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.primary)),
               ]),
             ),
           ),
@@ -379,6 +397,7 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
             itemBuilder: (_) => [
               for (final (d, x, f) in [
                 ('dos_hojas', 'Repetir esta pieza', () => _duplicar([p])),
+                ('clipboard', 'Ficha…', () => _ficha([p])),
                 ('memo', p.nota.isEmpty ? 'Poner una nota' : 'Cambiar la nota', () => _nota(p)),
                 if (widget.abridor.archivos.puedeCompartir)
                   ('outbox_tray', 'Compartir…', () => widget.abridor.compartir(Navigator.of(context), [p.partitura])),

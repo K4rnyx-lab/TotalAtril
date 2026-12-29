@@ -135,8 +135,10 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
   `escaner_test.dart`; con aparatos de verdad, sin confirmar. INTERNET en el manifiesto es solo para esto. Con la cámara (la del
   sistema): `limpiar.dart` busca la hoja, la endereza y blanquea; `jpeg.dart` escribe JPEG y PNG; `taller.dart` guarda la sesión, por si
   Android cierra la aplicación durante la foto; `esquinas.dart`, el ajuste a mano. Las fotos de `test/fotos` están hechas con el ordenador.
-- **Aceptado el 29/12/2026, en este orden**: ficha de cada partitura (autor, tonalidad, estilo, instrumento, dificultad, duración;
-  columnas, filtros y rellenar varias a la vez); repeticiones y saltos (D.C., Segno,
+- **Ficha** (`ficha.dart`, los datos; `ficha_ui.dart`, la ventana): autor, instrumento, estilo, tonalidad, dificultad, duración… de una o
+  de varias. Va por archivo en `Ajustes` y la copia anotada usa la de su original. Sus columnas llevan `deFicha`. Si en una lista no
+  caben las columnas elegidas, salen debajo del nombre. Hecho después de la prueba 16: irá en la 17 y en su lista de pruebas.
+- **Aceptado el 29/12/2026, en este orden**: repeticiones y saltos (D.C., Segno,
   Coda, casillas) con toque o pedal; compás y bpm de cada partitura; copia de todos los ajustes en un archivo que se pueda guardar y
   compartir entre aparatos, como las partituras; audio unido a la partitura (más lento sin cambiar el tono, repetir un trozo);
   grabarse tocando; duración del concierto con pausas y reloj.

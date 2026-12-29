@@ -11,6 +11,8 @@ import 'coleccion.dart';
 import 'columnas.dart';
 import 'colecciones.dart';
 import 'dibujo.dart';
+import 'ficha.dart';
+import 'ficha_ui.dart';
 import 'movible.dart';
 import 'renombrar.dart';
 
@@ -54,7 +56,9 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
       Columna.tipo => _tipo(a).compareTo(_tipo(b)),
       Columna.tamano => a.tamano.compareTo(b.tamano),
       Columna.fecha => (a.fecha ?? sin).compareTo(b.fecha ?? sin),
-      _ => 0,
+      Columna.nombre || Columna.lugar => 0,
+      // Las que no lo tienen puesto, al final siempre.
+      final c => Ficha.comparar(_ajustes.ficha(a.id), _ajustes.ficha(b.id), c, alReves: _ajustes.alReves) * (_ajustes.alReves ? -1 : 1),
     };
     final r = n != 0 ? n : compararNombres(a.nombre, b.nombre);
     return _ajustes.alReves ? -r : r;
@@ -170,7 +174,7 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
         ),
         bottomNavigationBar: _elegidas.isEmpty ? null : _pie(esquema),
         body: SafeArea(child: LayoutBuilder(builder: (context, caja) {
-          final ancha = caja.maxWidth >= 620;
+          final ancha = caja.maxWidth >= 620 && _ajustes.columnas('carpeta').cabe(caja.maxWidth - 48 - _anchoMenu);
           final columnas = ancha
               ? _ajustes.columnas('carpeta').reparto(caja.maxWidth - 48 - _anchoMenu)
               : [for (final c in _ajustes.columnas('carpeta').visibles) (c, c.justo)];
@@ -245,13 +249,13 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
 
   static const _anchoMenu = 40.0;
 
-  static String _dato(Elemento e, Columna c) => switch (c) {
+  String _dato(Elemento e, Columna c) => switch (c) {
         Columna.tipo => _tipo(e),
         Columna.tamano => e.tamano > 0 && !e.carpeta ? tamanoTexto(e.tamano) : '',
         Columna.fecha => _fecha(e.fecha),
-        _ => '',
+        _ => e.carpeta ? '' : _ajustes.ficha(e.id)?.dato(c) ?? '',
       };
-  static Iterable<String> _textos(List<Elemento> l, Columna c) => l.map((e) => _dato(e, c));
+  Iterable<String> _textos(List<Elemento> l, Columna c) => l.map((e) => _dato(e, c));
 
   static String _fecha(DateTime? f) =>
       f == null ? '' : '${'${f.day}'.padLeft(2, '0')}/${'${f.month}'.padLeft(2, '0')}/${f.year}';
@@ -277,7 +281,14 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
                     }),
           ),
         ),
-        Expanded(
+        if (!ancha && columnas.fold(0.0, (n, c) => n + c.$2) > (MediaQuery.sizeOf(context).width - 144).clamp(0, 400)) ...[
+          const Spacer(),
+          OrdenarPor(
+              columnas: _ajustes.columnas('carpeta').orden,
+              orden: _ajustes.orden,
+              alReves: _ajustes.alReves,
+              alOrdenar: (c) => setState(() => _ajustes.ordenarPor(c))),
+        ] else Expanded(
           child: Titulos(
             lista: 'carpeta',
             ajustes: _ajustes,
@@ -300,6 +311,7 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
         if (e.carpeta) ('open_file_folder', 'Abrir', () => _tocar(e)) else ('open_book', 'Abrir', () => _tocar(e)),
         if (!e.carpeta && a.archivos.puedeCompartir) ('outbox_tray', 'Compartir…', () => unawaited(a.compartir(nav, [_reciente(e)]))),
         if (!e.carpeta) ('printer', 'Imprimir o guardar en PDF…', () => unawaited(a.imprimir(nav, _reciente(e)))),
+        if (!e.carpeta) ('clipboard', 'Ficha…', () => unawaited(pedirFicha(context, _ajustes, [(e.id, e.nombre)]))),
         if (!e.carpeta) ('pencil', 'Cambiar el nombre…', () => unawaited(_renombrar(e))),
         ('round_pushpin', 'Mostrar ubicación', () => unawaited(a.mostrarUbicacion(nav, _reciente(e)))),
         if (!e.carpeta)
@@ -405,6 +417,12 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
                     onPressed: _aColeccion,
                     icon: const Dibujo('books', tamano: 18),
                     label: Text(widget.para == null ? 'Añadir a una colección' : 'Añadir')),
+                if (widget.para == null)
+                  OutlinedButton.icon(
+                      onPressed: () => unawaited(pedirFicha(
+                          context, _ajustes, [for (final p in _elegidas.values) (p.partitura.ids.first, p.partitura.nombre)])),
+                      icon: const Dibujo('clipboard', tamano: 18),
+                      label: const Text('Ficha')),
                 if (widget.para == null && widget.abridor.archivos.puedeCompartir)
                   OutlinedButton.icon(
                       onPressed: () => widget.abridor

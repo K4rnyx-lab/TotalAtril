@@ -38,7 +38,7 @@ import 'movible.dart';
 enum Dedo { automatico, escribe, mueve }
 
 class Visor extends StatefulWidget {
-  const Visor({super.key, required this.inicial, this.sesion, this.ajustes, this.pagina = 0, this.vista = const VistaPartitura(), this.alCambiarPagina, this.alCambiarVista, this.abrirOtra, this.porElFinal = false, this.titulo, this.otraPieza, this.metronomo, this.afinar, this.concierto, this.ir, this.versos, this.editar, this.recargar, this.imprimir});
+  const Visor({super.key, required this.inicial, this.sesion, this.ajustes, this.pagina = 0, this.vista = const VistaPartitura(), this.alCambiarPagina, this.alCambiarVista, this.abrirOtra, this.porElFinal = false, this.titulo, this.otraPieza, this.metronomo, this.afinar, this.concierto, this.ir, this.versos, this.editar, this.recargar, this.imprimir, this.ficha});
 
   /// A otro apartado, sin cerrar la partitura.
   final ValueChanged<Apartado>? ir;
@@ -73,6 +73,9 @@ class Visor extends StatefulWidget {
 
   /// La vista previa para imprimir, por la página que se está viendo.
   final Future<void> Function(int pagina)? imprimir;
+
+  /// Autor, tonalidad, duración… de esta partitura.
+  final Future<void> Function(BuildContext context)? ficha;
 
   /// Se llega desde la pieza siguiente: se empieza por la última página.
   final bool porElFinal;
@@ -2185,12 +2188,15 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
 
   bool get _estrecha => MediaQuery.sizeOf(context).width < 600;
 
+  /// Una tableta en vertical o un móvil tumbado: casi todo cabe en una fila, y lo menos usado va al menú.
+  bool get _justa => !_estrecha && MediaQuery.sizeOf(context).width < 870;
+
   Widget _barraArriba() {
     final d = _doc;
     final sitio = d == null
         ? ''
         : '${pagina + 1}/${d.paginas}${mitad == 0 ? '' : mitad == 1 ? ' arriba' : ' abajo'}';
-    final estrecha = _estrecha;
+    final estrecha = _estrecha, conMenu = estrecha || _justa;
     return Material(
       color: Theme.of(context).colorScheme.surface,
       child: SizedBox(
@@ -2244,17 +2250,18 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
             _boton(Icons.edit, anotar ? 'Dejar de anotar' : 'Anotar', _alternarAnotar, activo: anotar),
             if (widget.sesion != null) ...[
               _boton(Icons.save, 'Guardar (Ctrl+S)', anotaciones.sinGuardar || _edicion != null ? _guardar : null),
-              if (!estrecha) _boton(Icons.save_as, 'Guardar como… (Ctrl+Mayús+S)', () => _guardar(como: true)),
-              if (!estrecha && widget.imprimir != null) _boton(Icons.print_outlined, 'Imprimir o guardar en PDF (Ctrl+P)', _imprimir),
+              if (!conMenu) _boton(Icons.save_as, 'Guardar como… (Ctrl+Mayús+S)', () => _guardar(como: true)),
+              if (!conMenu && widget.imprimir != null) _boton(Icons.print_outlined, 'Imprimir o guardar en PDF (Ctrl+P)', _imprimir),
             ],
-            if (estrecha) _masOpciones() else _boton(Icons.info_outline, 'Datos del lápiz', _alternarDatos, activo: _verPanel),
+            if (!conMenu && widget.ficha != null) _boton(Icons.assignment_outlined, 'Ficha', () => unawaited(widget.ficha!(context))),
+            if (conMenu) _masOpciones() else _boton(Icons.info_outline, 'Datos del lápiz', _alternarDatos, activo: _verPanel),
           ],
         ),
       ),
     );
   }
 
-  /// En un móvil en vertical, lo que no cabe en una fila.
+  /// Lo que no cabe en una fila.
   Widget _masOpciones() => BotonMenu<VoidCallback>(
         tooltip: 'Más',
         padding: EdgeInsets.zero,
@@ -2263,22 +2270,25 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
         onSelected: (f) => f(),
         itemBuilder: (_) => [
           for (final (i, t, f, si) in <(IconData, String, VoidCallback, bool)>[
-            if (widget.abrirOtra != null) (Icons.folder_open, 'Abrir otra', _abrir, false),
+            if (_estrecha && widget.abrirOtra != null) (Icons.folder_open, 'Abrir otra', _abrir, false),
             if (widget.sesion != null) (Icons.save_as, 'Guardar como…', () => _guardar(como: true), false),
             if (widget.imprimir != null) (Icons.print_outlined, 'Imprimir o guardar en PDF…', _imprimir, false),
-            if (widget.metronomo != null) (Icons.av_timer, 'Metrónomo', () => _alternarMenu(_Menu.metronomo), false),
-            if (widget.afinar != null) (Icons.speed, 'Afinador', widget.afinar!, false),
-            if (!anotar) (Icons.fullscreen, 'Pantalla completa', () => _pantallaCompleta(true), false),
-            (Icons.lock_outline, 'Bloqueo de concierto', () => _bloquear(true), false),
-            if (!enLetra) (Icons.grid_view, 'Ver todas las páginas', _verPaginas, false),
-            if (anotar) (Icons.repeat, 'Crear un salto', _crearSalto, false),
-            (Icons.fit_screen, 'Ajustar a la pantalla', _ajustar, false),
-            (Icons.zoom_in, 'Ampliar', () => _zoomCentro(1.25), false),
-            (Icons.zoom_out, 'Reducir', () => _zoomCentro(0.8), false),
-            if (tieneLetra) (Icons.article_outlined, 'Modo letra', _alternarLetra, enLetra),
-            if (!enLetra) (Icons.crop, 'Quitar márgenes', _alternarMargenes, margenes != Margenes.hoja),
-            if (anotar) (Icons.touch_app, _textoDedo, _cambiarDedo, false),
-            if (anotar) (Icons.delete_outline, 'Borrar anotaciones…', _borrarPagina, false),
+            if (widget.ficha != null) (Icons.assignment_outlined, 'Ficha…', () => unawaited(widget.ficha!(context)), false),
+            if (_estrecha) ...[
+              if (widget.metronomo != null) (Icons.av_timer, 'Metrónomo', () => _alternarMenu(_Menu.metronomo), false),
+              if (widget.afinar != null) (Icons.speed, 'Afinador', widget.afinar!, false),
+              if (!anotar) (Icons.fullscreen, 'Pantalla completa', () => _pantallaCompleta(true), false),
+              (Icons.lock_outline, 'Bloqueo de concierto', () => _bloquear(true), false),
+              if (!enLetra) (Icons.grid_view, 'Ver todas las páginas', _verPaginas, false),
+              if (anotar) (Icons.repeat, 'Crear un salto', _crearSalto, false),
+              (Icons.fit_screen, 'Ajustar a la pantalla', _ajustar, false),
+              (Icons.zoom_in, 'Ampliar', () => _zoomCentro(1.25), false),
+              (Icons.zoom_out, 'Reducir', () => _zoomCentro(0.8), false),
+              if (tieneLetra) (Icons.article_outlined, 'Modo letra', _alternarLetra, enLetra),
+              if (!enLetra) (Icons.crop, 'Quitar márgenes', _alternarMargenes, margenes != Margenes.hoja),
+              if (anotar) (Icons.touch_app, _textoDedo, _cambiarDedo, false),
+              if (anotar) (Icons.delete_outline, 'Borrar anotaciones…', _borrarPagina, false),
+            ],
             if (!enLetra) (Icons.info_outline, 'Datos del lápiz', _alternarDatos, _verPanel),
           ])
             PopupMenuItem(

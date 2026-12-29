@@ -13,22 +13,8 @@ class Campo<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context), c = t.colorScheme, no = alElegir == null;
-    final dentro = Container(
-      height: 46,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      decoration: BoxDecoration(
-          color: c.surfaceContainerLow, borderRadius: BorderRadius.circular(10), border: Border.all(color: c.outlineVariant)),
-      child: Row(children: [
-        Expanded(
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(titulo, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.textTheme.labelSmall?.copyWith(color: c.onSurfaceVariant)),
-            FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(valor, maxLines: 1, style: t.textTheme.titleSmall)),
-          ]),
-        ),
-        if (!no) Icon(Icons.arrow_drop_down, color: c.onSurfaceVariant),
-      ]),
-    );
+    final t = Theme.of(context), no = alElegir == null;
+    final dentro = CajaCampo(titulo, valor, flecha: !no);
     if (no) return Opacity(opacity: 0.5, child: dentro);
     return BotonMenu<T>(
       tooltip: titulo,
@@ -48,6 +34,35 @@ class Campo<T> extends StatelessWidget {
           ),
       ],
       child: dentro,
+    );
+  }
+}
+
+/// Solo el recuadro: el título, pequeño, y debajo lo elegido.
+class CajaCampo extends StatelessWidget {
+  const CajaCampo(this.titulo, this.valor, {super.key, this.flecha = true, this.delante});
+  final String titulo, valor;
+  final bool flecha;
+  final Widget? delante;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context), c = t.colorScheme;
+    return Container(
+      height: 46,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+          color: c.surfaceContainerLow, borderRadius: BorderRadius.circular(10), border: Border.all(color: c.outlineVariant)),
+      child: Row(children: [
+        if (delante case final d?) ...[d, const SizedBox(width: 8)],
+        Expanded(
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(titulo, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.textTheme.labelSmall?.copyWith(color: c.onSurfaceVariant)),
+            FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(valor, maxLines: 1, style: t.textTheme.titleSmall)),
+          ]),
+        ),
+        if (flecha) Icon(Icons.arrow_drop_down, color: c.onSurfaceVariant),
+      ]),
     );
   }
 }

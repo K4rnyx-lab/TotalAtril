@@ -1,43 +1,8 @@
 import 'archivos.dart';
+import 'ficha.dart';
 import 'sesion.dart' show diaDe;
 
-/// Lo que se sabe de una partitura y no está en su nombre. Lo escribe el usuario.
-class Ficha {
-  Ficha({this.otros = '', this.compositor = '', this.instrumento = '', this.genero = '', this.etiquetas = '', this.favorita = false});
-
-  /// Otros nombres de la misma obra: «Moonlight, Sonata n.º 14».
-  String otros, compositor, instrumento, genero;
-
-  /// Separadas por comas.
-  String etiquetas;
-  bool favorita;
-
-  bool get vacia => !favorita && texto.trim().isEmpty;
-  String get texto => [otros, compositor, instrumento, genero, etiquetas].join('\n');
-
-  static Ficha leer(Object? j) {
-    String t(String k) => j is Map && j[k] is String ? j[k] as String : '';
-    return Ficha(
-        otros: t('otros'),
-        compositor: t('compositor'),
-        instrumento: t('instrumento'),
-        genero: t('genero'),
-        etiquetas: t('etiquetas'),
-        favorita: j is Map && j['favorita'] == true);
-  }
-
-  Map<String, Object?> get json => {
-        for (final (k, v) in [
-          ('otros', otros),
-          ('compositor', compositor),
-          ('instrumento', instrumento),
-          ('genero', genero),
-          ('etiquetas', etiquetas)
-        ])
-          if (v.isNotEmpty) k: v,
-        if (favorita) 'favorita': true,
-      };
-}
+export 'ficha.dart' show Ficha;
 
 /// Un archivo o una carpeta de los sitios donde se busca.
 class Hallado {
@@ -181,7 +146,7 @@ class _Parte {
 enum Campo {
   nombre('Nombre', ''),
   carpeta('Carpeta', 'El nombre de las carpetas en las que está.'),
-  ficha('Ficha', 'Compositor, instrumento, género, etiquetas y otros nombres.'),
+  ficha('Ficha', 'Autor, instrumento, estilo, tonalidad, dificultad, etiquetas y otros nombres.'),
   anotaciones('Lo que he escrito encima', 'Los textos de tus copias anotadas.'),
   dentro('Texto de los PDF y las letras', 'Títulos, autores y letras. La primera vez hay que leerlos y tarda.');
 
@@ -239,6 +204,23 @@ enum Criterio {
   final String titulo, ayuda;
 }
 
+/// Cuánto dura, en segundos.
+enum Dura {
+  igual('Cualquiera', 0, 0),
+  poco('Menos de 3 min', 1, 180),
+  media('De 3 a 5 min', 180, 300),
+  larga('De 5 a 10 min', 300, 600),
+  mucho('10 min o más', 600, duracionMayor + 1),
+  sin('Sin poner', 0, 1);
+
+  const Dura(this.titulo, this.desde, this.hasta);
+  final String titulo;
+
+  /// Sin llegar a [hasta].
+  final int desde, hasta;
+  bool vale(int s) => this == igual || s >= desde && s < hasta;
+}
+
 /// Todo lo elegido en la búsqueda. Se puede guardar con un nombre.
 class Filtros {
   String texto = '', extensiones = '';
@@ -258,6 +240,11 @@ class Filtros {
   int minimo = 0, maximo = 0;
   bool favoritas = false, enColeccion = false;
   String compositor = '', instrumento = '', genero = '';
+  Tonalidad? tonalidad;
+
+  /// 0: cualquiera.
+  int dificultad = 0;
+  Dura dura = Dura.igual;
   bool duplicados = false;
   Set<Criterio> criterios = {Criterio.nombre, Criterio.tamano, Criterio.fecha, Criterio.extension};
 
@@ -289,6 +276,9 @@ class Filtros {
       ..compositor = t('compositor')
       ..instrumento = t('instrumento')
       ..genero = t('genero')
+      ..tonalidad = Tonalidad.leer(t('tonalidad'))
+      ..dificultad = n('dificultad').clamp(0, 5)
+      ..dura = Dura.values.asNameMap()[j['dura']] ?? Dura.igual
       ..duplicados = j['duplicados'] == true
       ..criterios = _varios(j['criterios'], Criterio.values, f.criterios);
   }
@@ -311,6 +301,9 @@ class Filtros {
         'compositor': compositor,
         'instrumento': instrumento,
         'genero': genero,
+        if (tonalidad case final x?) 'tonalidad': x.nombre,
+        'dificultad': dificultad,
+        'dura': dura.name,
         'duplicados': duplicados,
         'criterios': [for (final c in criterios) c.name],
       };
@@ -339,6 +332,9 @@ class Filtros {
       if (compositor.isNotEmpty) (compositor, () => compositor = ''),
       if (instrumento.isNotEmpty) (instrumento, () => instrumento = ''),
       if (genero.isNotEmpty) (genero, () => genero = ''),
+      if (tonalidad case final x?) (x.nombre, () => tonalidad = null),
+      if (dificultad > 0) ('Dificultad: ${Ficha.dificultades[dificultad].toLowerCase()}', () => dificultad = 0),
+      if (dura != Dura.igual) ('Duración: ${dura.titulo.toLowerCase()}', () => dura = Dura.igual),
       if (duplicados) ('Solo duplicados', () => duplicados = false),
     ];
   }
@@ -370,6 +366,9 @@ List<Hallado> filtrar(Iterable<Hallado> todo, Filtros f, Datos d, {DateTime? aho
       f.maximo > 0 ||
       f.favoritas ||
       f.enColeccion ||
+      f.tonalidad != null ||
+      f.dificultad > 0 ||
+      f.dura != Dura.igual ||
       f.duplicados ||
       f.anotadas != Anotadas.todas;
   bool ficha(String pide, String? tiene) => pide.isEmpty || tiene != null && sinAcentos(tiene).trim() == sinAcentos(pide).trim();
@@ -397,6 +396,9 @@ List<Hallado> filtrar(Iterable<Hallado> todo, Filtros f, Datos d, {DateTime? aho
           ficha(f.compositor, d.ficha(h)?.compositor) &&
           ficha(f.instrumento, d.ficha(h)?.instrumento) &&
           ficha(f.genero, d.ficha(h)?.genero) &&
+          (f.tonalidad == null || d.ficha(h)?.tonalidad == f.tonalidad) &&
+          (f.dificultad == 0 || d.ficha(h)?.dificultad == f.dificultad) &&
+          f.dura.vale(d.ficha(h)?.duracion ?? 0) &&
           (q.vacia ||
               q.vale(h.nombre, [
                 if (f.campos.contains(Campo.nombre)) h.nombre,

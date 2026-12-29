@@ -13,6 +13,8 @@ import 'coleccion.dart';
 import 'columnas.dart';
 import 'colecciones.dart';
 import 'dibujo.dart';
+import 'ficha.dart';
+import 'ficha_ui.dart';
 import 'indice.dart';
 import 'panel_metronomo.dart' show listaConTitulo;
 import 'movible.dart';
@@ -138,14 +140,11 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
       Columna.tipo => a.extension.compareTo(b.extension),
       Columna.tamano => a.e.tamano.compareTo(b.e.tamano),
       Columna.fecha => (a.e.fecha ?? sin).compareTo(b.e.fecha ?? sin),
-      Columna.compositor || Columna.instrumento || Columna.genero => _porFicha(_dato(a, _orden), _dato(b, _orden)),
+      // Las que no lo tienen puesto, al final siempre.
+      _ => _signo(Ficha.comparar(_indice.ficha(a), _indice.ficha(b), _orden, alReves: _alReves)),
     };
     return _signo(n != 0 ? n : a.orden != b.orden ? a.orden.compareTo(b.orden) : a.clave.compareTo(b.clave));
   }
-
-  /// Las que no lo tienen puesto, al final siempre.
-  int _porFicha(String a, String b) =>
-      a.isEmpty != b.isEmpty ? _signo(a.isEmpty ? 1 : -1) : sinAcentos(a).compareTo(sinAcentos(b));
 
   String _dato(Hallado h, Columna c) {
     final e = h.e;
@@ -157,9 +156,7 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
       Columna.fecha => e.fecha == null || e.carpeta
           ? ''
           : '${'${e.fecha!.day}'.padLeft(2, '0')}/${'${e.fecha!.month}'.padLeft(2, '0')}/${e.fecha!.year}',
-      Columna.compositor => _indice.ficha(h)?.compositor ?? '',
-      Columna.instrumento => _indice.ficha(h)?.instrumento ?? '',
-      Columna.genero => _indice.ficha(h)?.genero ?? '',
+      _ => _indice.ficha(h)?.dato(c) ?? '',
     };
   }
 
@@ -222,8 +219,7 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
   }
 
   Future<void> _ficha(List<Hallado> l) async {
-    final si = await dialogo<bool>(context: context, builder: (_) => DialogoFicha(ajustes: _ajustes, l: l));
-    if (si == true && mounted) _cambiar(() {});
+    if (await pedirFicha(context, _ajustes, [for (final h in l) (h.e.id, h.e.nombre)]) && mounted) _cambiar(() {});
   }
 
   void _favorita(Hallado h) => _cambiar(() {
@@ -266,7 +262,7 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
                 })
           ),
         if (!h.e.carpeta) ...[
-          ('memo', 'Ficha…', () => unawaited(_ficha([h]))),
+          ('clipboard', 'Ficha…', () => unawaited(_ficha([h]))),
           ('star', fav ? 'Quitar de favoritas' : 'Poner en favoritas', () => _favorita(h)),
           ('books', 'Añadir a una colección…', () => unawaited(_aColeccion([h]))),
           if (a.archivos.puedeCompartir) ('outbox_tray', 'Compartir…', () => unawaited(a.compartir(nav, [_reciente(h)]))),
@@ -370,7 +366,7 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
               decoration: InputDecoration(
                 isDense: true,
                 border: const OutlineInputBorder(),
-                hintText: 'Nombre, compositor…',
+                hintText: 'Nombre, autor…',
                 suffixText: rendija && !_nada ? _cuenta() : null,
                 suffixIcon: _texto.text.isEmpty
                     ? null
@@ -751,9 +747,15 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
       ],
       const SizedBox(height: 4),
       lista<Anotadas>('Anotaciones', _f.anotadas, [for (final x in Anotadas.values) (x, x.titulo)], (x) => _f.anotadas = x),
-      delaFicha('Compositor', _f.compositor, (x) => x.compositor, (x) => _f.compositor = x),
+      delaFicha('Autor', _f.compositor, (x) => x.compositor, (x) => _f.compositor = x),
       delaFicha('Instrumento', _f.instrumento, (x) => x.instrumento, (x) => _f.instrumento = x),
-      delaFicha('Género', _f.genero, (x) => x.genero, (x) => _f.genero = x),
+      delaFicha('Estilo', _f.genero, (x) => x.genero, (x) => _f.genero = x),
+      if ({for (final x in _ajustes.fichas) ?x.tonalidad, ?_f.tonalidad}.toList()..sort((a, b) => a.orden - b.orden) case final l when l.isNotEmpty)
+        lista<Tonalidad?>('Tonalidad', _f.tonalidad, [(null, 'Cualquiera'), for (final x in l) (x, x.nombre)], (x) => _f.tonalidad = x),
+      if (_f.dificultad > 0 || _ajustes.fichas.any((x) => x.dificultad > 0))
+        lista<int>('Dificultad', _f.dificultad, [for (final (i, n) in Ficha.dificultades.indexed) (i, i == 0 ? 'Cualquiera' : n)], (x) => _f.dificultad = x),
+      if (_f.dura != Dura.igual || _ajustes.fichas.any((x) => x.duracion > 0))
+        lista<Dura>('Duración', _f.dura, [for (final x in Dura.values) (x, x.titulo)], (x) => _f.dura = x),
       lista<Cuando>('Fecha', _f.cuando, [for (final x in Cuando.values) (x, x.titulo)], (x) => _f.cuando = x),
       if (_f.cuando == Cuando.entre)
         Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
@@ -781,7 +783,7 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
   }
 
   Widget _resultados(ThemeData t, double ancho, bool rendija) {
-    final tabla = ancho >= 700, disposicion = _ajustes.columnas('buscar');
+    final disposicion = _ajustes.columnas('buscar'), tabla = ancho >= 700 && disposicion.cabe(ancho - 48 - 40);
     final columnas = tabla ? disposicion.reparto(ancho - 48 - 40) : [for (final c in disposicion.visibles) (c, 0.0)];
     Iterable<String> textos(Columna c) => _lista.map((h) => _dato(h, c));
     final boton = IconButton(
@@ -831,21 +833,7 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
           else ...[
             Expanded(child: Text(_cuenta(), style: t.textTheme.labelLarge)),
             if (_grupos == null)
-              BotonMenu<Columna>(
-                tooltip: 'Ordenar',
-                onSelected: _ordenarPor,
-                itemBuilder: (_) => [
-                  for (final c in [Columna.nombre, ...disposicion.orden]) CheckedPopupMenuItem(value: c, checked: c == _orden, child: Text(c.titulo)),
-                ],
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(_alReves ? Icons.arrow_downward : Icons.arrow_upward, size: 16),
-                    const SizedBox(width: 4),
-                    Text(_orden.titulo, style: t.textTheme.labelLarge),
-                  ]),
-                ),
-              ),
+              OrdenarPor(columnas: disposicion.orden, orden: _orden, alReves: _alReves, alOrdenar: _ordenarPor),
           ],
           if (_grupos == null) boton,
         ]),
@@ -929,8 +917,7 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
                         ].join(' · ') case final x when x.isNotEmpty)
                           Text(x, style: menor),
                       if (f != null)
-                        if ([f.compositor, f.instrumento, f.genero, f.etiquetas].where((x) => x.isNotEmpty).join(' · ') case final x
-                            when x.isNotEmpty)
+                        if (f.resumen({if (columnas) for (final (c, _) in visibles) c}) case final x when x.isNotEmpty)
                           Text(x, style: menor?.copyWith(color: t.colorScheme.primary)),
                       if (motivo != null) Text('Escribiste: $motivo', style: menor?.copyWith(fontStyle: FontStyle.italic)),
                       if (dentro != null) Text('Dentro pone: $dentro', style: menor?.copyWith(fontStyle: FontStyle.italic)),
@@ -973,7 +960,7 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
             Text('${l.length == 1 ? '1 elegida' : '${l.length} elegidas'} · ${tamanoTexto(l.fold(0, (n, h) => n + h.e.tamano))}'),
             FilledButton.icon(
                 onPressed: () => unawaited(_aColeccion(l)), icon: const Dibujo('books', tamano: 18), label: const Text('A una colección')),
-            OutlinedButton.icon(onPressed: () => unawaited(_ficha(l)), icon: const Dibujo('memo', tamano: 18), label: const Text('Ficha')),
+            OutlinedButton.icon(onPressed: () => unawaited(_ficha(l)), icon: const Dibujo('clipboard', tamano: 18), label: const Text('Ficha')),
             if (widget.abridor.archivos.puedeCompartir)
               OutlinedButton.icon(
                   onPressed: () => widget.abridor.compartir(Navigator.of(context), [for (final h in l) _reciente(h)]),
@@ -1015,82 +1002,3 @@ class _Grupo {
   }();
 }
 
-/// Compositor, instrumento, etiquetas… de una partitura o de varias a la vez.
-class DialogoFicha extends StatefulWidget {
-  const DialogoFicha({super.key, required this.ajustes, required this.l});
-  final Ajustes ajustes;
-  final List<Hallado> l;
-
-  @override
-  State<DialogoFicha> createState() => _DialogoFichaState();
-}
-
-class _DialogoFichaState extends State<DialogoFicha> {
-  bool get _una => widget.l.length == 1;
-  late final _f = _una ? widget.ajustes.ficha(widget.l.single.e.id) ?? Ficha() : Ficha();
-  late final _c = [for (final x in [_f.otros, _f.compositor, _f.instrumento, _f.genero, _f.etiquetas]) TextEditingController(text: x)];
-  late bool _favorita = _f.favorita;
-
-  @override
-  void dispose() {
-    for (final c in _c) {
-      c.dispose();
-    }
-    super.dispose();
-  }
-
-  void _guardar() {
-    final x = [for (final c in _c) c.text.trim()];
-    for (final h in widget.l) {
-      final f = _una ? Ficha() : Ficha.leer(widget.ajustes.ficha(h.e.id)?.json);
-      // Con varias, lo que se deja en blanco no se toca.
-      String poner(int i, String antes) => _una || x[i].isNotEmpty ? x[i] : antes;
-      f
-        ..otros = poner(0, f.otros)
-        ..compositor = poner(1, f.compositor)
-        ..instrumento = poner(2, f.instrumento)
-        ..genero = poner(3, f.genero)
-        ..etiquetas = poner(4, f.etiquetas)
-        ..favorita = _una ? _favorita : _favorita || f.favorita;
-      widget.ajustes.ponerFicha(h.e.id, f);
-    }
-    Navigator.pop(context, true);
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: Text(_una ? 'Ficha' : 'Ficha de ${widget.l.length} partituras'),
-        scrollable: true,
-        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(_una ? widget.l.single.e.nombre : 'Lo que dejes en blanco se queda como está en cada una.'),
-          for (final (i, (n, a)) in const [
-            ('Otros nombres', 'Moonlight, Sonata n.º 14'),
-            ('Compositor', ''),
-            ('Instrumento', 'Laúd, piano…'),
-            ('Género', 'Pasodoble, clásica…'),
-            ('Etiquetas', 'Separadas por comas'),
-          ].indexed)
-            if (!(i == 0 && !_una))
-              Padding(
-                padding: const EdgeInsets.only(top: 10),
-                child: TextField(
-                  controller: _c[i],
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: InputDecoration(isDense: true, border: const OutlineInputBorder(), labelText: n, hintText: a),
-                ),
-              ),
-          CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            controlAffinity: ListTileControlAffinity.leading,
-            title: const Text('Favorita'),
-            value: _favorita,
-            onChanged: (v) => setState(() => _favorita = v!),
-          ),
-          Text('Se guarda en la app. El archivo no se toca.', style: Theme.of(context).textTheme.bodySmall),
-        ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
-          FilledButton(onPressed: _guardar, child: const Text('Guardar')),
-        ],
-      );
-}

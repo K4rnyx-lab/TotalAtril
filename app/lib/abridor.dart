@@ -11,6 +11,7 @@ import 'buscar.dart';
 import 'coleccion.dart';
 import 'exportar.dart';
 import 'escanear.dart';
+import 'ficha_ui.dart';
 import 'imprimir.dart';
 import 'indice.dart';
 import 'inicio.dart' show DialogoAjustes;
@@ -569,6 +570,7 @@ class Abridor {
         alCambiarVista: r == null ? null : (v) => ajustes.ponerVista(r, v),
         alCambiarPagina: r == null ? null : (p, n) => ajustes.pagina(r, p, n),
         imprimir: sesion == null ? null : (p) => imprimir(nav, r!, sesion: sesion, pagina: p),
+        ficha: r == null ? null : (context) => pedirFicha(context, ajustes, [(r.ids.first, r.nombre)]),
         abrirOtra: () => elegir(nav, cambiar: true),
         metronomo: metronomo,
         concierto: concierto,

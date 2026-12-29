@@ -150,10 +150,12 @@ void main() {
     a.ponerFicha(claro, Ficha(otros: 'Moonlight', compositor: 'Beethoven', favorita: true));
     a.ponerCopia(Reciente([claro], 'Claro de luna.pdf'), Copia(doc('Beethoven/Claro de luna - Anotada 2026-12-28.pdf'), 'x', '2026-12-28'));
     a.ponerEscrito([claro], 'Aquí más despacio');
-    expect(ver((_) {}, t: 'moonlight'), ['Claro de luna.pdf']);
+    // La copia anotada comparte la ficha del original.
+    const conCopia = ['Claro de luna - Anotada 2026-12-28.pdf', 'Claro de luna.pdf'];
+    expect(ver((_) {}, t: 'moonlight'), conCopia);
     expect(ver((_) {}, t: 'mas DESPACIO'), ['Claro de luna.pdf']);
-    expect(ver((f) => f.favoritas = true), ['Claro de luna.pdf']);
-    expect(ver((f) => f.compositor = 'beethoven'), ['Claro de luna.pdf']);
+    expect(ver((f) => f.favoritas = true), conCopia);
+    expect(ver((f) => f.compositor = 'beethoven'), conCopia);
     expect(ver((f) => f.anotadas = Anotadas.con).length, 2);
 
     Future<List<List<String>>> rep(Set<Criterio> c) async => [
@@ -217,7 +219,7 @@ void main() {
     await esperar(t);
     await t.tap(find.text('Buscar'));
     await esperar(t);
-    final casilla = find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Nombre, compositor…');
+    final casilla = find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Nombre, autor…');
     // Con tan poco alto, las opciones no van al lado: quitarían sitio.
     expect(find.text('Qué enseñar'), findsNothing);
     t.view.viewInsets = const FakeViewPadding(bottom: 245);
@@ -235,7 +237,7 @@ void main() {
     expect(campo.textEditingValue.text, 'vals');
   });
 
-  final caja = find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Nombre, compositor…');
+  final caja = find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Nombre, autor…');
   for (final (n, s) in const [('movil', Size(360, 740)), ('tableta', Size(1280, 800)), ('tumbado', Size(740, 360))]) {
     testWidgets('la pantalla en $n', (t) async {
       t.view.physicalSize = s;
@@ -297,7 +299,7 @@ void main() {
       await esperar(t);
       await t.tap(find.text('Ficha…'));
       await esperar(t);
-      await t.enterText(find.widgetWithText(TextField, 'Compositor'), 'Pascual Marquina');
+      await t.enterText(find.widgetWithText(TextField, 'Autor'), 'Pascual Marquina');
       await foto(t, 'b5-$n');
       await t.ensureVisible(find.text('Favorita'));
       await t.tap(find.text('Favorita'));

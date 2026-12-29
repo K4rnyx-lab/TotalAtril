@@ -13,24 +13,31 @@ enum Columna {
   tipo('Tipo', 72, 54),
   tamano('Tamaño', 92, 90, derecha: true),
   fecha('Fecha', 104, 68, derecha: true),
-  compositor('Compositor', 140, 96),
-  instrumento('Instrumento', 120, 100),
-  genero('Género', 110, 74);
+  compositor('Autor', 140, 96, deFicha: true),
+  instrumento('Instrumento', 120, 100, deFicha: true),
+  genero('Estilo', 110, 74, deFicha: true),
+  tonalidad('Tonalidad', 116, 86, deFicha: true),
+  dificultad('Dificultad', 112, 86, deFicha: true),
+  duracion('Duración', 100, 78, derecha: true, deFicha: true);
 
-  const Columna(this.titulo, this.ancho, this.justo, {this.derecha = false});
+  const Columna(this.titulo, this.ancho, this.justo, {this.derecha = false, this.deFicha = false});
   final String titulo;
   final double ancho, justo;
+
+  /// En una tabla, lo menos con lo que se lee: una fecha entera, o el título con la flecha del orden.
+  double get estrecha => switch (this) { fecha => 86, _ => deFicha ? justo + 20 : justo };
   final bool derecha;
+
+  /// Sale de lo apuntado en la ficha, no del archivo.
+  final bool deFicha;
 }
 
 /// Lo que hay en cada lista antes de tocar nada. «Nombre» va siempre la primera y no se quita.
 const columnasDe = {
-  'carpeta': ([Columna.tipo, Columna.tamano, Columna.fecha], <Columna>{}),
-  'buscar': (
-    [Columna.lugar, Columna.tipo, Columna.tamano, Columna.fecha, Columna.compositor, Columna.instrumento, Columna.genero],
-    {Columna.compositor, Columna.instrumento, Columna.genero}
-  ),
+  'carpeta': ([Columna.tipo, Columna.tamano, Columna.fecha, ..._deFicha], {..._deFicha}),
+  'buscar': ([Columna.lugar, Columna.tipo, Columna.tamano, Columna.fecha, ..._deFicha], {..._deFicha}),
 };
+const _deFicha = [Columna.compositor, Columna.instrumento, Columna.genero, Columna.tonalidad, Columna.dificultad, Columna.duracion];
 
 /// Cómo se han dejado las columnas de una lista.
 class Disposicion {
@@ -49,9 +56,17 @@ class Disposicion {
   /// Las que se ven, con su ancho. Si no caben, se estrechan todas: a los lados no hay que desplazarse.
   List<(Columna, double)> reparto(double disponible) {
     final l = visibles, suma = l.fold(0.0, (n, c) => n + ancho(c)), hay = disponible - nombreMenor;
-    final k = suma > hay && suma > 0 ? (hay / suma).clamp(0.2, 1.0) : 1.0;
-    return [for (final c in l) (c, ancho(c) * k)];
+    if (suma <= hay || suma == 0) return [for (final c in l) (c, ancho(c))];
+    // Se quita primero lo que a cada una le sobra.
+    double menos(Columna c) => ancho(c) < c.estrecha ? ancho(c) : c.estrecha;
+    final justas = l.fold(0.0, (n, c) => n + menos(c));
+    if (justas > hay) return [for (final c in l) (c, ancho(c) * (hay / suma).clamp(0.2, 1.0))];
+    final k = (hay - justas) / (suma - justas);
+    return [for (final c in l) (c, menos(c) + (ancho(c) - menos(c)) * k)];
   }
+
+  /// Si caben en una tabla sin partir lo escrito. Si no, se ponen debajo del nombre, como en un móvil.
+  bool cabe(double disponible) => visibles.fold(nombreMenor, (n, c) => n + c.estrecha) <= disponible;
 
   Disposicion ver(Columna c, bool si) => Disposicion(orden, si ? ({...ocultas}..remove(c)) : {...ocultas, c}, anchos);
   Disposicion con(Columna c, double ancho) => Disposicion(orden, ocultas, {...anchos, c: ancho.clamp(menor, mayor).toDouble()});
@@ -72,9 +87,12 @@ class Disposicion {
     List<Columna> de(Object? l) => [if (l is List) for (final x in l.toSet()) if (por[x] case final c? when n.orden.contains(c)) c];
     final orden = de(j['orden']);
     return Disposicion(
-      // Las que se añadan en otra versión, al final.
+      // Las que se añadan en otra versión, al final y como vengan de fábrica.
       [...orden, for (final c in n.orden) if (!orden.contains(c)) c],
-      {if (j['ocultas'] is List) ...de(j['ocultas']) else ...n.ocultas},
+      {
+        if (j['ocultas'] is List) ...de(j['ocultas']) else ...n.ocultas,
+        for (final c in n.ocultas) if (!orden.contains(c)) c,
+      },
       {
         if (j['anchos'] case final Map<dynamic, dynamic> m)
           for (final MapEntry(:key, :value) in m.entries)
@@ -170,6 +188,32 @@ class Titulos extends StatelessWidget {
 
     return Row(children: [titulo(Columna.nombre, null), for (final (c, w) in columnas) titulo(c, w)]);
   }
+}
+
+/// Donde no caben los títulos: por cuál se ordena, y al tocarlo, los demás.
+class OrdenarPor extends StatelessWidget {
+  const OrdenarPor({super.key, required this.columnas, required this.orden, required this.alReves, required this.alOrdenar});
+  final List<Columna> columnas;
+  final Columna orden;
+  final bool alReves;
+  final ValueChanged<Columna> alOrdenar;
+
+  @override
+  Widget build(BuildContext context) => BotonMenu<Columna>(
+        tooltip: 'Ordenar',
+        onSelected: alOrdenar,
+        itemBuilder: (_) => [
+          for (final c in [Columna.nombre, ...columnas]) CheckedPopupMenuItem(value: c, checked: c == orden, child: Text(c.titulo)),
+        ],
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(alReves ? Icons.arrow_downward : Icons.arrow_upward, size: 16),
+            const SizedBox(width: 4),
+            Text(orden.titulo, style: Theme.of(context).textTheme.labelLarge),
+          ]),
+        ),
+      );
 }
 
 double anchoJusto(BuildContext context, Columna c, Iterable<String> textos) {
@@ -342,8 +386,9 @@ Future<void> elegirColumnas(BuildContext context, Ajustes ajustes, String lista,
         listenable: ajustes,
         builder: (d, _) {
           final x = ajustes.columnas(lista), t = Theme.of(d), alto = MediaQuery.sizeOf(d).height;
-          // En un móvil tumbado, las filas más juntas: que no haya que desplazarse.
-          final fila = ((alto - 190) / (x.orden.length + 1)).clamp(27.0, 46.0);
+          // En un móvil tumbado, los botones al lado y las filas más juntas: que no haya que desplazarse.
+          final bajo = alto < 480;
+          final fila = ((alto - (bajo ? 80 : 190)) / (x.orden.length + 1)).clamp(24.0, 46.0);
           void poner(Disposicion n) => ajustes.ponerColumnas(lista, n);
           void llevar(int i, int d) {
             final l = [...x.orden], c = l.removeAt(i);
@@ -353,15 +398,24 @@ Future<void> elegirColumnas(BuildContext context, Ajustes ajustes, String lista,
           Widget boton(IconData i, String t, VoidCallback? f) => IconButton(
               tooltip: t, onPressed: f, icon: Icon(i, size: 20), padding: EdgeInsets.zero, constraints: BoxConstraints.tightFor(width: 38, height: fila),
               style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap));
+          final botones = [
+            TextButton(onPressed: () => poner(Disposicion.normal(lista)), child: const Text('Lo normal')),
+            if (textos != null)
+              TextButton(
+                  onPressed: () => poner(x.visibles.fold(x, (n, c) => n.con(c, anchoJusto(context, c, textos(c))))),
+                  child: const Text('Ajustar anchos')),
+            FilledButton(onPressed: () => Navigator.pop(d), child: const Text('Listo')),
+          ];
           return AlertDialog(
             insetPadding: const EdgeInsets.all(12),
             titlePadding: const EdgeInsets.fromLTRB(20, 14, 20, 4),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-            title: const Text('Columnas'),
+            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: bajo ? 8 : 0),
+            title: bajo ? null : const Text('Columnas'),
             content: SizedBox(
-              width: 340,
+              width: bajo ? 340 + 170 : 340,
               height: fila * (x.orden.length + 1),
-              child: Column(children: [
+              child: Row(children: [
+                Expanded(child: Column(children: [
                 SizedBox(
                   height: fila,
                   child: Row(children: [
@@ -399,17 +453,20 @@ Future<void> elegirColumnas(BuildContext context, Ajustes ajustes, String lista,
                     ],
                   ),
                 ),
+                ])),
+                if (bajo)
+                  SizedBox(
+                    width: 170,
+                    child: Column(children: [
+                      Padding(padding: const EdgeInsets.only(top: 8), child: Text('Columnas', style: t.textTheme.titleLarge)),
+                      const Spacer(),
+                      for (final b in botones) Padding(padding: const EdgeInsets.only(bottom: 8), child: b),
+                    ]),
+                  ),
               ]),
             ),
             actionsPadding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-            actions: [
-              TextButton(onPressed: () => poner(Disposicion.normal(lista)), child: const Text('Lo normal')),
-              if (textos != null)
-                TextButton(
-                    onPressed: () => poner(x.visibles.fold(x, (n, c) => n.con(c, anchoJusto(context, c, textos(c))))),
-                    child: const Text('Ajustar anchos')),
-              FilledButton(onPressed: () => Navigator.pop(d), child: const Text('Listo')),
-            ],
+            actions: bajo ? null : botones,
           );
         },
       ),

@@ -459,7 +459,7 @@ class _InicioState extends State<Inicio> {
               dense: true,
               leading: const Dibujo('books'),
               title: Text(c.nombre, maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodyLarge),
-              subtitle: Text(cuantas(c.piezas.length)),
+              subtitle: Text(cuantasYDuran(c, _ajustes)),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => _verColeccion(c),
             ),

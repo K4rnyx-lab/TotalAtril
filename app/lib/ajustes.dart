@@ -416,6 +416,7 @@ class Ajustes extends ChangeNotifier {
   Copia? copiaDe(Reciente r) => _copias[r.clave];
   void ponerCopia(Reciente r, Copia? c) {
     _anotados = null;
+    _originales = null;
     _copias.remove(r.clave);
     if (c != null) _copias[r.clave] = c;
     if (_copias.length > 3000) _copias.remove(_copias.keys.first);
@@ -426,12 +427,22 @@ class Ajustes extends ChangeNotifier {
 
   /// Por el archivo, sin importar por qué carpeta se llegó a él.
   final Map<String, Ficha> _fichas = {};
-  Ficha? ficha(String id) => _fichas[claveArchivo(id)];
+  Ficha? ficha(String id) => _fichas[_claveFicha(id)];
   Iterable<Ficha> get fichas => _fichas.values;
   void ponerFicha(String id, Ficha f) {
-    f.vacia ? _fichas.remove(claveArchivo(id)) : _fichas[claveArchivo(id)] = f;
+    final k = _claveFicha(id);
+    f.vacia ? _fichas.remove(k) : _fichas[k] = f;
     _cambio();
   }
+
+  /// La copia anotada tiene la ficha de su original, si no se le puso una aparte.
+  String _claveFicha(String id) {
+    final k = claveArchivo(id);
+    if (_fichas.containsKey(k)) return k;
+    return (_originales ??= {for (final MapEntry(:key, :value) in _copias.entries) claveArchivo(value.id): claveArchivo(key.split('\n').first)})[k] ?? k;
+  }
+
+  Map<String, String>? _originales;
 
   /// Los textos escritos encima de cada partitura, del original y de su copia.
   final Map<String, String> _escritos = {};
@@ -662,6 +673,7 @@ class Ajustes extends ChangeNotifier {
       if (!u.carpeta && mismoArchivo(u.id, antes)) ubicaciones[i] = Ubicacion(trasRenombrar(u.id, antes, ahora.id), u.nombre, carpeta: false);
     }
     _anotados = null;
+    _originales = null;
     _cambio();
   }
 

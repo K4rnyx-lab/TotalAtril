@@ -12,6 +12,7 @@ import 'inicio_test.dart' show esperar, foto, hastaVer, poner;
 void main() {
   setUpAll(cargarFuentes);
 
+  const ficha = ['compositor', 'instrumento', 'genero', 'tonalidad', 'dificultad', 'duracion'];
   test('orden, anchos y lo dañado', () {
     var d = Disposicion.normal('buscar');
     expect(d.visibles, [Columna.lugar, Columna.tipo, Columna.tamano, Columna.fecha]);
@@ -21,7 +22,7 @@ void main() {
     expect(d.mover(Columna.tamano, Columna.nombre, antes: true).visibles.first, Columna.tamano);
     expect(Disposicion.leer('buscar', d.json).json, d.json);
     expect(Disposicion.leer('carpeta', {'orden': ['x', 'fecha', 'fecha', 'lugar'], 'ocultas': 3, 'anchos': {'tipo': 'a', 'fecha': 9999}}).json, {
-      'orden': ['fecha', 'tipo', 'tamano'], 'ocultas': <String>[], 'anchos': {'fecha': Disposicion.mayor}, //
+      'orden': ['fecha', 'tipo', 'tamano', ...ficha], 'ocultas': ficha, 'anchos': {'fecha': Disposicion.mayor}, //
     });
     // Nunca más de lo que cabe.
     final r = d.con(Columna.lugar, 600).reparto(700);
@@ -104,7 +105,7 @@ void main() {
       await foto(t, 'col_ventana_$n');
       await t.tap(find.byTooltip('Subir Fecha'));
       await t.pumpAndSettle();
-      expect(a.columnas('carpeta').orden, [Columna.tipo, Columna.fecha, Columna.tamano]);
+      expect(a.columnas('carpeta').orden.take(3), [Columna.tipo, Columna.fecha, Columna.tamano]);
       await t.tap(find.text('Listo'));
       await t.pumpAndSettle();
       expect(t.takeException(), isNull);
