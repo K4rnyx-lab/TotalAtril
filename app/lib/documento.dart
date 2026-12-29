@@ -55,7 +55,7 @@ abstract class Documento {
       final n = _nombre(rutas.first);
       return DocumentoPdf(n, await colaPdf.hacer(() => PdfDocument.openFile(rutas.first)));
     }
-    if (rutas.any(esPdf)) {
+    if (rutas.length > 1 && rutas.any(esPdf)) {
       throw const FormatException('Elige un solo PDF, o varias imágenes sin ningún PDF.');
     }
     if (rutas.any(esLetra)) {
@@ -66,10 +66,12 @@ abstract class Documento {
 
   /// Por el contenido: en Android el selector puede dar nombres sin extensión.
   static Future<bool> parecePdf(String ruta) async {
-    if (esPdf(ruta)) return true;
     final f = await File(ruta).open();
     try {
-      return String.fromCharCodes(await f.read(5)) == '%PDF-';
+      final b = await f.read(5), t = String.fromCharCodes(b);
+      // Una foto que se llama «.pdf» sigue siendo una foto.
+      if (t.startsWith('\xff\xd8') || t.startsWith('\x89PNG')) return false;
+      return esPdf(ruta) || t == '%PDF-';
     } finally {
       await f.close();
     }

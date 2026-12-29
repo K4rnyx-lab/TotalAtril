@@ -89,13 +89,20 @@ class _Recta {
 /// Las esquinas de la hoja (arriba izquierda, arriba derecha, abajo derecha y abajo izquierda), de 0 a 1. null si no se ve clara.
 /// Basta con una foto pequeña, de unos 640 puntos de largo.
 List<Offset>? buscarHoja(Uint8List rgba, int w, int h) {
+  final largo = math.max(w, h);
+  // Borrando mucho se quitan las notas gordas; borrando poco se conserva una funda o una mesa que asoma apenas.
+  final a = _buscarHoja(rgba, w, h, math.max(4, largo ~/ 70)), b = _buscarHoja(rgba, w, h, math.max(3, largo ~/ 128));
+  return a == null || b != null && b.$2 > a.$2 * 1.05 ? b?.$1 : a.$1;
+}
+
+/// [r]: lo que se borra de lo escrito.
+(List<Offset>, double)? _buscarHoja(Uint8List rgba, int w, int h, int r) {
   // El canal más flojo: el papel blanco los tiene todos altos y una mesa de madera, no.
   var g = Uint8List(w * h);
   for (var i = 0, k = 0; i < g.length; i++, k += 4) {
     g[i] = math.min(rgba[k], math.min(rgba[k + 1], rgba[k + 2]));
   }
   // Se borra lo escrito: si no, los pentagramas parecerían bordes.
-  final r = math.max(4, math.max(w, h) ~/ 70);
   g = _extremo(_extremo(g, w, h, r, true), w, h, r, false);
   g = _media(g, w, h, 2);
 
@@ -180,6 +187,26 @@ List<Offset>? buscarHoja(Uint8List rgba, int w, int h) {
     return si / (n - 1);
   }
 
+  /// Cuánto de lo que hay entre las cuatro esquinas parece el mismo papel: ni la mesa, ni la funda, ni la ropa de alrededor.
+  double papel(List<Offset> q) {
+    const n = 14;
+    final v = <int>[], cerca = <int>[];
+    for (var j = 0; j <= n; j++) {
+      for (var i = 0; i <= n; i++) {
+        final p = Offset.lerp(Offset.lerp(q[0], q[1], 0.02 + i * 0.96 / n), Offset.lerp(q[3], q[2], 0.02 + i * 0.96 / n), 0.02 + j * 0.96 / n)!;
+        final x = p.dx.round().clamp(0, w - 1), y = p.dy.round().clamp(0, h - 1);
+        v.add(g[y * w + x]);
+        cerca.add(math.max(gx[y * w + x].abs(), gy[y * w + x].abs()));
+      }
+    }
+    final medio = ([...v]..sort())[v.length ~/ 2];
+    var si = 0;
+    for (var k = 0; k < v.length; k++) {
+      if (v[k] > medio * 0.55 && v[k] < medio * 1.7 && cerca[k] < corte) si++;
+    }
+    return si / v.length;
+  }
+
   var nota = 0.0;
   List<Offset>? mejor;
   List<_Recta>? suyas;
@@ -203,8 +230,15 @@ List<Offset>? buscarHoja(Uint8List rgba, int w, int h) {
           if (izq < 0.4) continue;
           final der = apoyo(de, p1, p2), aba = apoyo(ab, p3, p2);
           if (der < 0.4 || aba < 0.4) continue;
-          final q = [p0, p1, p2, p3], n = (arriba + izq + der + aba) / 4 * math.pow(_area(q) / (w * h), 0.35);
-          if (n > nota && _area(q) > w * h * 0.12) {
+          final q = [p0, p1, p2, p3], area = _area(q) / (w * h);
+          if (area < 0.12) continue;
+          var n = (arriba + izq + der + aba) / 4 * math.pow(area, 0.35);
+          // Entre dos parecidas, la que tenga forma de hoja (A4 y similares).
+          final r = proporcion(q, w, h), a4 = (r < 1 ? 1 / r : r) / math.sqrt2 - 1;
+          n *= 1 + 0.2 * math.exp(-a4 * a4 * 60);
+          if (n <= nota) continue;
+          n *= math.pow(papel(q), 3);
+          if (n > nota) {
             nota = n;
             mejor = q;
             suyas = [ar, de, ab, iz];
@@ -225,9 +259,9 @@ List<Offset>? buscarHoja(Uint8List rgba, int w, int h) {
   final fin = [for (var k = 0; k < 4; k++) finas[k].cruce(finas[(k + 3) % 4]) ?? mejor[k]];
   // Un pelo hacia dentro, para que no asome la mesa.
   final centro = fin.reduce((a, b) => a + b) / 4;
-  return [
+  return ([
     for (final p in fin.map((p) => Offset.lerp(p, centro, 0.006)!)) Offset(((p.dx + 0.5) / w).clamp(0, 1), ((p.dy + 0.5) / h).clamp(0, 1)),
-  ];
+  ], nota);
 }
 
 double _area(List<Offset> q) {
@@ -383,7 +417,10 @@ Puntos enderezar(Uint8List rgba, int w, int h, List<Offset> esquinas, Aspecto as
     }
   }
   final p = Puntos(sw, sh, canales, out);
-  if (aspecto != Aspecto.foto) _blanquear(p, aspecto, limpieza);
+  if (aspecto != Aspecto.foto) {
+    _blanquear(p, aspecto, limpieza);
+    _quitarMesa(p);
+  }
   return p;
 }
 
@@ -460,6 +497,48 @@ void _blanquear(Puntos p, Aspecto aspecto, Limpieza l) {
         final v = (p.datos[i] * fila[c][x] - negro) * e;
         p.datos[i] = v <= 0 ? 0 : v >= 255 ? 255 : v.toInt();
       }
+    }
+  }
+}
+
+/// Si asoma la mesa por un lado (la hoja se salía un poco de la foto, o no es del todo recta), esa cuña negra pasa a blanco. Solo lo
+/// que está pegado al borde, seguido y estrecho: una línea de pentagrama que llegue hasta el borde no se toca.
+void _quitarMesa(Puntos p) {
+  final w = p.ancho, h = p.alto, n = p.canales, d = p.datos;
+  for (final (inicio, dentro, paso, fondo, largo) in [
+    (0, 1, w, w, h), (w - 1, -1, w, w, h), (0, w, 1, h, w), ((h - 1) * w, -w, 1, h, w), //
+  ]) {
+    int luz(int i) {
+      var v = d[i * n];
+      for (var c = 1; c < n; c++) {
+        if (d[i * n + c] > v) v = d[i * n + c];
+      }
+      return v;
+    }
+
+    final tope = fondo * 6 ~/ 100, minimo = largo * 2 ~/ 100;
+    var desde = -1;
+    for (var k = 0; k <= largo; k++) {
+      if (k < largo && luz(inicio + k * paso + 2 * dentro) < 120) {
+        if (desde < 0) desde = k;
+        continue;
+      }
+      if (desde >= 0 && k - desde >= minimo) {
+        final mas = math.max(6, largo ~/ 50);
+        for (var j = math.max(0, desde - mas); j < math.min(largo, k + mas); j++) {
+          var x = 0, claros = 0;
+          while (x < tope && claros < 4) {
+            claros = luz(inicio + j * paso + x * dentro) > 215 ? claros + 1 : 0;
+            x++;
+          }
+          if (claros < 4) continue;
+          for (var y = 0; y < x; y++) {
+            final i = (inicio + j * paso + y * dentro) * n;
+            d.fillRange(i, i + n, 255);
+          }
+        }
+      }
+      desde = -1;
     }
   }
 }

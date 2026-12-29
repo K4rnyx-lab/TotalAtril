@@ -49,6 +49,7 @@ void main() {
   late Ajustes a;
   Reciente? sale;
   setUp(() {
+    // La carpeta del taller no se borra al salir.
     d = Directory.systemTemp.createTempSync('cam');
     Directory('${d.path}/sale').createSync();
     Taller.base = Directory('${d.path}/taller');
@@ -141,6 +142,9 @@ void main() {
       await pasa(t);
       await foto(t, 'ca_${n}_esquinas');
       await g.up();
+      // Y el lado de la izquierda, entero.
+      await t.timedDragFrom(t.getCenter(find.byType(PantallaEsquinas)) - Offset(z.shortestSide * 0.3, 0), const Offset(12, 30), const Duration(milliseconds: 200));
+      await pasa(t);
       await tocar(t, find.text('Aceptar'));
       await listas(t, 2);
       expect(find.text('A mano'), findsOneWidget);
@@ -207,12 +211,18 @@ void main() {
       v.apuntar(foto: y);
     });
     await abrir(t, []);
-    await hasta(t, () => find.text('Quedaron 2 hojas sin guardar').evaluate().isNotEmpty);
-    await foto(t, 'ca_quedaron');
-    await tocar(t, find.text('Seguir'));
     await listas(t, 2);
+    // Al salir y volver, también al guardar, siguen ahí hasta que se vacíe.
     await tocar(t, find.byType(BackButton));
-    await tocar(t, find.text('Salir'));
+    await tocar(t, find.text('ir'));
+    await listas(t, 2);
+    await guardar(t);
+    await tocar(t, find.text('ir'));
+    await listas(t, 2);
+    await foto(t, 'ca_quedaron');
+    await tocar(t, find.text('Vaciar'));
+    await tocar(t, find.text('Vaciar').last);
+    expect(find.text('Hacer foto'), findsOneWidget);
     await hasta(t, () => Directory('${d.path}/taller').listSync().isEmpty);
   });
 

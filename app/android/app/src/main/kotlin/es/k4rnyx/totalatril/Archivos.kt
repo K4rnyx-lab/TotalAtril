@@ -364,15 +364,7 @@ class Archivos(private val actividad: Activity) {
         }
         val uris = archivos.map { FileProvider.getUriForFile(actividad, "${actividad.packageName}.compartir", it) }
         val tipos = archivos.map { f ->
-            when (f.extension.lowercase()) {
-                "pdf" -> PDF
-                "jpg", "jpeg" -> "image/jpeg"
-                "docx" -> DOCX
-                "doc" -> "application/msword"
-                "txt", "cho", "chopro", "crd" -> "text/plain"
-                "png", "webp", "bmp", "gif" -> "image/${f.extension.lowercase()}"
-                else -> "*/*"
-            }
+            tipoDe(f.name) ?: "*/*"
         }.distinct()
         val intento = Intent(if (uris.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE).apply {
             type = tipos.singleOrNull() ?: if (tipos.all { it.startsWith("image/") }) "image/*" else "*/*"
@@ -470,9 +462,19 @@ class Archivos(private val actividad: Activity) {
             ?: throw IllegalStateException("No se puede crear la carpeta «$nombre» en ese sitio.")
     }
 
+    private fun tipoDe(nombre: String): String? = when (val x = nombre.substringAfterLast('.', "").lowercase()) {
+        "pdf" -> PDF
+        "jpg", "jpeg" -> "image/jpeg"
+        "docx" -> DOCX
+        "doc" -> "application/msword"
+        "txt", "cho", "chopro", "crd" -> "text/plain"
+        "png", "webp", "bmp", "gif" -> "image/$x"
+        else -> null
+    }
+
     /** Un archivo nuevo. Si ya hay uno con ese nombre no se toca: Android le pone un número a este. */
     private fun guardarEn(local: File, carpeta: Uri, nombre: String): Map<String, String> {
-        val u = DocumentsContract.createDocument(resolver, documentoDe(carpeta), PDF, nombre)
+        val u = DocumentsContract.createDocument(resolver, documentoDe(carpeta), tipoDe(nombre) ?: "application/octet-stream", nombre)
             ?: throw IllegalStateException("No se puede guardar en esa carpeta.")
         try {
             escribir(local, u)

@@ -24,7 +24,7 @@ void main() {
   final bien = (jsonDecode(File('test/fotos/esquinas.json').readAsStringSync()) as Map).map(
       (k, v) => MapEntry('$k', [for (final p in v as List) ui.Offset((p as List)[0] / 1200 as double, p[1] / 1600 as double)]));
 
-  for (final n in ['madera', 'negra', 'clara', 'oscura', 'cortada', 'igual', 'tumbada']) {
+  for (final n in ['madera', 'negra', 'clara', 'oscura', 'cortada', 'igual', 'tumbada', 'funda']) {
     test('la hoja de «$n»', () async {
       final f = File('test/fotos/$n.jpg').readAsBytesSync();
       final (d, w, h) = await leer(f, 640);
@@ -46,6 +46,14 @@ void main() {
       print('$n: ${(peor * 100).toStringAsFixed(2)} %, buscar $ms ms, enderezar ${t.elapsedMilliseconds} ms, ${s.ancho} × ${s.alto}');
       if (cap != null) File('$cap/li_$n.png').writeAsBytesSync(aPng(s));
       if (n == 'cortada') return expect(peor, lessThan(0.03));
+      if (n == 'funda') {
+        expect(peor, lessThan(0.03)); // se sale de la foto por la izquierda
+        // No asoma la funda por ningún lado.
+        for (var y = 0; y < s.alto; y += 3) {
+          expect([s.datos[y * s.ancho + 2], s.datos[(y + 1) * s.ancho - 3]], everyElement(greaterThan(150)), reason: 'fila $y');
+        }
+        return;
+      }
       expect(peor, lessThan(0.008));
       expect(s.alto / s.ancho, closeTo(n == 'tumbada' ? 1 / math.sqrt2 : math.sqrt2, 0.002));
       // El papel, blanco; lo escrito, negro.

@@ -55,7 +55,6 @@ class PantallaEscanearState extends State<PantallaEscanear> {
   List<Hoja> get _hojas => _taller?.hojas ?? const [];
   Hoja? get _esta => _hojas.isEmpty ? null : _hojas[_ver.clamp(0, _hojas.length - 1)];
   int _ver = 0;
-  bool _guardadas = true;
   late final _paginas = PageController();
 
   @override
@@ -71,10 +70,7 @@ class PantallaEscanearState extends State<PantallaEscanear> {
     _busca?.cerrar();
     unawaited(_conexion?.cancelar());
     _paginas.dispose();
-    if (_taller case final t?) {
-      t.olvidar();
-      unawaited(_cola.hacer(() => t.dir.delete(recursive: true)).then((_) {}, onError: (_) {}));
-    }
+    _taller?.apuntar();
     super.dispose();
   }
 
@@ -87,27 +83,7 @@ class PantallaEscanearState extends State<PantallaEscanear> {
     final t = await Taller.pendiente();
     if (t == null) return;
     if (!mounted || _taller != null) return;
-    final n = t.hojas.length;
-    final si = await dialogo<bool>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: Text(n == 1 ? 'Quedó una hoja sin guardar' : 'Quedaron $n hojas sin guardar'),
-        content: const Text('La aplicación se cerró antes de guardarlas. ¿Sigues con ellas?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Descartarlas')),
-          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Seguir')),
-        ],
-      ),
-    );
-    if (si == null || !mounted || _taller != null) return;
-    if (!si) {
-      await t.dir.delete(recursive: true);
-      return;
-    }
-    setState(() {
-      _taller = t;
-      _guardadas = false;
-    });
+    setState(() => _taller = t);
     for (final h in t.hojas) {
       unawaited(_hacer(h));
     }
@@ -116,7 +92,6 @@ class PantallaEscanearState extends State<PantallaEscanear> {
   Future<void> _anadir(Hoja h) async {
     setState(() {
       _hojas.add(h);
-      _guardadas = false;
     });
     _taller!.apuntar();
     _ir(_hojas.length - 1);
@@ -195,7 +170,6 @@ class PantallaEscanearState extends State<PantallaEscanear> {
   void _cambiar(void Function(Hoja) f, String que) {
     final h = _esta;
     if (h == null) return setState(() {});
-    _guardadas = false;
     f(h);
     unawaited(_hacer(h));
     final otras = _hojas.where((x) => x != h && x.esFoto == h.esFoto).toList();
@@ -328,9 +302,23 @@ class PantallaEscanearState extends State<PantallaEscanear> {
     setState(() {
       _hojas.removeAt(i);
       _ver = math.max(0, math.min(_ver, _hojas.length - 1));
-      _guardadas = _hojas.isEmpty;
     });
     _taller?.apuntar();
+  }
+
+  Future<void> _vaciar() async {
+    final n = _hojas.length;
+    if (!await confirmar(context, '¿Vaciar el escáner?',
+            '${n == 1 ? 'Se quita la hoja' : 'Se quitan las $n hojas'} de aquí. Lo que hayas guardado no se toca.', 'Vaciar') ||
+        !mounted) {
+      return;
+    }
+    final t = _taller;
+    setState(() {
+      _taller = null;
+      _ver = 0;
+    });
+    if (t != null) unawaited(_cola.hacer(() => t.dir.delete(recursive: true)).then((_) {}, onError: (_) {}));
   }
 
   void _mover(int d) {
@@ -338,7 +326,6 @@ class PantallaEscanearState extends State<PantallaEscanear> {
     if (j < 0 || j >= _hojas.length) return;
     setState(() {
       _hojas.insert(j, _hojas.removeAt(i));
-      _guardadas = false;
     });
     _taller?.apuntar();
     _ir(j);
@@ -374,7 +361,6 @@ class PantallaEscanearState extends State<PantallaEscanear> {
         final num = l.length == 1 ? '' : ' ${'${i + 1}'.padLeft(cifras, '0')}';
         guardadas.add(await widget.archivos.guardarEn(r, _a.escaneadas!.id, '$n$num.${f.extension}'));
       }
-      _guardadas = true;
       if (!mounted) return;
       Navigator.pop(context, Reciente([for (final e in guardadas) e.id], guardadas.length == 1 ? guardadas.first.nombre : n));
     } catch (e) {
@@ -538,7 +524,7 @@ class PantallaEscanearState extends State<PantallaEscanear> {
         Campo('Bordes', const ['Automáticos', 'Toda la imagen', 'A mano'][bordes], const [
           (0, 'Automáticos', 'La aplicación busca la hoja'),
           (1, 'Toda la imagen', 'Sin recortar'),
-          (2, 'A mano…', 'Arrastrando las esquinas'),
+          (2, 'A mano…', 'Arrastrando los lados o las esquinas'),
         ], bordes, h == null || h.ancho == 0
             ? null
             : (int x) {
@@ -689,8 +675,16 @@ class PantallaEscanearState extends State<PantallaEscanear> {
       );
     }
     final i = _ver.clamp(0, _hojas.length - 1);
-    Widget boton(IconData d, String n, VoidCallback? f) =>
-        IconButton(tooltip: n, visualDensity: VisualDensity.compact, onPressed: _guardando ? null : f, icon: Icon(d));
+    Widget boton(IconData d, String n, VoidCallback? f, [String? pone]) => pone == null
+        ? IconButton(tooltip: n, visualDensity: VisualDensity.compact, onPressed: _guardando ? null : f, icon: Icon(d))
+        : Tooltip(
+            message: n,
+            child: TextButton(
+              style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4), minimumSize: const Size(56, 50), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+              onPressed: _guardando ? null : f,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [Icon(d, size: 22), Text(pone, style: t.textTheme.labelSmall)]),
+            ),
+          );
     return Column(children: [
       Expanded(
         child: PageView.builder(
@@ -722,44 +716,34 @@ class PantallaEscanearState extends State<PantallaEscanear> {
         ),
       ),
       SizedBox(
-        height: 40,
+        height: 52,
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Row(children: [
             boton(Icons.chevron_left, 'Anterior', i > 0 ? () => _ir(i - 1) : null),
             Text(_escaneando ? 'Escaneando… ${_cuantas(_hojas.length)}' : '${i + 1} de ${_hojas.length}', style: t.textTheme.bodyMedium),
             boton(Icons.chevron_right, 'Siguiente', i < _hojas.length - 1 ? () => _ir(i + 1) : null),
-            const SizedBox(width: 12),
-            if (!_camara) boton(Icons.auto_fix_high, 'Mejorar la hoja', _escaneando ? null : _mejorar),
+            const SizedBox(width: 6),
+            if (!_camara) boton(Icons.auto_fix_high, 'Mejorar la hoja', _escaneando ? null : _mejorar, 'Mejorar'),
             boton(Icons.rotate_right, 'Girar la hoja', () => setState(() {
                   _hojas[i].giro = (_hojas[i].giro + 1) % 4;
-                  _guardadas = false;
                   _taller?.apuntar();
-                })),
-            boton(Icons.arrow_back, 'Moverla antes', i > 0 && !_escaneando ? () => _mover(-1) : null),
-            boton(Icons.arrow_forward, 'Moverla después', i < _hojas.length - 1 && !_escaneando ? () => _mover(1) : null),
-            boton(Icons.delete_outline, 'Quitar la hoja', _escaneando ? null : _quitar),
+                }), 'Girar'),
+            boton(Icons.arrow_back, 'Moverla antes', i > 0 && !_escaneando ? () => _mover(-1) : null, 'Antes'),
+            boton(Icons.arrow_forward, 'Moverla después', i < _hojas.length - 1 && !_escaneando ? () => _mover(1) : null, 'Después'),
+            boton(Icons.delete_outline, 'Quitar la hoja', _escaneando ? null : _quitar, 'Quitar'),
+            boton(Icons.layers_clear_outlined, 'Quitar todas las hojas y empezar de nuevo', _escaneando ? null : _vaciar, 'Vaciar'),
           ]),
         ),
       ),
     ]);
   }
 
-  Future<void> _salir() async {
-    final nav = Navigator.of(context);
-    if (await confirmar(context, '¿Salir sin guardar?',
-        '${_hojas.length == 1 ? 'Se perderá la hoja captada' : 'Se perderán las ${_hojas.length} hojas captadas'}.', 'Salir')) {
-      _guardadas = true;
-      nav.pop();
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
     return PopScope(
-      canPop: _guardadas || _hojas.isEmpty,
-      onPopInvokedWithResult: (ya, _) => ya ? null : unawaited(_salir()),
+      canPop: !_guardando,
       child: LayoutBuilder(builder: (context, z) {
         final lado = _lado = z.maxWidth >= 600 && z.maxWidth > z.maxHeight || z.maxWidth >= 900;
         final bajo = lado && z.maxHeight < 500;

@@ -388,10 +388,6 @@ void main() {
       expect([for (final h in t.state<PantallaEscanearState>(find.byType(PantallaEscanear)).hojas) h.hecha != null], [true, false]);
       await tocar(find.byTooltip('Girar la hoja'));
       await foto(t, 'es_${n}_dos');
-      // No se sale sin avisar.
-      await tocar(find.byType(BackButton));
-      expect(find.text('¿Salir sin guardar?'), findsOneWidget);
-      await tocar(find.text('Cancelar'));
       await tocar(find.text('Guardar…'));
       await t.enterText(find.byType(TextField), 'vals de ana');
       await t.pump();

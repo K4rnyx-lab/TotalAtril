@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'limpiar.dart' show todaLaFoto;
 
-/// Para poner a mano las esquinas de la hoja sobre la foto. Se arrastra desde cualquier sitio cercano, sin tapar la esquina con el
+/// Para poner a mano las esquinas o los lados de la hoja sobre la foto. Se arrastra desde cualquier sitio cercano, sin tapar la esquina con el
 /// dedo, y una lupa enseña dónde queda. Devuelve las cuatro.
 class PantallaEsquinas extends StatefulWidget {
   const PantallaEsquinas({super.key, required this.ruta, required this.ancho, required this.alto, required this.esquinas, required this.automaticas});
@@ -22,6 +22,8 @@ class PantallaEsquinas extends StatefulWidget {
 
 class _PantallaEsquinasState extends State<PantallaEsquinas> {
   late var _l = [...widget.esquinas];
+
+  /// De 0 a 3, la esquina; de 4 a 7, el lado que empieza en esa esquina.
   int? _cual;
   Offset _desde = Offset.zero;
 
@@ -34,9 +36,22 @@ class _PantallaEsquinasState extends State<PantallaEsquinas> {
     return true;
   }
 
+  Offset _medio(int lado) => (_l[lado] + _l[(lado + 1) % 4]) / 2;
+  Offset _punto(int k) => k < 4 ? _l[k] : _medio(k - 4);
+
   void _mover(Offset p) {
-    final l = [..._l];
-    l[_cual!] = Offset(p.dx.clamp(0, 1), p.dy.clamp(0, 1));
+    final l = [..._l], k = _cual!;
+    if (k < 4) {
+      l[k] = Offset(p.dx.clamp(0, 1), p.dy.clamp(0, 1));
+    } else {
+      // El lado entero, sin torcerlo: arriba y abajo solo suben o bajan; los otros, a los lados.
+      final a = k - 4, b = (a + 1) % 4, m = _medio(a);
+      var d = a.isEven ? Offset(0, p.dy - m.dy) : Offset(p.dx - m.dx, 0);
+      Offset cabe(Offset q, Offset d) => Offset((q.dx + d.dx).clamp(0.0, 1.0) - q.dx, (q.dy + d.dy).clamp(0.0, 1.0) - q.dy);
+      d = cabe(l[b], cabe(l[a], d));
+      l[a] += d;
+      l[b] += d;
+    }
     if (_vale(l)) setState(() => _l = l);
   }
 
@@ -56,7 +71,7 @@ class _PantallaEsquinasState extends State<PantallaEsquinas> {
             color: t.colorScheme.surface,
             child: Row(children: [
               const BackButton(),
-              Expanded(child: Text('Arrastra las esquinas hasta las de la hoja', maxLines: 2, style: t.textTheme.titleSmall)),
+              Expanded(child: Text('Arrastra los lados o las esquinas hasta el borde de la hoja', maxLines: 2, style: t.textTheme.titleSmall)),
               const SizedBox(width: 12),
             ]),
           ),
@@ -73,12 +88,12 @@ class _PantallaEsquinasState extends State<PantallaEsquinas> {
                 behavior: HitTestBehavior.opaque,
                 onPanDown: (d) {
                   var k = 0;
-                  for (var i = 1; i < 4; i++) {
-                    if ((ver(_l[i]) - d.localPosition).distance < (ver(_l[k]) - d.localPosition).distance) k = i;
+                  for (var i = 1; i < 8; i++) {
+                    if ((ver(_punto(i)) - d.localPosition).distance < (ver(_punto(k)) - d.localPosition).distance) k = i;
                   }
                   setState(() {
                     _cual = k;
-                    _desde = ver(_l[k]) - d.localPosition;
+                    _desde = ver(_punto(k)) - d.localPosition;
                   });
                 },
                 onPanUpdate: (d) {
@@ -93,8 +108,8 @@ class _PantallaEsquinasState extends State<PantallaEsquinas> {
                   if (c != null)
                     Positioned(
                       // En el lado contrario al dedo.
-                      left: _l[c].dx < 0.5 ? null : 8,
-                      right: _l[c].dx < 0.5 ? 8 : null,
+                      left: _punto(c).dx < 0.5 ? null : 8,
+                      right: _punto(c).dx < 0.5 ? 8 : null,
                       top: 8,
                       child: Container(
                         width: lupa,
@@ -105,8 +120,8 @@ class _PantallaEsquinasState extends State<PantallaEsquinas> {
                             color: Colors.black,
                             child: Stack(clipBehavior: Clip.hardEdge, children: [
                               Positioned(
-                                left: lupa / 2 - _l[c].dx * s.width * mas,
-                                top: lupa / 2 - _l[c].dy * s.height * mas,
+                                left: lupa / 2 - _punto(c).dx * s.width * mas,
+                                top: lupa / 2 - _punto(c).dy * s.height * mas,
                                 width: s.width * mas,
                                 height: s.height * mas,
                                 child: Image.file(File(widget.ruta), fit: BoxFit.fill, cacheWidth: math.min(widget.ancho, 2000)),
@@ -166,6 +181,22 @@ class _Marco extends CustomPainter {
             ..color = color
             ..style = PaintingStyle.stroke
             ..strokeWidth = 3);
+    for (var i = 0; i < 4; i++) {
+      final a = l[i], b = l[(i + 1) % 4], m = (a + b) / 2, d = b - a, sel = cual == i + 4;
+      canvas.save();
+      canvas.translate(m.dx, m.dy);
+      canvas.rotate(d.direction);
+      final r = RRect.fromRectAndRadius(Rect.fromCenter(center: Offset.zero, width: sel ? 48 : 42, height: sel ? 18 : 14), const Radius.circular(9));
+      canvas
+        ..drawRRect(r, Paint()..color = Colors.white.withValues(alpha: sel ? 0.35 : 0.9))
+        ..drawRRect(
+            r,
+            Paint()
+              ..color = color
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 3);
+      canvas.restore();
+    }
     for (final (i, o) in l.indexed) {
       canvas
         ..drawCircle(o, i == cual ? 16 : 13, Paint()..color = Colors.white.withValues(alpha: i == cual ? 0.35 : 0.9))

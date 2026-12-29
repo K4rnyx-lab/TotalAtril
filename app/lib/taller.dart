@@ -66,8 +66,8 @@ class Hoja {
       };
 }
 
-/// La carpeta de trabajo de un escaneo. Apunta lo que hay por si Android cierra la aplicación mientras se usa la cámara, algo normal
-/// en tabletas con poca memoria: la siguiente vez se ofrece seguir.
+/// La carpeta de trabajo de un escaneo. Apunta lo que hay: al volver a Escanear sigue todo ahí, aunque se haya guardado, se haya
+/// salido o Android haya cerrado la aplicación durante la foto, hasta que se vacíe.
 class Taller {
   Taller._(this.dir);
   final Directory dir;
@@ -80,7 +80,8 @@ class Taller {
   static Future<Directory> _donde() async {
     if (base case final b?) return b;
     try {
-      return Directory('${(await getTemporaryDirectory()).path}/escaneo');
+      // Aquí Android no borra nada por su cuenta.
+      return Directory('${(await getApplicationSupportDirectory()).path}/escaneo');
     } catch (_) {
       return Directory('${Directory.systemTemp.path}/escaneo');
     }
@@ -135,14 +136,6 @@ class Taller {
       }));
     } catch (e) {
       debugPrint('No se apunta el escaneo: $e');
-    }
-  }
-
-  void olvidar() {
-    try {
-      File('${dir.path}/hojas.json').deleteSync();
-    } catch (_) {
-      // No había nada apuntado.
     }
   }
 
