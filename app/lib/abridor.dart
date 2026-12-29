@@ -8,6 +8,7 @@ import 'ajustes.dart';
 import 'archivos.dart';
 import 'coleccion.dart';
 import 'exportar.dart';
+import 'indice.dart';
 import 'notas_pdf.dart';
 import 'dibujo.dart';
 import 'documento.dart';
@@ -19,12 +20,15 @@ import 'visor.dart';
 
 /// Abre partituras desde Inicio, desde una carpeta o desde el propio visor, y las anota en los recientes.
 class Abridor {
-  Abridor(this.archivos, this.ajustes, this.recuperacion) {
+  Abridor(this.archivos, this.ajustes, this.recuperacion, {this.datos}) {
     metronomo.alCambiar = _pulsoCambiado;
   }
 
   /// Donde se apuntan los cambios sin guardar.
   final Directory recuperacion;
+  /// Donde se guarda lo que ya se sabe de las carpetas. null: en ningún sitio.
+  final Directory? datos;
+  late final indice = Indice(archivos, ajustes, datos);
   final Archivos archivos;
   final Ajustes ajustes;
   bool _ocupado = false;

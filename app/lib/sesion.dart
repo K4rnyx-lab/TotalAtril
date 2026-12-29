@@ -88,6 +88,7 @@ class Sesion {
         s.documento = await Documento.abrir(rutas);
       }
       s.anotaciones = Anotaciones(trazos ?? const []);
+      if (trazos != null) s._apuntarTextos();
       pendiente?.aplicar(s.anotaciones);
       s.anotaciones.alCambiar = (p, q) => s._recuperacion.apuntar(p, q, s.copia);
       return s;
@@ -146,9 +147,14 @@ class Sesion {
     return _hecho(Copia(e.id, e.nombre, diaTexto(DateTime.now())));
   }
 
+  /// Para encontrarla por lo escrito encima.
+  void _apuntarTextos() => ajustes.ponerEscrito(
+      {...reciente.ids, ?copia?.id}, [for (final t in anotaciones.todos) if (t.texto case final x? when x.trim().isNotEmpty) x].join('\n'));
+
   Copia _hecho(Copia c) {
     copia = c;
     ajustes.ponerCopia(reciente, c);
+    _apuntarTextos();
     anotaciones.guardadas();
     unawaited(_recuperacion.borrar());
     return c;

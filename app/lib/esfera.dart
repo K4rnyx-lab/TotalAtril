@@ -36,7 +36,7 @@ const _fondo = Color(0xff0b1016), _apagado = Color(0xff27313c), _raya = Color(0x
 /// La pantalla del afinador: siempre oscura, para que las luces se vean también en un escenario.
 class PantallaAfinador extends StatefulWidget {
   const PantallaAfinador(
-      {super.key, required this.nota, required this.cents, required this.margen, required this.vista, required this.indice, required this.pie});
+      {super.key, required this.nota, required this.cents, required this.margen, required this.vista, required this.indice, required this.pie, this.llena = false});
   final NotaMusical? nota;
   final double? cents;
 
@@ -45,6 +45,9 @@ class PantallaAfinador extends StatefulWidget {
   final VistaAfinador vista;
   final IndiceAcustico indice;
   final String pie;
+
+  /// A pantalla completa: ocupa todo el sitio, con la letra a su medida.
+  final bool llena;
 
   @override
   State<PantallaAfinador> createState() => _PantallaAfinadorState();
@@ -112,7 +115,7 @@ class _PantallaAfinadorState extends State<PantallaAfinador> with SingleTickerPr
     final n = widget.nota, c = widget.cents, z = zonaDe(c, widget.margen), luz = _luces[z]!;
     final quieto = MediaQuery.disableAnimationsOf(context);
     return Semantics(
-      label: n == null ? 'Sin nota' : '${n.castellano}, ${centsTexto(c!)}',
+      label: n == null ? 'Sin nota' : '${n.castellano}, ${c == null ? widget.pie : centsTexto(c)}',
       excludeSemantics: true,
       child: Container(
         decoration: BoxDecoration(
@@ -129,65 +132,78 @@ class _PantallaAfinadorState extends State<PantallaAfinador> with SingleTickerPr
         padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
         child: MediaQuery.withClampedTextScaling(
           maxScaleFactor: 1.2,
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Row(children: [
-              Expanded(child: _lado('♭', 'baja', c != null && c < -widget.margen, luz)),
-              Column(children: [
-                Text.rich(
-                  TextSpan(children: [
-                    TextSpan(text: n?.castellano ?? '–'),
-                    if (n != null) TextSpan(text: ' ${n.indice(widget.indice)}', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w400)),
-                  ]),
-                  style: TextStyle(
-                      fontSize: 64, height: 1.1, fontWeight: FontWeight.w700, color: Color.lerp(_raya, luz, _luz), shadows: _brillo(luz, _luz)),
-                ),
-                Text(
-                    n == null ? ' ' : '${n.cifrado}${n.octava}${n.alterada ? '   (${n.otroCastellano} · ${n.otroCifrado}${n.octava})' : ''}',
-                    style: const TextStyle(color: Colors.white, fontSize: 17)),
-              ]),
-              Expanded(child: _lado('♯', 'alta', c != null && c > widget.margen, luz)),
-            ]),
-            const SizedBox(height: 6),
-            AspectRatio(
-              aspectRatio: 2.3,
-              child: CustomPaint(
-                size: Size.infinite,
-                painter: _Esfera(
-                    vista: widget.vista,
-                    cents: _luz > 0.02 ? _cents : null,
-                    fuerza: _luz,
-                    giro: quieto ? 0.5 + _cents / 100 : _giro,
-                    margen: widget.margen,
-                    luz: luz),
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(c == null ? ' ' : centsTexto(c),
-                style: TextStyle(
-                    fontSize: 30,
-                    fontWeight: FontWeight.w700,
-                    color: luz,
-                    shadows: _brillo(luz, _luz * 0.6),
-                    fontFeatures: const [FontFeature.tabularFigures()])),
-            Text(widget.pie, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 17)),
-          ]),
+          child: !widget.llena
+              ? Column(mainAxisSize: MainAxisSize.min, children: [
+                  _arriba(n, c, luz, 1),
+                  const SizedBox(height: 6),
+                  AspectRatio(aspectRatio: 2.3, child: _dial(quieto, luz)),
+                  const SizedBox(height: 4),
+                  ..._abajo(c, luz, 1),
+                ])
+              : LayoutBuilder(builder: (context, s) {
+                  final e = math.min(s.maxWidth / 340, s.maxHeight / 330).clamp(0.6, 3.2);
+                  return Column(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+                    _arriba(n, c, luz, e),
+                    Flexible(child: Center(child: AspectRatio(aspectRatio: 2.3, child: _dial(quieto, luz)))),
+                    Column(mainAxisSize: MainAxisSize.min, children: _abajo(c, luz, e)),
+                  ]);
+                }),
         ),
       ),
     );
   }
 
+  Widget _arriba(NotaMusical? n, double? c, Color luz, double e) => Row(children: [
+        Expanded(child: _lado('♭', 'baja', c != null && c < -widget.margen, luz, e)),
+        Column(children: [
+          Text.rich(
+            TextSpan(children: [
+              TextSpan(text: n?.castellano ?? '–'),
+              if (n != null) TextSpan(text: ' ${n.indice(widget.indice)}', style: TextStyle(fontSize: 26 * e, fontWeight: FontWeight.w400)),
+            ]),
+            style: TextStyle(
+                fontSize: 64 * e, height: 1.1, fontWeight: FontWeight.w700, color: Color.lerp(_raya, luz, _luz), shadows: _brillo(luz, _luz)),
+          ),
+          Text(n == null ? ' ' : '${n.cifrado}${n.octava}${n.alterada ? '   (${n.otroCastellano} · ${n.otroCifrado}${n.octava})' : ''}',
+              style: TextStyle(color: Colors.white, fontSize: 17 * e)),
+        ]),
+        Expanded(child: _lado('♯', 'alta', c != null && c > widget.margen, luz, e)),
+      ]);
+
+  Widget _dial(bool quieto, Color luz) => CustomPaint(
+        size: Size.infinite,
+        painter: _Esfera(
+            vista: widget.vista,
+            cents: _luz > 0.02 ? _cents : null,
+            fuerza: _luz,
+            giro: quieto ? 0.5 + _cents / 100 : _giro,
+            margen: widget.margen,
+            luz: luz),
+      );
+
+  List<Widget> _abajo(double? c, Color luz, double e) => [
+        Text(c == null ? ' ' : centsTexto(c),
+            style: TextStyle(
+                fontSize: 30 * e,
+                fontWeight: FontWeight.w700,
+                color: luz,
+                shadows: _brillo(luz, _luz * 0.6),
+                fontFeatures: const [FontFeature.tabularFigures()])),
+        Text(widget.pie, textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 17 * e)),
+      ];
+
   static List<Shadow> _brillo(Color c, double f) => [Shadow(color: c.withValues(alpha: 0.8 * f), blurRadius: 22)];
 
   /// Hacia dónde se ha ido, también para quien no distinga los colores.
-  Widget _lado(String s, String que, bool si, Color luz) => Column(children: [
+  Widget _lado(String s, String que, bool si, Color luz, double e) => Column(children: [
         Text(s,
             style: TextStyle(
-                fontSize: 40,
+                fontSize: 40 * e,
                 height: 1.1,
                 fontFamily: 'TA simbolos',
                 color: si ? luz : _apagado,
                 shadows: si ? _brillo(luz, _luz) : null)),
-        Text(si ? que : ' ', style: TextStyle(color: luz, fontSize: 15, fontWeight: FontWeight.w600)),
+        Text(si ? que : ' ', style: TextStyle(color: luz, fontSize: 15 * e, fontWeight: FontWeight.w600)),
       ]);
 }
 
@@ -207,11 +223,19 @@ class _Esfera extends CustomPainter {
   Color _deZona(double c) => _luces[zonaDe(c, margen)]!;
 
   @override
-  void paint(Canvas canvas, Size s) => switch (vista) {
-        VistaAfinador.aguja => _aguja(canvas, s),
-        VistaAfinador.barras => _barras(canvas, s),
-        VistaAfinador.estrobo => _estrobo(canvas, s),
-      };
+  void paint(Canvas canvas, Size s) {
+    // Se dibuja siempre del mismo ancho y se amplía: así las rayas y los números crecen con la pantalla.
+    final e = math.max(1.0, s.width / 480), z = s / e;
+    canvas.scale(e);
+    switch (vista) {
+      case VistaAfinador.aguja:
+        _aguja(canvas, z);
+      case VistaAfinador.barras:
+        _barras(canvas, z);
+      case VistaAfinador.estrobo:
+        _estrobo(canvas, z);
+    }
+  }
 
   void _texto(Canvas k, String x, Offset centro, double tam, [Color color = _raya]) {
     final t = TextPainter(

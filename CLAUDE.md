@@ -74,3 +74,14 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
 
 - `Oido`: McLeod para encontrar la nota y, después, fase de los cuatro primeros armónicos para afinar la medida (como un estroboscopio). Con sonidos de prueba, 0,1 cents o menos en viento; en cuerda grave la inarmonía añade unas décimas.
 - `esfera.dart`: pantalla oscura con tres vistas. Verde hasta el margen elegido (1, 3 o 5 cents), ámbar hasta 15 y rojo desde ahí.
+
+## Buscador
+
+- `busqueda.dart` es la lógica sin pantalla (`Consulta` lee lo escrito, `Filtros` las opciones, `repetidos` los duplicados); `indice.dart` recorre las ubicaciones y guarda `indice.json` y `textos.json`; `buscar.dart` es la pantalla.
+- El modelo es el de TotalTeca. Un archivo se reconoce por `claveArchivo`, se llegue por la carpeta que se llegue.
+- Quitar duplicados desde la app aún no está: antes ha de comparar el contenido, enseñar la lista, pedir confirmación y dejar siempre uno.
+
+## Instrumentos
+
+- `instrumentos.dart`: los de fábrica. `porComprobar` marca los que no tienen una afinación publicada fiable; los corrige el usuario tocándolos (`instrumentos_ui.dart`) y los suyos mandan sobre los de fábrica con el mismo nombre.
+- Mientras suena una nota de referencia no se escucha: el micrófono la oiría.

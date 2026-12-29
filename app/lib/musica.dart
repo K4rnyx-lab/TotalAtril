@@ -1,14 +1,21 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'abridor.dart';
 import 'afinacion.dart';
 import 'ajustes.dart';
+import 'archivos.dart' show coincide;
+import 'dibujo.dart';
 import 'esfera.dart';
+import 'instrumentos.dart';
 import 'panel_metronomo.dart';
 import 'sonido.dart';
+
+part 'instrumentos_ui.dart';
 
 enum Util {
   metronomo('Metrónomo', Icons.av_timer),
@@ -34,6 +41,17 @@ class PantallaMusica extends StatefulWidget {
 class _PantallaMusicaState extends State<PantallaMusica> {
   late Util _util = widget.inicial;
 
+  /// El afinador ocupa toda la pantalla. La clave conserva el micrófono al cambiar.
+  bool _entera = false;
+  final _claveAfinador = GlobalKey();
+
+  void _ponerEntera(bool si) {
+    unawaited(SystemChrome.setEnabledSystemUIMode(si ? SystemUiMode.immersiveSticky : SystemUiMode.manual,
+        overlays: si ? null : SystemUiOverlay.values));
+    if (!si) unawaited(SystemChrome.setPreferredOrientations(const []));
+    setState(() => _entera = si);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -42,6 +60,10 @@ class _PantallaMusicaState extends State<PantallaMusica> {
 
   @override
   void dispose() {
+    if (_entera) {
+      unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: SystemUiOverlay.values));
+      unawaited(SystemChrome.setPreferredOrientations(const []));
+    }
     widget.abridor.mirando(false);
     super.dispose();
   }
@@ -49,6 +71,16 @@ class _PantallaMusicaState extends State<PantallaMusica> {
   @override
   Widget build(BuildContext context) {
     final a = widget.abridor;
+    final afinador = _Afinador(a.ajustes, key: _claveAfinador, entera: _entera, alCambiar: _ponerEntera);
+    if (_entera) {
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (salio, _) {
+          if (!salio) _ponerEntera(false);
+        },
+        child: Scaffold(backgroundColor: Colors.black, body: SafeArea(child: afinador)),
+      );
+    }
     return LayoutBuilder(builder: (context, c) {
       // Con poca altura, los botones van a un lado.
       final alLado = c.maxHeight < 560 && c.maxWidth > c.maxHeight;
@@ -60,7 +92,7 @@ class _PantallaMusicaState extends State<PantallaMusica> {
             child: Center(
               child: switch (_util) {
                 Util.metronomo => PanelMetronomo(a.metronomo, columnas: c.maxWidth >= 660 ? 2 : 1),
-                Util.afinador => _Afinador(a.ajustes, key: const ValueKey('afinador')),
+                Util.afinador => afinador,
                 Util.notas => _Notas(a.ajustes, key: const ValueKey('notas')),
                 Util.decibelios => _Decibelios(a.ajustes, key: const ValueKey('decibelios')),
               },
@@ -119,8 +151,37 @@ mixin _Escucha<T extends StatefulWidget> on State<T> {
   @override
   void initState() {
     super.initState();
-    _vida = AppLifecycleListener(onHide: _dejar, onShow: () => sinPermiso ? null : unawaited(escuchar()));
+    _vida = AppLifecycleListener(onHide: () {
+      _callar();
+      _dejar();
+      alEsconder();
+    }, onShow: () => sinPermiso ? null : unawaited(escuchar()));
     unawaited(escuchar());
+  }
+
+  /// Al esconder la app, la nota de referencia se ha callado.
+  void alEsconder() {}
+  bool _referenciando = false;
+
+  /// Hace sonar una nota para afinar de oído, sin escuchar mientras. null la calla y vuelve a escuchar.
+  void _referencia(Toca? n, AjustesMusica m, {bool seguir = true}) {
+    if (n == null) {
+      _callar();
+      if (seguir) unawaited(escuchar());
+      return;
+    }
+    _dejar();
+    try {
+      Sonido.actual.nota(si: true, hz: n.hz(m.la), timbre: m.timbreNota, volumen: m.volumenNota);
+      _referenciando = true;
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No suena la nota: ${motivo(e)}')));
+    }
+  }
+
+  void _callar() {
+    if (_referenciando) Sonido.actual.nota(si: false, hz: 440, timbre: 0, volumen: 0);
+    _referenciando = false;
   }
 
   void _dejar() {
@@ -165,6 +226,7 @@ mixin _Escucha<T extends StatefulWidget> on State<T> {
   void dispose() {
     _fuera = true;
     _vida?.dispose();
+    _callar();
     _dejar();
     super.dispose();
   }
@@ -288,47 +350,52 @@ class _Indice extends StatelessWidget {
       ]);
 }
 
-/// Un instrumento de cuerda y sus cuerdas al aire.
+/// El instrumento elegido, con sus cuerdas o sus notas.
 class _Cuerdas extends StatelessWidget {
-  const _Cuerdas(this.ajustes, {required this.encendida, this.alTocar});
+  const _Cuerdas(this.ajustes, {required this.encendida, this.alTocar, this.alElegir});
   final Ajustes ajustes;
   final int? encendida;
-  final void Function(NotaMusical)? alTocar;
+  final void Function(Toca)? alTocar;
+
+  /// Rodea al elegir: el afinador deja el micrófono mientras tanto.
+  final Future<void> Function(Future<void> Function())? alElegir;
 
   @override
   Widget build(BuildContext context) {
-    final m = ajustes.musica;
-    final l = cuerdas.where((c) => c.$1 == m.instrumento).firstOrNull;
-    return Wrap(
-        spacing: 6,
-        runSpacing: 4,
-        alignment: WrapAlignment.center,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          SizedBox(
-            width: 250,
-            child: listaConTitulo<String?>('Cuerdas al aire', m.instrumento, [(null, 'Ninguna'), for (final (n, _) in cuerdas) (n, n)], (v) {
-              m.instrumento = v;
-              ajustes.musicaCambiada();
-            }),
-          ),
-          for (final c in l?.$2 ?? const <int>[])
+    final m = ajustes.musica, l = m.actual;
+    Future<void> elegir() => showDialog<void>(context: context, builder: (_) => _Elegir(ajustes));
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      OutlinedButton.icon(
+          onPressed: () => unawaited(alElegir == null ? elegir() : alElegir!(elegir)),
+          icon: const Icon(Icons.expand_more),
+          label: Text(l?.nombre ?? 'Elegir instrumento', textAlign: TextAlign.center)),
+      if (l != null) ...[
+        const SizedBox(height: 6),
+        Wrap(spacing: 6, runSpacing: 4, alignment: WrapAlignment.center, children: [
+          for (final (i, c) in l.notas.indexed)
             ChoiceChip(
-              label: Text('${NotaMusical(c).castellano} ${NotaMusical(c).indice(m.indice)}'),
-              selected: encendida == c,
+              label: Text([l.etiqueta(i), c.nota.castellano, '${c.nota.indice(m.indice)}'].where((x) => x.isNotEmpty).join(' ')),
+              selected: encendida == i,
               showCheckmark: false,
               visualDensity: VisualDensity.compact,
-              onSelected: alTocar == null ? (_) {} : (_) => alTocar!(NotaMusical(c)),
+              onSelected: alTocar == null ? (_) {} : (_) => alTocar!(c),
             ),
-        ]);
+        ]),
+        const SizedBox(height: 4),
+        Text('Toca una para oírla y afinar de oído; otra vez, para callarla.',
+            textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
+      ],
+    ]);
   }
 }
 
 // ---- Afinador ---------------------------------------------------------------
 
 class _Afinador extends StatefulWidget {
-  const _Afinador(this.ajustes, {super.key});
+  const _Afinador(this.ajustes, {super.key, required this.entera, required this.alCambiar});
   final Ajustes ajustes;
+  final bool entera;
+  final ValueChanged<bool> alCambiar;
 
   @override
   State<_Afinador> createState() => _AfinadorState();
@@ -356,31 +423,83 @@ class _AfinadorState extends State<_Afinador> with _Escucha {
     if (x != _hz) setState(() => _hz = x);
   }
 
+  /// La nota del instrumento que suena de referencia.
+  Toca? _suena, _ultima;
+  void _oir(Toca? n) {
+    setState(() {
+      _suena = n == _suena ? null : n;
+      _ultima = _suena ?? _ultima;
+      _hz = null;
+    });
+    _referencia(_suena, widget.ajustes.musica);
+  }
+
+  @override
+  void alEsconder() => _suena = null;
+
+  /// La última que se ha oído, o la que toca ahora el usuario; si no, la 1ª cuerda o la tónica.
+  Toca _porOir() {
+    final a = widget.ajustes.musica, i = a.actual;
+    if (_ultima case final u? when i?.notas.contains(u) ?? false) return u;
+    if (i == null || i.notas.isEmpty) return const Toca(69);
+    if (_hz case final f?) {
+      if (i.cerca(f, a.la) case (final n, _)?) return i.notas[n];
+    }
+    return i.notas.where((n) => n.nombre == 'Tónica').firstOrNull ?? i.notas.last;
+  }
+
+  /// Las dos formas de afinar, siempre a la vista: una calla a la otra.
+  Widget _modo(bool oscuro) => SegmentedButton<bool>(
+        showSelectedIcon: false,
+        style: oscuro
+            ? SegmentedButton.styleFrom(
+                foregroundColor: Colors.white70,
+                selectedForegroundColor: Colors.black,
+                selectedBackgroundColor: Colors.white,
+                side: const BorderSide(color: Colors.white38))
+            : null,
+        segments: const [
+          ButtonSegment(value: false, icon: Icon(Icons.mic), label: Text('Escuchar')),
+          ButtonSegment(value: true, icon: Icon(Icons.volume_up), label: Text('Sonar')),
+        ],
+        selected: {_suena != null},
+        onSelectionChanged: (x) => _oir(x.single ? _porOir() : null),
+      );
+
   @override
   Widget build(BuildContext context) {
-    if (aviso() case final w?) return w;
+    if (aviso() case final w? when _suena == null) return w;
     final m = widget.ajustes.musica;
     return ListenableBuilder(
       listenable: widget.ajustes,
       builder: (context, _) {
-        final f = _hz;
-        final r = f == null ? null : notaDe(f, m.la);
+        final f = _hz, suena = _suena;
+        final cerca = f == null ? null : m.actual?.cerca(f, m.la);
+        final suya = cerca == null ? null : m.actual!.notas[cerca.$1];
+        // Una nota guardada con su altura exacta manda sobre la temperada.
+        final r = f == null
+            ? null
+            : suya != null && suya.cents != 0
+                ? (nota: suya.nota, cents: cerca!.$2)
+                : notaDe(f, m.la);
         final cents = r?.cents ?? 0;
         // El La que habría que poner para que esta nota estuviera justa.
         final suLa = f == null ? null : f / r!.nota.hz(1);
         final escrita = r == null || m.transpositor == Transpositor.enDo ? null : NotaMusical(r.nota.midi + m.transpositor.semitonos);
         final pantalla = PantallaAfinador(
-              nota: r?.nota,
+              llena: widget.entera,
+              nota: suena?.nota ?? r?.nota,
               cents: r?.cents,
               margen: m.margen,
               vista: m.vista,
               indice: m.indice,
-              pie: switch (zonaDe(r?.cents, m.margen)) {
+              pie: suena != null ? 'Suena a ${numero(suena.hz(m.la), 2)} Hz: iguálala de oído' : switch (zonaDe(r?.cents, m.margen)) {
                 Zona.nada => 'Toca una nota',
-                Zona.justa => 'Afinada',
+                Zona.justa => suya != null && suya.cents != 0 ? 'Afinada, como la guardaste' : 'Afinada',
                 _ => cents > 0 ? 'Está alta: bájala' : 'Está baja: súbela',
               },
             );
+        if (widget.entera) return _completa(pantalla, suena == null ? cerca?.$1 : m.actual?.notas.indexOf(suena));
         // Con el móvil tumbado, la pantalla a un lado y lo demás al otro.
         final z = MediaQuery.sizeOf(context), tumbado = z.height < 560 && z.width > 640;
         final mandos = SizedBox(
@@ -390,6 +509,15 @@ class _AfinadorState extends State<_Afinador> with _Escucha {
               pantalla,
               const SizedBox(height: 10),
             ],
+            _modo(false),
+            const SizedBox(height: 8),
+            _Cuerdas(widget.ajustes, encendida: suena == null ? cerca?.$1 : m.actual?.notas.indexOf(suena), alTocar: _oir, alElegir: (f) async {
+              if (_suena != null) _oir(null);
+              _dejar();
+              await f();
+              if (mounted) await escuchar();
+            }),
+            const Divider(height: 24),
             Wrap(spacing: 16, runSpacing: 8, alignment: WrapAlignment.center, children: [
               SegmentedButton<VistaAfinador>(
                 showSelectedIcon: false,
@@ -400,6 +528,8 @@ class _AfinadorState extends State<_Afinador> with _Escucha {
                   widget.ajustes.musicaCambiada();
                 },
               ),
+              FilledButton.icon(
+                  onPressed: () => widget.alCambiar(true), icon: const Icon(Icons.fullscreen), label: const Text('Pantalla completa')),
               SizedBox(
                 width: 250,
                 child: listaConTitulo<double>('Verde hasta', m.margen, const [
@@ -429,8 +559,6 @@ class _AfinadorState extends State<_Afinador> with _Escucha {
               ),
             ]),
             const SizedBox(height: 8),
-            _Cuerdas(widget.ajustes, encendida: r?.nota.midi),
-            const SizedBox(height: 8),
             SizedBox(
               width: 340,
               child: listaConTitulo<Transpositor>(
@@ -457,6 +585,56 @@ class _AfinadorState extends State<_Afinador> with _Escucha {
       },
     );
   }
+
+  Widget _completa(Widget pantalla, int? suena) {
+    final m = widget.ajustes.musica, tumbada = MediaQuery.orientationOf(context) == Orientation.landscape;
+    const blanco = Colors.white70;
+    final l = m.actual;
+    return Column(children: [
+      Row(children: [
+        IconButton(
+            tooltip: 'Salir de pantalla completa',
+            color: blanco,
+            onPressed: () => widget.alCambiar(false),
+            icon: const Icon(Icons.fullscreen_exit)),
+        Expanded(
+          child: Wrap(alignment: WrapAlignment.center, spacing: 10, children: [
+            // Las cuerdas o notas de tu instrumento: se enciende la que suena.
+            for (final (i, c) in (l?.notas ?? const <Toca>[]).indexed)
+              InkWell(
+                onTap: () => _oir(c),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Text([l!.etiqueta(i), c.nota.castellano, '${c.nota.indice(m.indice)}'].where((x) => x.isNotEmpty).join(' '),
+                      style: TextStyle(
+                          color: i == suena ? Colors.white : Colors.white54, fontSize: 15, fontWeight: i == suena ? FontWeight.bold : null)),
+                ),
+              ),
+          ]),
+        ),
+        IconButton(
+          tooltip: 'Cambiar de vista',
+          color: blanco,
+          onPressed: () {
+            m.vista = VistaAfinador.values[(m.vista.index + 1) % VistaAfinador.values.length];
+            widget.ajustes.musicaCambiada();
+          },
+          icon: const Icon(Icons.speed),
+        ),
+        if (!Platform.isWindows)
+          IconButton(
+            tooltip: tumbada ? 'Poner en vertical' : 'Poner en horizontal',
+            color: blanco,
+            onPressed: () => unawaited(SystemChrome.setPreferredOrientations(tumbada
+                ? const [DeviceOrientation.portraitUp, DeviceOrientation.portraitDown]
+                : const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight])),
+            icon: const Icon(Icons.screen_rotation),
+          ),
+      ]),
+      Expanded(child: Padding(padding: const EdgeInsets.fromLTRB(10, 2, 10, 8), child: pantalla)),
+      Padding(padding: const EdgeInsets.only(bottom: 8), child: _modo(true)),
+    ]);
+  }
 }
 
 // ---- Notas de referencia ----------------------------------------------------
@@ -471,6 +649,9 @@ class _Notas extends StatefulWidget {
 
 class _NotasState extends State<_Notas> {
   int? _suena;
+
+  /// Lo que se aparta de la temperada, si es una nota guardada así.
+  double _cents = 0;
   AppLifecycleListener? _vida;
   Ajustes get a => widget.ajustes;
   AjustesMusica get m => a.musica;
@@ -495,12 +676,15 @@ class _NotasState extends State<_Notas> {
   }
 
   void _aplicar() =>
-      Sonido.actual.nota(si: _suena != null, hz: NotaMusical(_suena ?? 69).hz(m.la), timbre: m.timbreNota, volumen: m.volumenNota);
+      Sonido.actual.nota(si: _suena != null, hz: Toca(_suena ?? 69, '', _cents).hz(m.la), timbre: m.timbreNota, volumen: m.volumenNota);
 
   /// La misma nota la calla.
-  void _tocar(int? n) {
+  void _tocar(int? n, [double cents = 0]) {
     if (n != null && (n < _grave || n > _aguda)) return;
-    setState(() => _suena = n == _suena ? null : n);
+    setState(() {
+      _suena = n == _suena && cents == _cents ? null : n;
+      _cents = cents;
+    });
     try {
       _aplicar();
     } catch (e) {
@@ -532,7 +716,7 @@ class _NotasState extends State<_Notas> {
             width: 560,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               _NombreNota(n == null ? null : NotaMusical(n), m.indice, color: n == null ? null : t.colorScheme.primary),
-              Text(n == null ? 'Toca una tecla para oírla' : '${numero(NotaMusical(n).hz(m.la), 2)} Hz'),
+              Text(n == null ? 'Toca una tecla para oírla' : '${numero(Toca(n, '', _cents).hz(m.la), 2)} Hz'),
               const SizedBox(height: 10),
               Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                 IconButton.filledTonal(
@@ -565,12 +749,14 @@ class _NotasState extends State<_Notas> {
                   ]),
                 ),
                 FilledButton.tonalIcon(
-                    onPressed: n == null ? null : () => _tocar(n), icon: const Icon(Icons.stop), label: const Text('Callar')),
+                    onPressed: n == null ? null : () => _tocar(null), icon: const Icon(Icons.stop), label: const Text('Callar')),
               ]),
               const Divider(height: 20),
               _Referencia(a),
               const SizedBox(height: 12),
-              _Cuerdas(a, encendida: n, alTocar: (x) => _tocar(x.midi)),
+              _Cuerdas(a,
+                  encendida: switch (m.actual?.notas.indexWhere((x) => x.midi == n && x.cents == _cents)) { final int i when i >= 0 => i, _ => null },
+                  alTocar: (x) => _tocar(x.midi, x.cents)),
               const SizedBox(height: 8),
               _Indice(a),
             ]),

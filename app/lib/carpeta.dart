@@ -12,9 +12,12 @@ import 'dibujo.dart';
 
 /// Las partituras y subcarpetas de una carpeta.
 class PantallaCarpeta extends StatefulWidget {
-  const PantallaCarpeta({super.key, required this.abridor, required this.raiz, this.para});
+  const PantallaCarpeta({super.key, required this.abridor, required this.raiz, this.para, this.sub = const []});
   final Abridor abridor;
   final Elemento raiz;
+
+  /// Las carpetas desde el sitio elegido hasta [raiz], si se llega buscando.
+  final List<String> sub;
 
   /// Se viene a elegir partituras para esta colección.
   final Coleccion? para;
@@ -44,7 +47,7 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
     if (a.carpeta != b.carpeta) return a.carpeta ? -1 : 1;
     final sin = DateTime(0);
     final n = switch (_ajustes.orden) {
-      Columna.nombre => 0,
+      Columna.nombre || Columna.lugar => 0,
       Columna.tipo => _tipo(a).compareTo(_tipo(b)),
       Columna.tamano => a.tamano.compareTo(b.tamano),
       Columna.fecha => (a.fecha ?? sin).compareTo(b.fecha ?? sin),
@@ -129,7 +132,7 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
       ? _ir(() => _camino.add(e))
       : widget.abridor.abrir(Navigator.of(context), _reciente(e));
 
-  Reciente _reciente(Elemento e) => Reciente([e.id], e.nombre, sub: [for (final c in _camino.skip(1)) c.nombre]);
+  Reciente _reciente(Elemento e) => Reciente([e.id], e.nombre, sub: [...widget.sub, for (final c in _camino.skip(1)) c.nombre]);
 
   @override
   Widget build(BuildContext context) {

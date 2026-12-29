@@ -5,8 +5,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import 'afinacion.dart';
+import 'busqueda.dart';
 import 'esfera.dart';
 import 'coleccion.dart';
+import 'instrumentos.dart';
 import 'metronomo.dart';
 import 'utiles.dart';
 import 'vista.dart';
@@ -70,7 +72,7 @@ class Ubicacion {
   Map<String, Object?> get json => {'id': id, 'nombre': nombre, 'carpeta': carpeta};
 }
 
-enum Columna { nombre, tipo, tamano, fecha }
+enum Columna { nombre, lugar, tipo, tamano, fecha }
 
 /// El color de la página al leer. No cambia el archivo.
 enum Papel {
@@ -113,8 +115,16 @@ class AjustesMusica {
   IndiceAcustico indice = IndiceAcustico.internacional;
   Transpositor transpositor = Transpositor.enDo;
 
-  /// Las cuerdas que se enseñan (el nombre de [cuerdas]). null: ninguna.
-  String? instrumento;
+  /// El instrumento que se toca, por su nombre. null: ninguno.
+  String? instrumento = 'Laúd español';
+
+  /// Los creados o corregidos por el usuario. Con el mismo nombre, valen más que los de fábrica.
+  final List<Instrumento> propios = [];
+  List<Instrumento> get instrumentos => [
+        ...propios,
+        for (final i in instrumentosDeFabrica) if (!propios.any((p) => p.nombre == i.nombre)) i,
+      ];
+  Instrumento? get actual => instrumentos.where((i) => i.nombre == instrumento).firstOrNull;
 
   /// Cómo se ve el afinador, y hasta cuántos cents da por afinada una nota.
   VistaAfinador vista = VistaAfinador.aguja;
@@ -127,6 +137,7 @@ class AjustesMusica {
   static AjustesMusica leer(Object? j) {
     final m = AjustesMusica();
     if (j is! Map) return m;
+    if (j['instrumentos'] case final List<dynamic> l) m.propios.addAll(l.map(Instrumento.leer).nonNulls);
     double n(String k, double x, double a, double b) => j[k] is num ? (j[k] as num).toDouble().clamp(a, b) : x;
     return m
       ..pulso = Pulso.leer(j['pulso']) ?? const Pulso()
@@ -135,7 +146,11 @@ class AjustesMusica {
       ..la = n('la', 440, laMinimo, laMaximo)
       ..indice = IndiceAcustico.values.asNameMap()[j['indice']] ?? IndiceAcustico.internacional
       ..transpositor = Transpositor.values.asNameMap()[j['transpositor']] ?? Transpositor.enDo
-      ..instrumento = cuerdas.any((c) => c.$1 == j['instrumento']) ? j['instrumento'] as String : null
+      ..instrumento = m.instrumentos.any((i) => i.nombre == j['instrumento'])
+          ? j['instrumento'] as String
+          : j['instrumento'] == ''
+              ? null
+              : m.instrumento
       ..vista = VistaAfinador.values.asNameMap()[j['vista']] ?? VistaAfinador.aguja
       ..margen = const [1.0, 3.0, 5.0].contains(n('margen', 3, 1, 5)) ? n('margen', 3, 1, 5) : 3
       ..timbreNota = n('timbreNota', 1, 0, 2).round()
@@ -151,7 +166,8 @@ class AjustesMusica {
         'la': la,
         'indice': indice.name,
         'transpositor': transpositor.name,
-        'instrumento': ?instrumento,
+        'instrumento': instrumento ?? '',
+        'instrumentos': [for (final i in propios) i.json],
         'vista': vista.name,
         'margen': margen,
         'timbreNota': timbreNota,
@@ -269,11 +285,53 @@ class Ajustes extends ChangeNotifier {
   final Map<String, Copia> _copias = {};
   Copia? copiaDe(Reciente r) => _copias[r.clave];
   void ponerCopia(Reciente r, Copia? c) {
+    _anotados = null;
     _copias.remove(r.clave);
     if (c != null) _copias[r.clave] = c;
     if (_copias.length > 3000) _copias.remove(_copias.keys.first);
     _cambio();
   }
+
+  // ---- Para buscar ----------------------------------------------------------
+
+  /// Por el archivo, sin importar por qué carpeta se llegó a él.
+  final Map<String, Ficha> _fichas = {};
+  Ficha? ficha(String id) => _fichas[claveArchivo(id)];
+  Iterable<Ficha> get fichas => _fichas.values;
+  void ponerFicha(String id, Ficha f) {
+    f.vacia ? _fichas.remove(claveArchivo(id)) : _fichas[claveArchivo(id)] = f;
+    _cambio();
+  }
+
+  /// Los textos escritos encima de cada partitura, del original y de su copia.
+  final Map<String, String> _escritos = {};
+  String escrito(String id) => _escritos[claveArchivo(id)] ?? '';
+  void ponerEscrito(Iterable<String> ids, String t) {
+    for (final id in ids) {
+      t.isEmpty ? _escritos.remove(claveArchivo(id)) : _escritos[claveArchivo(id)] = t;
+    }
+    _cambio();
+  }
+
+  Set<String>? _anotados;
+  bool tieneCopia(String id) =>
+      (_anotados ??= {for (final k in _copias.keys) for (final x in k.split('\n')) claveArchivo(x)}).contains(claveArchivo(id));
+
+  static const maxHistorial = 50;
+  final List<String> historial = [];
+  void buscado(String t) {
+    t = t.trim();
+    if (t.length < 2 || historial.firstOrNull == t) return;
+    historial
+      ..remove(t)
+      ..insert(0, t);
+    if (historial.length > maxHistorial) historial.length = maxHistorial;
+    _cambio();
+  }
+
+  /// Búsquedas con nombre.
+  final Map<String, Filtros> busquedas = {};
+  void busquedasCambiadas() => _cambio();
 
   Timer? _espera;
   Future<void> _escritura = Future.value();
@@ -331,6 +389,22 @@ class Ajustes extends ChangeNotifier {
     if (j['copias'] case final Map<dynamic, dynamic> m) {
       for (final MapEntry(:key, :value) in m.entries) {
         if (Copia.leer(value) case final c?) _copias['$key'] = c;
+      }
+    }
+    if (j['fichas'] case final Map<dynamic, dynamic> m) {
+      for (final MapEntry(:key, :value) in m.entries) {
+        _fichas['$key'] = Ficha.leer(value);
+      }
+    }
+    if (j['escritos'] case final Map<dynamic, dynamic> m) {
+      for (final MapEntry(:key, :value) in m.entries) {
+        if (value is String) _escritos['$key'] = value;
+      }
+    }
+    if (j['historial'] case final List<dynamic> l) historial.addAll(l.whereType<String>().take(maxHistorial));
+    if (j['busquedas'] case final Map<dynamic, dynamic> m) {
+      for (final MapEntry(:key, :value) in m.entries) {
+        busquedas['$key'] = Filtros.leer(value);
       }
     }
     if (j['ubicaciones'] case final List<dynamic> l) ubicaciones.addAll(l.map(Ubicacion.leer).nonNulls);
@@ -424,6 +498,10 @@ class Ajustes extends ChangeNotifier {
       'musica': _musica.json,
       'pulsos': {for (final MapEntry(:key, :value) in _pulsos.entries) key: value.json},
       'copias': {for (final MapEntry(:key, :value) in _copias.entries) key: value.json},
+      'fichas': {for (final MapEntry(:key, :value) in _fichas.entries) key: value.json},
+      'escritos': _escritos,
+      'historial': historial,
+      'busquedas': {for (final MapEntry(:key, :value) in busquedas.entries) key: value.json},
       'recientes': [for (final r in recientes) r.json],
       'ubicaciones': [for (final u in ubicaciones) u.json],
     });

@@ -59,18 +59,6 @@ enum Transpositor {
   final int semitonos;
 }
 
-/// Las cuerdas al aire, de grave a aguda.
-const cuerdas = <(String, List<int>)>[
-  ('Violín', [55, 62, 69, 76]),
-  ('Viola', [48, 55, 62, 69]),
-  ('Violonchelo', [36, 43, 50, 57]),
-  ('Contrabajo', [28, 33, 38, 43]),
-  ('Guitarra', [40, 45, 50, 55, 59, 64]),
-  ('Bandurria', [56, 61, 66, 71, 76, 81]),
-  ('Laúd español', [44, 49, 54, 59, 64, 69]),
-  ('Ukelele', [67, 60, 64, 69]),
-];
-
 /// Encuentra la altura de un sonido: autocorrelación normalizada (McLeod), que no confunde la nota con sus armónicos
 /// y sirve igual para un flautín que para un contrabajo.
 class Oido {

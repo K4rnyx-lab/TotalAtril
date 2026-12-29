@@ -210,11 +210,92 @@ void main() {
       await enLista(find.text(Transpositor.enSib.nombre));
       await esperar(t);
       expect(find.textContaining('se lee Si (B)'), findsOneWidget);
-      await tocar(find.text('Ninguna').last);
+      // El laúd viene puesto, con la primera al aire en el La de 440.
+      expect(find.text('1ª La 3'), findsOneWidget); // La 3 en el índice franco-belga
+      await tocar(find.text('Pantalla completa'));
       await esperar(t);
-      await enLista(find.text('Violín'));
+      expect(s.oye, isTrue);
+      expect(find.byType(NavigationBar), findsNothing);
+      await foto(t, 'm-entera-$n');
+      await t.tap(find.byTooltip('Cambiar de vista'));
       await esperar(t);
-      expect(find.text('Sol 2'), findsOneWidget); // en el índice franco-belga
+      expect(a.musica.vista, VistaAfinador.barras);
+      await foto(t, 'm-entera2-$n');
+      a.musica.vista = VistaAfinador.aguja;
+      await t.binding.handlePopRoute();
+      await esperar(t);
+      expect(find.text('Pantalla completa'), findsOneWidget);
+      expect(s.oye, isTrue);
+      // Tocar una cuerda la hace sonar, y mientras no se escucha.
+      await tocar(find.text('2ª Mi 3'));
+      await esperar(t);
+      expect((s.suena, s.oye), (true, false));
+      expect(s.hz, closeTo(NotaMusical(64).hz(445), 0.01));
+      expect(find.textContaining('iguálala de oído'), findsOneWidget);
+      await foto(t, 'm-oido-$n');
+      await tocar(find.text('Escuchar'));
+      await esperar(t);
+      expect((s.suena, s.oye, a.musica.vista), (false, true, VistaAfinador.aguja));
+      // Vuelve a sonar la misma, y a pantalla completa hay el mismo botón.
+      await tocar(find.text('Pantalla completa'));
+      await esperar(t);
+      await t.tap(find.text('Sonar'));
+      await esperar(t);
+      expect((s.suena, s.oye), (true, false));
+      expect(s.hz, closeTo(NotaMusical(64).hz(445), 0.01));
+      await foto(t, 'm-sonar-$n');
+      await t.tap(find.text('Escuchar'));
+      await esperar(t);
+      expect((s.suena, s.oye), (false, true));
+      await t.binding.handlePopRoute();
+      await esperar(t);
+
+      // Un instrumento propio, tocándolo.
+      Future<void> elegir(String busca, String nombre) async {
+        await tocar(find.byIcon(Icons.expand_more).last);
+        await esperar(t);
+        await t.enterText(find.widgetWithText(TextField, 'Buscar: gaita, ukelele…'), busca);
+        await esperar(t);
+        await foto(t, 'm-elegir-$n');
+        await t.tap(find.text(nombre).last);
+        await esperar(t);
+      }
+
+      await elegir('gaita de boto', 'Gaita de boto aragonesa en Do');
+      expect(find.text('Bordoneta Do 3'), findsOneWidget);
+      await tocar(find.byIcon(Icons.expand_more).last);
+      await esperar(t);
+      await t.tap(find.text('Crear otro'));
+      await esperar(t);
+      expect(s.oye, isTrue);
+      await t.enterText(find.widgetWithText(TextField, 'Nombre'), 'Mi gaita');
+      await tocar(find.text('Viento'));
+      s.tono = 445 * 0.5 * 1.0116; // un La 20 cents alto
+      await esperar(t);
+      await esperar(t);
+      await tocar(find.text('Guardar la altura exacta'));
+      await tocar(find.text('Añadir bordón o nota pedal'));
+      await tocar(find.text('Añadir bordón o nota pedal'));
+      await tocar(find.text('Añadir bordón o nota pedal'));
+      await esperar(t);
+      await foto(t, 'm-crear-$n');
+      await tocar(find.byTooltip('Oírla').first);
+      expect((s.suena, s.oye), (true, false));
+      await tocar(find.byTooltip('Callar'));
+      await esperar(t);
+      await t.tap(find.widgetWithText(FilledButton, 'Guardar'));
+      await esperar(t);
+      expect(a.musica.instrumento, 'Mi gaita');
+      expect([for (final x in a.musica.actual!.notas) x.nombre], ['Bordón', 'Bordón 2', 'Bordón 3']);
+      expect(a.musica.actual!.notas.first.midi, 57);
+      expect(a.musica.actual!.notas.first.cents, closeTo(20, 0.5));
+      expect(s.oye, isTrue);
+      await esperar(t);
+      expect(find.text('Afinada, como la guardaste'), findsOneWidget);
+      s.tono = 445;
+      await elegir('violin', 'Violín');
+      await esperar(t);
+      expect(find.text('4ª Sol 2'), findsOneWidget); // en el índice franco-belga
       await foto(t, 'm-afinador2-$n');
 
       // Notas
@@ -230,7 +311,7 @@ void main() {
       await foto(t, 'm-notas-$n');
       await tocar(find.byTooltip('La más alto'));
       expect(s.hz, closeTo(NotaMusical(49).hz(446), 0.001));
-      await tocar(find.text('Mi 4'));
+      await tocar(find.text('1ª Mi 4'));
       expect(s.hz, closeTo(NotaMusical(76).hz(446), 0.001));
       await tocar(find.text('Callar'));
       expect(s.suena, isFalse);

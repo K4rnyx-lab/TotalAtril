@@ -34,7 +34,7 @@ Future<void> main() async {
   final carpeta = await getApplicationSupportDirectory();
   final ajustes = await Ajustes.cargar(File('${carpeta.path}${Platform.pathSeparator}ajustes.json'));
   runApp(TotalAtril(
-    abridor: Abridor(Archivos(), ajustes, Directory('${carpeta.path}${Platform.pathSeparator}recuperacion')),
+    abridor: Abridor(Archivos(), ajustes, Directory('${carpeta.path}${Platform.pathSeparator}recuperacion'), datos: carpeta),
   ));
 }
 
