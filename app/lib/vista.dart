@@ -38,10 +38,20 @@ enum VerNumero {
 enum Margenes {
   musica('Pentagramas o letra'),
   impreso('Todo lo impreso'),
+  lados('Solo los lados'),
   hoja('Sin quitar'),
   area('Elegir área…');
 
   const Margenes(this.nombre);
+  final String nombre;
+}
+
+/// Qué se hace con una página a medias, como la última, que solo lleva un par de pentagramas.
+enum Cortas {
+  igual('Como las demás'),
+  ampliar('Ampliadas');
+
+  const Cortas(this.nombre);
   final String nombre;
 }
 
@@ -151,6 +161,7 @@ Encaje encajar({
   Rect? anotado,
   Rect? area,
   bool conNumero = true,
+  Cortas cortas = Cortas.igual,
 }) {
   if (!conNumero) analisis = analisis.sinNumero ?? analisis;
   final marcada = margenes == Margenes.area ? area : null;
@@ -158,6 +169,7 @@ Encaje encajar({
     Margenes.area => area ?? analisis.musica,
     Margenes.musica => analisis.musica,
     Margenes.impreso => analisis.tinta,
+    Margenes.lados => Rect.fromLTRB(analisis.musica.left, 0, analisis.musica.right, 1),
     Margenes.hoja => const Rect.fromLTWH(0, 0, 1, 1),
   };
   var hoja = Rect.fromLTRB(
@@ -170,6 +182,11 @@ Encaje encajar({
           a.right > hoja.right + m ? a.right : hoja.right, a.bottom > hoja.bottom + m ? a.bottom : hoja.bottom);
     }
   }
+  // A medias: lo escrito arriba y el papel en blanco debajo, del mismo tamaño que en una página llena.
+  final corta = marcada == null && cortas == Cortas.igual && hoja.bottom < pagina.height * 0.62 && hoja.height < pagina.height * 0.55;
+  if (corta && mitad == 0) {
+    hoja = Rect.fromLTRB(hoja.left, hoja.top, hoja.right, math.max(hoja.bottom, pagina.height - math.min(hoja.top, pagina.height * 0.08)));
+  }
   if (ancho) {
     final e = pantalla.width / hoja.width, alto = hoja.height * e;
     return Encaje(hoja, Rect.fromLTWH(0, math.max(0, (pantalla.height - alto) / 2), pantalla.width, alto));
@@ -181,16 +198,20 @@ Encaje encajar({
     _ => hoja,
   };
   // Las dos mitades llevan la misma escala, para que la música no cambie de tamaño al pasar.
-  final altoMayor = mitad == 0 ? hoja.height : math.max(corte - hoja.top, hoja.bottom - corte);
+  final altoMayor = mitad == 0
+      ? hoja.height
+      : corta
+          ? math.max(origen.height, (pagina.height - hoja.top * 2) / 2)
+          : math.max(corte - hoja.top, hoja.bottom - corte);
   final e = math.min(pantalla.width / hoja.width, pantalla.height / altoMayor);
   // Lo que falta por llenar en cada sentido. En uno de los dos no falta nada.
   final falta = math.max(pantalla.width / hoja.width, pantalla.height / altoMayor) / e - 1;
   final l = llenar ?? (falta <= estirarHasta ? 1.0 : estirarHasta / falta);
   final ex = e + (pantalla.width / hoja.width - e) * l;
-  final ey = e + (pantalla.height / origen.height - e) * l;
+  final ey = e + (pantalla.height / (corta ? altoMayor : origen.height) - e) * l;
   final tam = Size(origen.width * ex, origen.height * ey);
   return Encaje(
-      origen, Offset((pantalla.width - tam.width) / 2, (pantalla.height - tam.height) / 2) & tam, l);
+      origen, Offset((pantalla.width - tam.width) / 2, corta && mitad > 0 ? 0 : (pantalla.height - tam.height) / 2) & tam, l);
 }
 
 /// Por dónde partir en dos la zona marcada: el blanco entre pentagramas más cercano a su mitad.

@@ -110,8 +110,9 @@ class _Arrastre {
   _Arrastre(this.original, this.tirador, this.desde, this.estaba) : actual = original;
   final Trazo original;
 
-  /// El tirador del que se estira; null si se mueve entero.
+  /// El tirador del que se estira; null si se mueve entero, y [mango] si se gira.
   final int? tirador;
+  static const mango = -1;
   final Offset desde;
 
   /// Ya estaba seleccionado antes de tocarlo.
@@ -229,6 +230,9 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   /// Lo que va dejando la goma fina de cada trazo.
   final Map<Trazo, List<Trazo>> _cortes = {};
   Offset? _goma; // en la pantalla
+
+  /// Las dos esquinas de la zona que se marca para borrar, en la página.
+  (Offset, Offset)? _zona;
   _Arrastre? _arrastre;
   _Edicion? _edicion;
   final _textoVivo = ValueNotifier(0);
@@ -694,6 +698,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
         ancho: modo == ModoVista.ancho,
         anotado: _anotado(p),
         conNumero: widget.ajustes?.numeroCuenta ?? false,
+        cortas: widget.ajustes?.cortas ?? Cortas.igual,
         mitad: m,
         // Una mitad «a lo ancho» llena la pantalla: así cabe entera y lo siguiente es la otra mitad.
         llenar: m == 0 ? llenar : _aTodoAncho ? 1 : llenarMitad,
@@ -704,7 +709,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   Rect? _anotado(int p) {
     Rect? r;
     for (final t in anotaciones.dePagina(p)) {
-      r = r?.expandToInclude(t.limites) ?? t.limites;
+      r = r?.expandToInclude(t.ocupa) ?? t.ocupa;
     }
     return r;
   }
@@ -1165,7 +1170,20 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
         e.kind == PointerDeviceKind.invertedStylus ||
         (_esLapiz(e.kind) && e.buttons & ~kPrimaryButton != 0);
     _goma = null;
-    if (_borrando) {
+    if (!_borrando && (herramienta == Herramienta.sellos || herramienta == Herramienta.figuras)) {
+      // Tocar uno ya puesto lo coge, en lugar de poner otro encima.
+      final habia = _haySeleccion;
+      _punteroVivo = null;
+      _bajaSeleccion(e);
+      // Con algo cogido, tocar un signo fuera solo lo suelta.
+      if (_punteroVivo != null || habia && herramienta == Herramienta.sellos) return;
+      _punteroVivo = e.pointer;
+    }
+    if (_borrando && utiles.gomaZona && herramienta == Herramienta.goma) {
+      final p = _enHoja(e.localPosition);
+      _zona = (p, p);
+      _vivo.value++;
+    } else if (_borrando) {
       _borrar(e.localPosition);
     } else if (herramienta == Herramienta.sellos) {
       final u = utiles, r = sellos[u.sello]!.en(_enHoja(e.localPosition), u.tamanoSello * _unidad);
@@ -1232,7 +1250,10 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
         _borrando = true;
       }
       c.pos = e.localPosition;
-      if (_borrando) {
+      if (_zona case (final a, _)) {
+        _zona = (a, _enHoja(e.localPosition));
+        _vivo.value++;
+      } else if (_borrando) {
         _borrar(e.localPosition);
       } else if (_lazo case final l?) {
         l.add(lienzo.aPagina(e.localPosition));
@@ -1305,6 +1326,8 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       _punteroVivo = null;
       if (e is PointerCancelEvent) {
         _cancelarTrazo();
+      } else if (_zona != null) {
+        unawaited(_borrarZona());
       } else if (_borrando) {
         anotaciones.quitar(List.of(_borrados));
         _borrados.clear();
@@ -1376,6 +1399,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     _arrastreGrupo = null;
     _lazo = null;
     _goma = null;
+    _zona = null;
     _cortes.clear();
     _punteroVivo = null;
     _borrando = false;
@@ -1497,19 +1521,46 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     }
   }
 
+  Future<void> _borrarZona() async {
+    final (a, b) = _zona!;
+    final p = Path()..addRect(Rect.fromPoints(a, b));
+    final l = [for (final t in anotaciones.dePagina(pagina)) if (t.enLazo(p)) t];
+    if ((lienzo.aPantalla(a) - lienzo.aPantalla(b)).distance > 12) {
+      if (l.isEmpty) {
+        _avisoCorto('Ahí no hay nada anotado.');
+      } else {
+        // El recuadro sigue a la vista mientras se pregunta.
+        final si = await _confirmar(l.length == 1 ? '¿Borrar lo que hay en esa zona?' : '¿Borrar las ${l.length} anotaciones de esa zona?',
+            'La partitura no se toca. Puedes recuperarlo con Deshacer.', 'Borrar');
+        if (si) _hacer(() => anotaciones.quitar(l));
+      }
+    }
+    if (!mounted) return;
+    _zona = null;
+    _vivo.value++;
+  }
+
   // ---- Seleccionar, mover y estirar -----------------------------------------
 
-  Trazo? _tocado(Offset pantalla, {bool soloTexto = false}) {
+  /// Con una herramienta de poner cosas, solo se coge lo que es como lo suyo.
+  bool _deLaHerramienta(Trazo t) => switch (herramienta) {
+        Herramienta.texto => t.texto != null,
+        Herramienta.sellos => t.sello != null,
+        Herramienta.figuras => t.forma != null && t.sello == null && t.destino == null,
+        _ => true,
+      };
+
+  Trazo? _tocado(Offset pantalla) {
     final e = lienzo.encaje!, p = lienzo.aPagina(pantalla);
     for (final t in anotaciones.dePagina(pagina).toList().reversed) {
-      if (soloTexto && t.texto == null) continue;
+      if (!_deLaHerramienta(t)) continue;
       final radio = 14 / lienzo.zoom.z + (t.texto == null ? t.grosor * (e.ex + e.ey) / 4 : 0);
       if (t.toca(p, radio, e.ex, e.ey)) return t;
     }
     return null;
   }
 
-  static Rect limitesDe(Iterable<Trazo> l) => l.map((t) => t.limites).reduce((a, b) => a.expandToInclude(b));
+  static Rect limitesDe(Iterable<Trazo> l) => l.map((t) => t.ocupa).reduce((a, b) => a.expandToInclude(b));
   static List<Offset> _esquinas(Rect r) => [r.topLeft, r.topRight, r.bottomLeft, r.bottomRight];
 
   bool _escribeCon(PointerEvent e) =>
@@ -1527,6 +1578,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
         final d = (lienzo.aPantalla(q) - e.localPosition).distance;
         if (d < cerca) (cual, cerca) = (i, d);
       }
+      if ((mangoGiro(lienzo, _esquinas(r), _pantalla.height).$2 - e.localPosition).distance < cerca) cual = _Arrastre.mango;
       if (cual != null || r.contains(p)) {
         _punteroVivo = e.pointer;
         _arrastreGrupo = _ArrastreGrupo(grupo, cual, p);
@@ -1541,8 +1593,9 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
         final d = (lienzo.aPantalla(p) - e.localPosition).distance;
         if (d < cerca) (tirador, cerca) = (i, d);
       }
+      if (s.sePuedeGirar && (mangoGiro(lienzo, s.esquinas, _pantalla.height).$2 - e.localPosition).distance < cerca) tirador = _Arrastre.mango;
     }
-    final t = tirador != null ? s : _tocado(e.localPosition, soloTexto: herramienta == Herramienta.texto);
+    final t = tirador != null ? s : _tocado(e.localPosition);
     if (t == null) {
       if (_haySeleccion) setState(() => seleccion = null);
       // Rodear varias cosas. Si el dedo no escribe, arrastrar mueve la hoja.
@@ -1557,10 +1610,36 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     setState(() => seleccion = t);
   }
 
+  /// Cuánto se gira al llevar el mango de [desde] a [p]. Cerca de los 45°, los 90°… se queda justo ahí.
+  static double _angulo(Offset desde, Offset p, Offset centro, double tenia) {
+    final a = tenia + (p - centro).direction - (desde - centro).direction, paso = math.pi / 4, r = (a / paso).roundToDouble() * paso;
+    return ((a - r).abs() < 0.07 ? r : a) - tenia;
+  }
+
+  /// [n], con el punto [fijo] de [antes] (sin girar) donde estaba: al cambiar de tamaño cambia el centro del giro.
+  static Trazo _fijar(Trazo n, Trazo antes, Offset fijo) {
+    if (antes.giro == 0) return n;
+    final d = girar(fijo, antes.limites.center, antes.giro) - girar(fijo, n.limites.center, n.giro);
+    return n.copia(mover: (o) => o + d, id: n.id);
+  }
+
   Trazo _arrastrado(_Arrastre a, Offset p) {
     final t = a.original, i = a.tirador;
     if (i == null) return t.copia(mover: (o) => o + (p - a.desde));
-    if (t.texto != null) return medir(t.copia(ancho: math.max(t.grosor * 2, p.dx - t.puntos.first.dx)));
+    if (i == _Arrastre.mango) return t.girado(_angulo(a.desde, p, t.limites.center, t.giro), t.limites.center);
+    if (t.giro != 0) {
+      // Como si estuviera derecho, y sin que se mueva la esquina de enfrente.
+      final m = t.limites.center, recto = _Arrastre(t.copia(giro: 0), i, girar(a.desde, m, -t.giro), true);
+      final fijo = t.texto != null ? t.limites.topLeft : tiradores(recto.original)[3 - i];
+      return _fijar(_arrastrado(recto, girar(p, m, -t.giro)).copia(giro: t.giro), t, fijo);
+    }
+    if (t.texto != null) {
+      if (i == 0) return medir(t.copia(ancho: math.max(t.grosor * 2, p.dx - t.puntos.first.dx)));
+      // Por la esquina crece también la letra.
+      final f = t.puntos.first, d = Offset(t.ancho, t.alto), q = p - f;
+      final k = ((q.dx * d.dx + q.dy * d.dy) / d.distanceSquared).clamp(6 * _unidad / t.grosor, 72 * _unidad / t.grosor);
+      return medir(t.copia(ancho: t.ancho * k, grosor: t.grosor * k));
+    }
     if (t.esRecta) {
       final otro = t.puntos[1 - i], q = enderezar(otro, p, 4);
       return t.copia(mover: (o) => o == t.puntos[i] ? q : o);
@@ -1579,12 +1658,18 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   List<Trazo> _grupoArrastrado(_ArrastreGrupo a, Offset p) {
     final i = a.tirador;
     if (i == null) return [for (final t in a.originales) t.copia(mover: (o) => o + (p - a.desde))];
+    if (i == _Arrastre.mango) {
+      final m = limitesDe(a.originales).center, g = _angulo(a.desde, p, m, 0);
+      return [for (final t in a.originales) t.girado(g, m)];
+    }
     // Crece todo por igual, también los grosores.
     final l = _esquinas(limitesDe(a.originales)), fijo = l[3 - i], c = l[i];
     final antes = (c - fijo).distance;
     final k = antes < 0.5 ? 1.0 : ((p - fijo).distance / antes).clamp(0.2, 6.0);
     return [
-      for (final t in a.originales) medir(t.copia(grosor: t.grosor * k, ancho: t.ancho * k, mover: (o) => fijo + (o - fijo) * k)),
+      for (final t in a.originales)
+        // El alto, también: del centro depende el sitio de lo girado.
+        t.copia(grosor: t.grosor * k, ancho: t.ancho * k, alto: t.alto * k, mover: (o) => fijo + (o - fijo) * k),
     ];
   }
 
@@ -1604,15 +1689,17 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       setState(() => x.borrador = f(x.borrador));
       _textoVivo.value++;
     } else if (grupo.isNotEmpty) {
-      _cambiarGrupo([for (final t in grupo) medir(f(t))]);
+      _cambiarGrupo([for (final t in grupo) _medido(t, f(t))]);
     } else if (seleccion case final s?) {
-      final n = medir(f(s));
+      final n = _medido(s, f(s));
       _hacer(() {
         anotaciones.cambiar(s, n);
         seleccion = n;
       });
     }
   }
+
+  static Trazo _medido(Trazo antes, Trazo n) => n.texto == null ? n : _fijar(medir(n), antes, antes.limites.topLeft);
 
   void _cambiarGrupo(List<Trazo> n) {
     final antes = grupo;
@@ -1686,7 +1773,8 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     _abrirTexto(_Edicion(null, t));
   }
 
-  void _escribir(Trazo t) => _abrirTexto(_Edicion(t, t));
+  void _escribir(Trazo t) =>
+      _abrirTexto(_Edicion(t, t.giro != 0 ? t : ensanchar(t, math.min(240 * _unidad, lienzo.encaje!.origen.right - t.puntos.first.dx))));
 
   void _abrirTexto(_Edicion x) {
     _terminarTexto();
@@ -1705,8 +1793,10 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   void _terminarTexto() {
     final x = _edicion;
     if (x == null) return;
-    final n = medir(x.borrador.copia(texto: x.control.text.trimRight()));
-    final o = x.original, vacio = n.texto!.trim().isEmpty;
+    // Si solo cambia la caja, no se ha cambiado nada.
+    String deTexto(Trazo t) => '${t.json()..remove('i')..remove('w')..remove('h')}';
+    final o = x.original, m = medir(cenir(x.borrador.copia(texto: x.control.text.trimRight())));
+    final n = o == null ? m : _fijar(m, o, o.limites.topLeft), vacio = n.texto!.trim().isEmpty;
     _hacer(() {
       _edicion = null;
       seleccion = vacio ? null : n;
@@ -1714,7 +1804,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
         if (!vacio) anotaciones.poner(n);
       } else if (vacio) {
         anotaciones.quitar([o]);
-      } else if ('${o.json()..remove('i')}' != '${n.json()..remove('i')}') {
+      } else if (deTexto(o) != deTexto(n)) {
         anotaciones.cambiar(o, n);
       } else {
         seleccion = o;
@@ -2129,6 +2219,8 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
                   child: CustomPaint(
                     painter: PintorGestos(lienzo,
                         lazo: () => _lazo,
+                        girando: () => _arrastreGrupo?.tirador == _Arrastre.mango,
+                        zona: () => _zona == null ? null : Rect.fromPoints(_zona!.$1, _zona!.$2),
                         goma: () => _goma == null ? null : (_goma!, _radioGoma),
                         grupo: () => grupo.isEmpty ? null : limitesDe(_arrastreGrupo?.actuales ?? grupo),
                         color: Theme.of(context).colorScheme.primary,
@@ -2666,7 +2758,11 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       sellosUsados: u.sellosUsados,
       alSello: (s) => poner(() => u.sello = s, (t) => t.conSello(sello: s)),
       gomaFina: tipo == TipoPanel.goma ? u.gomaFina : null,
-      alGomaFina: (v) => poner(() => u.gomaFina = v, (t) => t),
+      gomaZona: tipo == TipoPanel.goma && u.gomaZona,
+      alGoma: (fina, zona) => poner(() => u
+        ..gomaFina = fina
+        ..gomaZona = zona, (t) => t),
+      limpiar: anotaciones.vacia ? null : _borrarPagina,
       preparados: x != null ? null : switch (tipo) { TipoPanel.lapiz => u.lapices, TipoPanel.marcador => u.marcadores, _ => null },
       alPreparado: (p) => poner(() {
         if (tipo == TipoPanel.lapiz) {
@@ -2825,6 +2921,10 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
           _apartado('Qué se ve', [
             for (final x in ModoVista.values) (x.nombre, modo == x, () => _elegirVista(() => modo = x)),
           ]),
+          if (widget.ajustes case final a?)
+            _apartado('Las páginas a medias', [
+              for (final x in Cortas.values) (x.nombre, a.cortas == x, () => _cambiarVista(() => a.cortas = x)),
+            ]),
           _estirar(),
         ]
       ),

@@ -10,6 +10,7 @@ import 'archivos.dart';
 import 'busqueda.dart';
 import 'carpeta.dart';
 import 'coleccion.dart';
+import 'casillas.dart';
 import 'columnas.dart';
 import 'colecciones.dart';
 import 'dibujo.dart';
@@ -310,9 +311,9 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
         ),
     ]);
     return PopScope(
-      canPop: !opciones,
+      canPop: !opciones && _elegidas.isEmpty,
       onPopInvokedWithResult: (salio, _) {
-        if (!salio) setState(() => _verOpciones = false);
+        if (!salio) setState(() => opciones ? _verOpciones = false : _elegidas.clear());
       },
       child: ConApartados(actual: Apartado.buscar, ir: (a) => widget.abridor.ir(Navigator.of(context), a), child: Scaffold(
         appBar: rendija
@@ -328,6 +329,7 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
           actions: [
             if (!_f.vacios)
               IconButton(tooltip: 'Guardar esta búsqueda…', icon: const Icon(Icons.bookmark_add_outlined), onPressed: _guardar),
+            BotonCasillas(_ajustes),
             IconButton(
                 tooltip: 'Mirar otra vez las carpetas',
                 icon: const Icon(Icons.refresh),
@@ -812,7 +814,7 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
       if (!rendija) Material(
         color: t.colorScheme.surfaceContainerHigh,
         child: Row(children: [
-          Tooltip(
+          if (!_ajustes.casillas && _elegidas.isEmpty) const SizedBox.square(dimension: 48) else Tooltip(
             message: marcados == 0 ? 'Elegir todas' : 'Quitar todas',
             child: Checkbox(
               tristate: true,
@@ -886,17 +888,16 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
     return Material(
       color: si ? t.colorScheme.secondaryContainer : i.isOdd ? t.colorScheme.surfaceContainerLow : t.colorScheme.surface,
       child: InkWell(
-        onTap: () => !e.carpeta && HardwareKeyboard.instance.isControlPressed ? _casilla(h) : _tocar(h),
+        onTap: () => !e.carpeta && (_elegidas.isNotEmpty || HardwareKeyboard.instance.isControlPressed) ? _casilla(h) : _tocar(h),
         onLongPress: e.carpeta ? null : () => _casilla(h),
         onSecondaryTapDown: (d) => _menuEn(d.globalPosition, h),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 48),
           child: Row(children: [
-            if (e.carpeta) const SizedBox(width: 48) else Checkbox(value: si, onChanged: (_) => _casilla(h)),
+            Casilla(e.carpeta ? 'file_folder' : h.anotada ? 'memo' : dibujoDe(e.nombre),
+                siempre: _ajustes.casillas, eligiendo: _elegidas.isNotEmpty, elegida: si, alTocar: e.carpeta ? null : () => _casilla(h)),
             Expanded(
               child: Row(children: [
-                Dibujo(e.carpeta ? 'file_folder' : h.anotada ? 'memo' : dibujoDe(e.nombre)),
-                const SizedBox(width: 10),
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 6),
@@ -957,7 +958,8 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Wrap(spacing: 8, runSpacing: 6, alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            Text('${l.length == 1 ? '1 elegida' : '${l.length} elegidas'} · ${tamanoTexto(l.fold(0, (n, h) => n + h.e.tamano))}'),
+            CuantasElegidas(quitar: () => setState(_elegidas.clear),
+                '${l.length == 1 ? '1 elegida' : '${l.length} elegidas'} · ${tamanoTexto(l.fold(0, (n, h) => n + h.e.tamano))}'),
             FilledButton.icon(
                 onPressed: () => unawaited(_aColeccion(l)), icon: const Dibujo('books', tamano: 18), label: const Text('A una colección')),
             OutlinedButton.icon(onPressed: () => unawaited(_ficha(l)), icon: const Dibujo('clipboard', tamano: 18), label: const Text('Ficha')),
@@ -966,7 +968,6 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
                   onPressed: () => widget.abridor.compartir(Navigator.of(context), [for (final h in l) _reciente(h)]),
                   icon: const Dibujo('outbox_tray', tamano: 18),
                   label: const Text('Compartir')),
-            TextButton(onPressed: () => setState(_elegidas.clear), child: const Text('Nada elegido')),
           ]),
         ),
       ),

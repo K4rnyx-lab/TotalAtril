@@ -17,6 +17,7 @@ import 'coleccion.dart';
 import 'hojas.dart' show Impresion;
 import 'instrumentos.dart';
 import 'mandos.dart';
+import 'nombres.dart';
 import 'numero.dart';
 import 'metronomo.dart';
 import 'utiles.dart';
@@ -364,6 +365,22 @@ class Ajustes extends ChangeNotifier {
     _cambio();
   }
 
+  /// Las casillas para elegir archivos, siempre a la vista. Si no, salen al dejar pulsado uno.
+  bool _casillas = false;
+  bool get casillas => _casillas;
+  set casillas(bool v) {
+    _casillas = v;
+    _cambio();
+  }
+
+  /// Cómo se numeran y se limpian los nombres de una colección.
+  ComoNumerar _comoNumerar = const ComoNumerar();
+  ComoNumerar get comoNumerar => _comoNumerar;
+  set comoNumerar(ComoNumerar v) {
+    _comoNumerar = v;
+    _cambio();
+  }
+
   VerNumero _verNumero = VerNumero.siFalta;
   VerNumero get verNumero => _verNumero;
   set verNumero(VerNumero v) {
@@ -379,6 +396,13 @@ class Ajustes extends ChangeNotifier {
   }
 
   /// El número impreso cuenta como lo demás al quitar los márgenes.
+  Cortas _cortas = Cortas.igual;
+  Cortas get cortas => _cortas;
+  set cortas(Cortas v) {
+    _cortas = v;
+    _cambio();
+  }
+
   bool _numeroCuenta = false;
   bool get numeroCuenta => _numeroCuenta;
   set numeroCuenta(bool v) {
@@ -549,7 +573,10 @@ class Ajustes extends ChangeNotifier {
     _escaneadas = Ubicacion.leer(j['escaneadas']);
     _verNumero = VerNumero.values.asNameMap()[j['verNumero']] ?? VerNumero.siFalta;
     _numeroCuenta = j['numeroCuenta'] == true;
+    _cortas = Cortas.values.asNameMap()[j['cortas']] ?? Cortas.igual;
     _estiloNumero = EstiloNumero.leer(j['estiloNumero']);
+    _casillas = j['casillas'] == true;
+    _comoNumerar = ComoNumerar.leer(j['comoNumerar']);
     _seguir = j['seguir'] == true;
     _recordarVista = j['recordarVista'] != false;
     _iconosColores = j['iconosColores'] != false;
@@ -762,7 +789,10 @@ class Ajustes extends ChangeNotifier {
       if (_escaneadas case final u?) 'escaneadas': u.json,
       'verNumero': _verNumero.name,
       'numeroCuenta': _numeroCuenta,
+      'cortas': _cortas.name,
       'estiloNumero': _estiloNumero.json,
+      'casillas': _casillas,
+      'comoNumerar': _comoNumerar.json,
       'seguir': _seguir,
       'recordarVista': _recordarVista,
       'iconosColores': _iconosColores,

@@ -146,6 +146,32 @@ void main() {
         pantalla: const Size(1280, 800),
       );
 
+  test('una página a medias se ve del tamaño de las demás y arriba, no en el centro', () {
+    Encaje f(Rect musica, int mitad, {Cortas cortas = Cortas.igual, double? llenar, Size z = const Size(384, 832), Margenes m = Margenes.musica, bool ancho = false}) =>
+        encajar(
+            pagina: const Size(595, 842),
+            analisis: Analisis(musica, musica, musica.center.dy),
+            mitad: mitad, llenar: llenar, pantalla: z, cortas: cortas, margenes: m, ancho: ancho);
+    const llena = Rect.fromLTRB(0.07, 0.05, 0.93, 0.95), corta = Rect.fromLTRB(0.07, 0.05, 0.93, 0.25);
+    for (final z in const [Size(384, 832), Size(800, 1232), Size(832, 384)]) {
+      final a = f(llena, 0, z: z), b = f(corta, 0, z: z);
+      expect(b.ex, closeTo(a.ex, 0.01));
+      expect(b.ey, closeTo(a.ey, 0.01));
+      expect(b.destino.top, closeTo(a.destino.top, 1));
+      expect(f(corta, 0, z: z, cortas: Cortas.ampliar).ey, greaterThan(b.ey));
+    }
+    // Las mitades: del tamaño de las de una hoja llena y pegadas arriba.
+    const t = Size(832, 384);
+    final a = f(llena, 1, z: t), b = f(corta, 1, z: t);
+    expect(b.destino.top, 0);
+    expect(b.ey, closeTo(a.ey, a.ey * 0.02));
+    // Escrita solo por abajo: no se toca.
+    expect(f(const Rect.fromLTRB(0.07, 0.7, 0.93, 0.95), 0).origen.top, closeTo(0.7 * 842, 0.01));
+    final l = f(corta, 0, m: Margenes.lados).origen;
+    expect((l.top, l.bottom), (0, 842));
+    expect(l.left, closeTo(0.07 * 595, 0.01));
+  });
+
   test('media hoja: sin deformar conserva proporciones y llenando ocupa toda la pantalla', () {
     for (final m in [1, 2]) {
       expect(e(m, 0).ex, closeTo(e(m, 0).ey, 1e-9));

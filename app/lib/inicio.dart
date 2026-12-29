@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import 'abridor.dart';
@@ -180,7 +181,11 @@ class _InicioState extends State<Inicio> {
 
   /// Todo Inicio cabe en la pantalla, como en TotalTeca: solo se desplaza cada lista por dentro.
   @override
-  Widget build(BuildContext context) => ConApartados(
+  Widget build(BuildContext context) => PopScope(
+      // En el ordenador se sale con la X de la ventana.
+      canPop: false,
+      onPopInvokedWithResult: (ya, _) => ya ? null : unawaited(_salir()),
+      child: Listener(onPointerDown: (e) => _dedo = e.position, child: ConApartados(
       actual: Apartado.inicio,
       ir: (a) => widget.abridor.ir(Navigator.of(context), a),
       child: Scaffold(
@@ -248,7 +253,7 @@ class _InicioState extends State<Inicio> {
             }),
           ),
         ),
-      ));
+      ))));
 
   Widget _cabecera(bool enLinea) {
     final t = Theme.of(context).textTheme;
@@ -396,6 +401,7 @@ class _InicioState extends State<Inicio> {
                           ReorderableDelayedDragStartListener(
                             key: f.key ?? ValueKey(i),
                             index: i,
+                            enabled: !l.soloAsa,
                             child: Row(children: [
                               Expanded(child: f),
                               ReorderableDragStartListener(
@@ -481,6 +487,35 @@ class _InicioState extends State<Inicio> {
   void _verColeccion(Coleccion c) => Navigator.of(context)
       .push(MaterialPageRoute<void>(builder: (_) => PantallaColeccion(abridor: widget.abridor, coleccion: c)));
 
+  List<PopupMenuEntry<VoidCallback>> _menuColeccion(Coleccion c) => [
+        for (final (d, x, f) in [
+          ('books', 'Abrir', () => _verColeccion(c)),
+          if (c.piezas.isNotEmpty)
+            ('open_book', 'Tocar desde el principio', () => unawaited(widget.abridor.abrirColeccion(Navigator.of(context), EnColeccion(c, 0)))),
+          ('pencil', 'Cambiar el nombre…', () => unawaited(renombrarColeccion(context, _ajustes, c))),
+          ('dos_hojas', 'Duplicar', () => duplicarColeccion(context, _ajustes, c)),
+          ('wastebasket', 'Eliminar…', () => unawaited(eliminarColeccion(context, widget.abridor, c))),
+        ])
+          PopupMenuItem(value: f, child: Row(children: [Dibujo(d), const SizedBox(width: 12), Flexible(child: Text(x))])),
+      ];
+
+  Offset _dedo = Offset.zero;
+
+  /// Donde está el dedo.
+  Future<void> _verMenuColeccion(Coleccion c) async {
+    final f = await desplegar<VoidCallback>(context, _dedo & Size.zero, _menuColeccion(c));
+    f?.call();
+  }
+
+  Future<void> _salir() async {
+    final hechas = widget.abridor.sinGuardar;
+    if (await confirmar(context, '¿Salir de TotalAtril?',
+        hechas == null ? 'No hay cambios sin guardar.' : 'Hay anotaciones sin guardar en «$hechas». Si sales, la próxima vez podrás recuperarlas.', 'Salir')) {
+      await _ajustes.guardar();
+      await SystemNavigator.pop();
+    }
+  }
+
   Future<void> _nuevaColeccion() async {
     final c = await nuevaColeccion(context, _ajustes);
     if (c != null && mounted) _verColeccion(c);
@@ -493,6 +528,7 @@ class _InicioState extends State<Inicio> {
         vacio: 'Agrupa partituras en orden para un concierto, un ensayo o una clase.',
         menu: IconButton(tooltip: 'Nueva colección', icon: const Dibujo('plus', tamano: 20), onPressed: _nuevaColeccion),
         mover: _ajustes.moverColeccion,
+        soloAsa: true,
         [
           for (final c in _ajustes.colecciones)
             ListTile(
@@ -501,8 +537,10 @@ class _InicioState extends State<Inicio> {
               leading: const Dibujo('books'),
               title: Text(c.nombre, maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodyLarge),
               subtitle: Text(cuantasYDuran(c, _ajustes)),
-              trailing: const Icon(Icons.chevron_right),
+              contentPadding: const EdgeInsets.only(left: 16, right: 4),
+              trailing: BotonMenu<VoidCallback>(tooltip: 'Opciones de ${c.nombre}', onSelected: (f) => f(), itemBuilder: (_) => _menuColeccion(c)),
               onTap: () => _verColeccion(c),
+              onLongPress: () => _verMenuColeccion(c),
             ),
         ],
       );
@@ -606,7 +644,7 @@ class _InicioState extends State<Inicio> {
 
 /// Lo que hay en cada cuadro de Inicio.
 class _Lista {
-  const _Lista(this.dibujo, this.corto, this.titulo, this.filas, {required this.vacio, this.menu, this.mover});
+  const _Lista(this.dibujo, this.corto, this.titulo, this.filas, {required this.vacio, this.menu, this.mover, this.soloAsa = false});
   final String dibujo;
 
   /// El de la pestaña y el del cuadro.
@@ -617,6 +655,9 @@ class _Lista {
 
   /// Si se pueden ordenar arrastrando: de dónde y a dónde.
   final void Function(int, int)? mover;
+
+  /// Solo con el asa: al dejar pulsada la fila salen sus opciones.
+  final bool soloAsa;
 }
 
 /// Todos los fondos a la vez, en pequeño. Al tocar uno se pone enseguida, y se ve detrás.

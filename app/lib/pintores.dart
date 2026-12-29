@@ -86,6 +86,13 @@ class PintorTrazos extends CustomPainter {
       c.save();
       c.translate(o.dx, o.dy);
       c.scale(e.ex, e.ey);
+      if (t.giro != 0) {
+        final m = t.limites.size.center(Offset.zero);
+        c
+          ..translate(m.dx, m.dy)
+          ..rotate(t.giro)
+          ..translate(-m.dx, -m.dy);
+      }
       p.paint(c, Offset.zero);
       c.restore();
       p.dispose();
@@ -145,11 +152,25 @@ class PintorTrazos extends CustomPainter {
   bool shouldRepaint(PintorTrazos old) => true;
 }
 
-/// De dónde se puede estirar: los extremos de una recta, el lado de un texto o las cuatro esquinas.
+/// De dónde se puede estirar: los extremos de una recta, el lado de un texto y su esquina o las cuatro esquinas.
 List<Offset> tiradores(Trazo t) {
-  final l = t.limites;
-  if (t.texto != null) return [l.centerRight];
-  return t.esRecta ? [t.puntos.first, t.puntos.last] : [l.topLeft, l.topRight, l.bottomLeft, l.bottomRight];
+  if (t.esRecta) return [t.puntos.first, t.puntos.last];
+  final e = t.esquinas;
+  return t.texto != null ? [(e[1] + e[3]) / 2, e[3]] : e;
+}
+
+/// El mango para girar, en la pantalla: por encima de lo elegido o, si no cabe, por debajo. [e]: sus cuatro esquinas en la página.
+(Offset base, Offset mango) mangoGiro(Lienzo l, List<Offset> e, double alto) {
+  final p = [for (final x in e) l.aPantalla(x)], arriba = (p[0] + p[1]) / 2, abajo = (p[2] + p[3]) / 2;
+  Offset fuera(Offset a, Offset b) {
+    final d = a - b;
+    return a + (d.distance < 1 ? const Offset(0, -1) : d / d.distance) * 38;
+  }
+
+  final m = fuera(arriba, abajo);
+  // La barra de arriba taparía el mango.
+  if (m.dy > 70 && m.dy < alto - 24) return (arriba, m);
+  return (abajo, fuera(abajo, arriba));
 }
 
 class PintorSeleccion extends CustomPainter {
@@ -161,12 +182,16 @@ class PintorSeleccion extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (l.encaje == null) return;
-    final t = trazo(), r = t.limites;
+    final t = trazo();
     final linea = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.4;
-    if (!t.esRecta) canvas.drawRect(Rect.fromPoints(l.aPantalla(r.topLeft), l.aPantalla(r.bottomRight)), linea);
+    if (!t.esRecta) {
+      final e = [for (final p in t.esquinas) l.aPantalla(p)];
+      canvas.drawPath(Path()..addPolygon([e[0], e[1], e[3], e[2]], true), linea);
+      if (t.sePuedeGirar) pintarMango(canvas, mangoGiro(l, t.esquinas, size.height), color);
+    }
     for (final p in tiradores(t)) {
       canvas
         ..drawCircle(l.aPantalla(p), 8, Paint()..color = Colors.white)
@@ -176,6 +201,29 @@ class PintorSeleccion extends CustomPainter {
 
   @override
   bool shouldRepaint(PintorSeleccion old) => true;
+}
+
+void pintarMango(Canvas c, (Offset, Offset) m, Color color) {
+  final (base, p) = m;
+  final linea = Paint()
+    ..color = color
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round
+    ..strokeWidth = 1.4;
+  c
+    ..drawLine(base, p, linea)
+    ..drawCircle(p, 13, Paint()..color = color);
+  // Una flecha que da la vuelta.
+  final blanco = Paint()
+    ..color = Colors.white
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round
+    ..strokeWidth = 2;
+  c.drawArc(Rect.fromCircle(center: p, radius: 6), -0.6, 5, false, blanco);
+  final q = p + Offset.fromDirection(-0.6, 6);
+  c
+    ..drawLine(q, q + const Offset(-4.5, 0), blanco)
+    ..drawLine(q, q + const Offset(0.5, -4.5), blanco);
 }
 
 /// El aro que enseña dónde se ha saltado.
@@ -204,9 +252,13 @@ class PintorAro extends CustomPainter {
 
 /// El lazo que se dibuja, lo que se ha cogido con él y por dónde pasa la goma.
 class PintorGestos extends CustomPainter {
-  PintorGestos(this.l, {required this.lazo, required this.goma, required this.grupo, required this.color, required Listenable repintar})
+  PintorGestos(this.l, {required this.lazo, required this.goma, required this.grupo, required this.girando, required this.zona, required this.color, required Listenable repintar})
       : super(repaint: repintar);
   final Lienzo l;
+  final bool Function() girando;
+
+  /// La zona que se marca para borrar, en puntos de la página.
+  final Rect? Function() zona;
   final List<Offset>? Function() lazo;
   final (Offset, double)? Function() goma;
   final Rect? Function() grupo;
@@ -228,11 +280,18 @@ class PintorGestos extends CustomPainter {
     if (grupo() case final r?) {
       final z = Rect.fromPoints(l.aPantalla(r.topLeft), l.aPantalla(r.bottomRight));
       canvas.drawRect(z, linea);
+      if (!girando()) pintarMango(canvas, mangoGiro(l, [r.topLeft, r.topRight, r.bottomLeft, r.bottomRight], size.height), color);
       for (final p in [z.topLeft, z.topRight, z.bottomLeft, z.bottomRight]) {
         canvas
           ..drawCircle(p, 8, Paint()..color = Colors.white)
           ..drawCircle(p, 8, linea..strokeWidth = 3);
       }
+    }
+    if (zona() case final r?) {
+      final z = Rect.fromPoints(l.aPantalla(r.topLeft), l.aPantalla(r.bottomRight));
+      canvas
+        ..drawRect(z, Paint()..color = const Color(0x33d32f2f))
+        ..drawRect(z, linea..color = const Color(0xffd32f2f));
     }
     if (goma() case (final p, final r)) {
       canvas

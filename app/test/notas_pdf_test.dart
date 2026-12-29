@@ -9,6 +9,8 @@ import 'package:totalatril/figuras.dart';
 import 'package:totalatril/letra.dart';
 import 'package:totalatril/notas_pdf.dart';
 import 'package:totalatril/sellos.dart';
+import 'package:totalatril/pintores.dart';
+import 'package:totalatril/vista.dart';
 import 'package:totalatril/trazos.dart';
 
 import 'fuentes_de_prueba.dart';
@@ -135,7 +137,8 @@ void main() {
         final l = <Trazo>[];
         for (final (i, s) in sellos.values.indexed) {
           final r = s.en(Offset(45.0 + i % 10 * 55, 50.0 + i ~/ 10 * 60), 12);
-          l.add(Trazo(pagina: 3, color: const Color(0xff1565c0), grosor: 12, forma: Forma.sello, sello: s.id)
+          // Unos cuantos, girados.
+          l.add(Trazo(pagina: 3, color: const Color(0xff1565c0), grosor: 12, forma: Forma.sello, sello: s.id, giro: i % 3 == 1 ? 0.7 : i % 3 == 2 ? -2 : 0)
             ..anadir(r.topLeft, 0.5)
             ..anadir(r.bottomRight, 0.5));
         }
@@ -143,7 +146,7 @@ void main() {
         await escribirNotas('assets/ejemplo.pdf', s, l, tam);
         if (Platform.environment['COPIA'] case final c?) File(s).copySync('$c.signos.pdf');
         final v = (await leerNotas(s, limpio))!;
-        expect([for (final x in v) x.sello], [for (final x in l) x.sello]);
+        expect([for (final x in v) (x.sello, x.giro)], [for (final x in l) (x.sello, x.giro)]);
         expect(v.first.forma, Forma.sello);
         // Pantalla y PDF: el mismo dibujo.
         final copia = await Documento.abrir([s]), sin = await Documento.abrir([limpio]);
@@ -174,6 +177,51 @@ void main() {
         // De una versión futura: no se toca.
         expect(Trazo.leer(l.first.json()..['f'] = 'sello.nada'), isNull);
         expect(Trazo.leer(l.first.json()..['f'] = 'sello'), isNull);
+      }));
+
+  testWidgets('un texto girado cae en el mismo sitio en la pantalla y en el PDF', (t) => t.runAsync(() async {
+        await cargarFuentes();
+        final doc = await Documento.abrir(['assets/ejemplo.pdf']);
+        final tam = [for (var i = 0; i < doc.paginas; i++) doc.tamano(i)];
+        doc.cerrar();
+        final l = [
+          for (final (i, g) in const [0.0, 0.6, 1.5708, -2.2].indexed)
+            medir(Trazo(pagina: 3, color: const Color(0xff1565c0), grosor: 24, ancho: 130, texto: 'Coda ${i + 1}\nmás lento', giro: g)
+              ..anadir(Offset(40 + i * 135, 90), 0.5)),
+        ];
+        final s = '${d.path}/g.pdf', limpio = '${d.path}/l.pdf';
+        await escribirNotas('assets/ejemplo.pdf', s, l, tam);
+        expect([for (final x in (await leerNotas(s, limpio))!) x.giro], [for (final x in l) closeTo(x.giro, 0.0001)]);
+        final copia = await Documento.abrir([s]), sin = await Documento.abrir([limpio]);
+        const z = Rect.fromLTWH(0, 0, 595, 260);
+        final a = (await (await copia.dibujar(3, z, 1190, 520)).toByteData())!, b = (await (await sin.dibujar(3, z, 1190, 520)).toByteData())!;
+        final lienzo = Lienzo()..encaje = Encaje(z, Offset.zero & const Size(1190, 520));
+        final g = PictureRecorder();
+        PintorTrazos(lienzo, () => l).paint(Canvas(g), const Size(1190, 520));
+        final e = (await (await g.endRecording().toImage(1190, 520)).toByteData())!;
+        // Las letras no se dibujan punto por punto igual: se compara dónde está la tinta de cada uno.
+        for (final (i, t) in l.indexed) {
+          final r = t.ocupa.inflate(3);
+          (int, double, double) tinta(bool Function(int) hay) {
+            var n = 0, sx = 0.0, sy = 0.0;
+            for (var y = (r.top * 2).round(); y < r.bottom * 2; y++) {
+              for (var x = (r.left * 2).round(); x < r.right * 2; x++) {
+                if (x < 0 || y < 0 || x >= 1190 || y >= 520 || b.getUint8((y * 1190 + x) * 4) < 250 || !hay((y * 1190 + x) * 4)) continue;
+                n++;
+                sx += x;
+                sy += y;
+              }
+            }
+            return (n, sx / n, sy / n);
+          }
+
+          final p = tinta((k) => a.getUint8(k) < 140), q = tinta((k) => e.getUint8(k + 3) > 128);
+          expect(q.$1, greaterThan(800), reason: '$i');
+          expect(p.$1 / q.$1, closeTo(1, 0.15), reason: '$i');
+          expect((p.$2 - q.$2).abs() + (p.$3 - q.$3).abs(), lessThan(2.5), reason: '$i');
+        }
+        copia.cerrar();
+        sin.cerrar();
       }));
 
   testWidgets('hojas giradas y recortadas', (t) => t.runAsync(() async {

@@ -69,6 +69,9 @@ class Abridor {
 
   Sesion? _sesion;
 
+  /// La partitura abierta que tiene anotaciones sin guardar. null si no hay ninguna.
+  String? get sinGuardar => _lector != null && (_sesion?.anotaciones.sinGuardar ?? false) ? _sesion!.reciente.nombre : null;
+
   /// Si este archivo es el que está abierto en el lector, o su copia anotada.
   bool enLector(String id) =>
       _lector != null && [...?_sesion?.reciente.ids, ?_sesion?.copia?.id].any((x) => mismoArchivo(x, id));

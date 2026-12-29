@@ -2,16 +2,19 @@ import 'ajustes.dart';
 
 /// Una pieza dentro de una colección. La misma partitura puede estar varias veces.
 class Pieza {
-  Pieza(this.partitura, {this.nota = ''});
+  Pieza(this.partitura, {this.nota = '', this.version = false});
   final Reciente partitura;
 
   /// Texto libre: «Bis», «En re», «Con Ana»…
   String nota;
 
-  Pieza copia() => Pieza(Reciente(partitura.ids, partitura.nombre, sub: partitura.sub), nota: nota);
+  /// Otra versión de la pieza anterior, o su letra: comparte su número (2, 2B).
+  bool version;
+
+  Pieza copia() => Pieza(Reciente(partitura.ids, partitura.nombre, sub: partitura.sub), nota: nota, version: version);
 
   static Pieza? leer(Object? j) => switch (Reciente.leer(j)) {
-        final Reciente r => Pieza(Reciente(r.ids, r.nombre, sub: r.sub), nota: '${(j! as Map)['nota'] ?? ''}'),
+        final Reciente r => Pieza(Reciente(r.ids, r.nombre, sub: r.sub), nota: '${(j! as Map)['nota'] ?? ''}', version: (j as Map)['version'] == true),
         _ => null,
       };
   Map<String, Object?> get json => {
@@ -19,6 +22,7 @@ class Pieza {
         'nombre': partitura.nombre,
         if (partitura.sub.isNotEmpty) 'sub': partitura.sub,
         if (nota.isNotEmpty) 'nota': nota,
+        if (version) 'version': true,
       };
 }
 

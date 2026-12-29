@@ -77,6 +77,9 @@ class Utiles {
 
   /// La goma quita el trazo entero, o solo por donde pasa.
   bool gomaFina = false;
+
+  /// Se marca una zona y se borra lo que hay dentro. Manda sobre [gomaFina].
+  bool gomaZona = false;
   double tamanoGoma = 12;
 
   static const _lapices = [
@@ -122,6 +125,7 @@ class Utiles {
         'sellosUsados': sellosUsados,
         'propios': [for (final c in propios) c.toARGB32()],
         'gomaFina': gomaFina,
+        'gomaZona': gomaZona,
         'tamanoGoma': tamanoGoma,
         'lapices': [for (final p in lapices) p.json],
         'marcadores': [for (final p in marcadores) p.json],
@@ -159,6 +163,7 @@ class Utiles {
       ..tamanoSello = num0('tamanoSello', u.tamanoSello, 3, 24)
       ..colorSello = color('colorSello', u.colorSello)
       ..gomaFina = si('gomaFina')
+      ..gomaZona = si('gomaZona')
       ..tamanoGoma = num0('tamanoGoma', u.tamanoGoma, 4, 60)
       ..lapices = Preparado.leer(j['lapices'], _lapices)
       ..marcadores = Preparado.leer(j['marcadores'], _marcadores)

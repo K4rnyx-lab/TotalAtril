@@ -341,7 +341,7 @@ class _Pdfium {
     final figura = [if (t.forma != null) for (final c in t.contornos) c.pasar(aPdf)];
     final l = t.limites;
     final q = t.texto != null
-        ? [aPdf(l.topLeft), aPdf(l.topRight), aPdf(l.bottomLeft), aPdf(l.bottomRight)]
+        ? [for (final e in t.esquinas) aPdf(e)]
         : t.forma != null
             ? [for (final c in figura) ...c.puntos]
             : [for (final o in t.puntos) aPdf(o)];
@@ -376,8 +376,11 @@ class _Pdfium {
           final o = _objetoTexto(doc, letras[f]!, t.grosor);
           _bien(_ponerTexto(o, s.toNativeUtf16(allocator: a)), 'texto');
           _colorDentro(o, r, g, b, al);
-          final d = aPdf(t.puntos.first + Offset(x, y));
-          _colocar(o, ux.dx, ux.dy, -uy.dx, -uy.dy, d.dx, d.dy);
+          final d = aPdf(girar(t.puntos.first + Offset(x, y), l.center, t.giro));
+          // Cada letra, también girada: hacia dónde va el renglón y hacia dónde es arriba.
+          final h = girar(const Offset(1, 0), Offset.zero, t.giro), v = girar(const Offset(0, 1), Offset.zero, t.giro);
+          final gx = ux * h.dx + uy * h.dy, gy = ux * v.dx + uy * v.dy;
+          _colocar(o, gx.dx, gx.dy, -gy.dx, -gy.dy, d.dx, d.dy);
           _bien(_anadir(nota, o), 'texto');
         }
       } else if (t.forma != null) {

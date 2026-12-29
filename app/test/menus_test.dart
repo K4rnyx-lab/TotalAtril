@@ -101,7 +101,7 @@ void main() {
     await arrastrar(t, const Offset(60, 400), const Offset(350, 400));
     await t.longPress(find.byTooltip('Goma'));
     await t.pump();
-    await t.tap(find.text('Solo por donde pasa'));
+    await t.tap(find.text('Por donde pasa'));
     await t.pump();
     expect(find.textContaining('Tamaño:'), findsOneWidget);
     await foto(t, 'mn-goma');
@@ -112,6 +112,38 @@ void main() {
     await t.tap(find.byTooltip('Deshacer'));
     await t.pump();
     expect(v.anotaciones.todos.length, 1);
+  });
+
+  testWidgets('goma: borrar una zona, preguntando', (t) async {
+    final a = Ajustes(), v = await abrir(t, const Size(411, 850), a);
+    await anotar(t);
+    await arrastrar(t, const Offset(60, 400), const Offset(350, 400));
+    await arrastrar(t, const Offset(60, 450), const Offset(350, 450));
+    await arrastrar(t, const Offset(60, 600), const Offset(350, 600));
+    await t.longPress(find.byTooltip('Goma'));
+    await t.pump();
+    await t.tap(find.text('Una zona'));
+    await t.pump();
+    expect(find.text('Borrar todo lo anotado…'), findsOneWidget);
+    await foto(t, 'mn-zona');
+    await escape(t);
+    await arrastrar(t, const Offset(40, 370), const Offset(380, 480));
+    await t.pumpAndSettle();
+    expect(find.text('¿Borrar las 2 anotaciones de esa zona?'), findsOneWidget);
+    await foto(t, 'mn-zona2');
+    await t.tap(find.text('Cancelar'));
+    await t.pumpAndSettle();
+    expect(v.anotaciones.todos.length, 3);
+    await arrastrar(t, const Offset(380, 480), const Offset(40, 370));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Borrar'));
+    await t.pumpAndSettle();
+    expect(v.anotaciones.todos.length, 1);
+    await arrastrar(t, const Offset(40, 370), const Offset(380, 480));
+    await t.pumpAndSettle();
+    expect(find.text('Ahí no hay nada anotado.'), findsOneWidget);
+    await t.pump(const Duration(seconds: 3));
+    expect(Utiles.leer(a.utiles.json).gomaZona, isTrue);
   });
 
   testWidgets('lazo: rodear, mover, estirar, copiar a otra página y eliminar', (t) async {

@@ -53,6 +53,22 @@ Trazo medir(Trazo t) {
   return r;
 }
 
+bool _sinPartir(TextPainter p, String s) => p.computeLineMetrics().length <= '\n'.allMatches(s).length + 1;
+
+/// La caja, justa para lo escrito: así se gira y se coge por donde se ve. Si hay renglones partidos, se queda como está.
+Trazo cenir(Trazo t) {
+  final p = componer(t), ancho = p.maxIntrinsicWidth + t.grosor * 0.15, si = _sinPartir(p, t.texto!) && ancho < t.ancho;
+  p.dispose();
+  return si ? t.copia(ancho: ancho, id: t.id) : t;
+}
+
+/// Para seguir escribiendo en una caja que se ha ceñido: vuelve a tener sitio.
+Trazo ensanchar(Trazo t, double ancho) {
+  final p = componer(t), si = _sinPartir(p, t.texto!) && ancho > t.ancho;
+  p.dispose();
+  return si ? t.copia(ancho: ancho, id: t.id) : t;
+}
+
 /// Trozos de un renglón con la misma fuente: texto, archivo de la fuente y dónde empieza su línea base.
 List<(String texto, String archivo, double x, double y)> renglones(Trazo t) {
   final p = componer(t);

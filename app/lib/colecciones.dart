@@ -5,6 +5,7 @@ import 'ajustes.dart';
 import 'apartados.dart';
 import 'archivos.dart';
 import 'carpeta.dart';
+import 'casillas.dart';
 import 'coleccion.dart';
 import 'dibujo.dart';
 import 'ficha.dart';
@@ -73,6 +74,34 @@ Future<Coleccion?> elegirColeccion(BuildContext context, Ajustes a) async {
   );
   if (r is Coleccion) return r;
   return r == null || !context.mounted ? null : nuevaColeccion(context, a);
+}
+
+Future<bool> renombrarColeccion(BuildContext context, Ajustes a, Coleccion c) async {
+  final n = await pedirTexto(context, 'Cambiar el nombre', inicial: c.nombre);
+  if (n == null) return false;
+  c.nombre = n;
+  a.coleccionesCambiadas();
+  return true;
+}
+
+void duplicarColeccion(BuildContext context, Ajustes a, Coleccion c) {
+  final otra = Coleccion('${c.nombre} (copia)', [for (final p in c.piezas) p.copia()]);
+  a.colecciones.insert(a.colecciones.indexOf(c) + 1, otra);
+  a.coleccionesCambiadas();
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Creada «${otra.nombre}».')));
+}
+
+/// true si se ha eliminado.
+Future<bool> eliminarColeccion(BuildContext context, Abridor abridor, Coleccion c) async {
+  if (!await confirmar(context, '¿Eliminar la colección?', 'Se eliminará la lista «${c.nombre}». Las partituras no se borran.', 'Eliminar')) {
+    return false;
+  }
+  abridor.ajustes.colecciones.remove(c);
+  abridor.ajustes.coleccionesCambiadas();
+  for (final p in c.piezas) {
+    p.partitura.ids.forEach(abridor.soltar);
+  }
+  return true;
 }
 
 /// «12 partituras · 42 min», y si alguna no tiene puesta la duración, cuántas.
@@ -155,8 +184,7 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
   }
 
   Future<void> _renombrar() async {
-    final n = await pedirTexto(context, 'Cambiar el nombre', inicial: c.nombre);
-    if (n != null) _cambiar(() => c.nombre = n);
+    if (await renombrarColeccion(context, _ajustes, c) && mounted) setState(() {});
   }
 
   Future<void> _renombrarPieza(Pieza p) async {
@@ -175,26 +203,14 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
     _cambiar(() => c.piezas.sort((a, b) => compararNombres(a.partitura.nombre, b.partitura.nombre)));
   }
 
-  void _copiar() {
-    final otra = Coleccion('${c.nombre} (copia)', [for (final p in c.piezas) p.copia()]);
-    _ajustes.colecciones.insert(_ajustes.colecciones.indexOf(c) + 1, otra);
-    _ajustes.coleccionesCambiadas();
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Creada «${otra.nombre}».')));
-  }
+  void _copiar() => duplicarColeccion(context, _ajustes, c);
 
   Future<void> _eliminar() async {
-    if (!await confirmar(context, '¿Eliminar la colección?',
-            'Se eliminará la lista «${c.nombre}». Las partituras no se borran.', 'Eliminar') ||
-        !mounted) {
-      return;
-    }
-    Navigator.of(context).pop();
-    _ajustes.colecciones.remove(c);
-    _ajustes.coleccionesCambiadas();
-    for (final p in c.piezas) {
-      p.partitura.ids.forEach(widget.abridor.soltar);
-    }
+    final nav = Navigator.of(context);
+    if (await eliminarColeccion(context, widget.abridor, c)) nav.pop();
   }
+
+  void _marcar(Pieza p) => setState(() => _elegidas.contains(p) ? _elegidas.remove(p) : _elegidas.add(p));
 
   Future<void> _anadir() async {
     final nav = Navigator.of(context);
@@ -250,7 +266,11 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
   Widget build(BuildContext context) {
     final t = Theme.of(context);
     final elegidas = [for (final p in c.piezas) if (_elegidas.contains(p)) p];
-    return ConApartados(actual: Apartado.inicio, enInicio: false, ir: (a) => widget.abridor.ir(Navigator.of(context), a), child: Scaffold(
+    final numeros = puestos(c.piezas);
+    return ListenableBuilder(listenable: _ajustes, builder: (context, _) => PopScope(
+        canPop: _elegidas.isEmpty,
+        onPopInvokedWithResult: (ya, _) => ya ? null : setState(_elegidas.clear),
+        child: ConApartados(actual: Apartado.inicio, enInicio: false, ir: (a) => widget.abridor.ir(Navigator.of(context), a), child: Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
         title: Row(children: [
@@ -264,6 +284,7 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
           ),
         ]),
         actions: [
+          BotonCasillas(_ajustes),
           IconButton(tooltip: 'Añadir partituras', icon: const Dibujo('plus'), onPressed: _anadir),
           BotonMenu<VoidCallback>(
             tooltip: 'Más opciones',
@@ -321,7 +342,7 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
                                 onPressed: () => _quitar(elegidas),
                                 icon: const Dibujo('wastebasket', tamano: 18),
                                 label: const Text('Quitar')),
-                            TextButton(onPressed: () => setState(_elegidas.clear), child: const Text('Nada elegido')),
+                            IconButton(tooltip: 'Nada elegido', visualDensity: VisualDensity.compact, icon: const Icon(Icons.close), onPressed: () => setState(_elegidas.clear)),
                           ]),
               ),
 )),
@@ -346,15 +367,15 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
                     itemCount: c.piezas.length,
                     // ignore: deprecated_member_use
                     onReorder: (de, a) => _cambiar(() => c.piezas.insert(a > de ? a - 1 : a, c.piezas.removeAt(de))),
-                    itemBuilder: (_, i) => _fila(t, i),
+                    itemBuilder: (_, i) => _fila(t, i, numeros[i]),
                   ),
           ),
         ]),
       ),
-    ));
+    ))));
   }
 
-  Widget _fila(ThemeData t, int i) {
+  Widget _fila(ThemeData t, int i, (int, String) numero) {
     final p = c.piezas[i];
     final falta = p.partitura.ids.any(_faltan.contains);
     final rojo = t.colorScheme.error;
@@ -366,14 +387,15 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
               ? t.colorScheme.surfaceContainerLow
               : t.colorScheme.surface,
       child: InkWell(
-        onTap: () => _tocar(i),
+        // Al elegir una, un toque en las demás las añade.
+        onTap: () => _elegidas.isEmpty ? _tocar(i) : _marcar(p),
+        onLongPress: () => _marcar(p),
         child: Row(children: [
-          Checkbox(
-              value: _elegidas.contains(p),
-              onChanged: (v) => setState(() => v! ? _elegidas.add(p) : _elegidas.remove(p))),
+          Casilla(dibujoDe(p.partitura.nombre),
+              siempre: _ajustes.casillas, eligiendo: _elegidas.isNotEmpty, elegida: _elegidas.contains(p), alTocar: () => _marcar(p)),
           SizedBox(
             width: 34,
-            child: Text('${i + 1}',
+            child: Text('${numero.$1}${numero.$2 == 'A' ? '' : numero.$2}',
                 textAlign: TextAlign.right, style: t.textTheme.titleMedium?.copyWith(color: t.colorScheme.primary)),
           ),
           const SizedBox(width: 12),
@@ -398,6 +420,8 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
               for (final (d, x, f) in [
                 ('dos_hojas', 'Repetir esta pieza', () => _duplicar([p])),
                 ('clipboard', 'Ficha…', () => _ficha([p])),
+                if (i > 0)
+                  ('dos_hojas', p.version ? 'Es otra pieza, con su número' : 'Es otra versión de la anterior', () => _cambiar(() => p.version = !p.version)),
                 ('memo', p.nota.isEmpty ? 'Poner una nota' : 'Cambiar la nota', () => _nota(p)),
                 if (widget.abridor.archivos.puedeCompartir)
                   ('outbox_tray', 'Compartir…', () => widget.abridor.compartir(Navigator.of(context), [p.partitura])),

@@ -111,7 +111,7 @@ void main() {
   for (final (n, s) in const [('movil', Size(360, 780)), ('tumbado', Size(780, 360)), ('tableta', Size(800, 1232))]) {
     testWidgets('en la carpeta y en la colección: $n', (t) async {
       enNegrita(t);
-      final a = Ajustes()..colecciones.add(Coleccion('Concierto', [for (final x in ['v2', 'v10']) Pieza(Reciente(['$usb/document/$x'], '$x.pdf'))]));
+      final a = Ajustes()..casillas = true..colecciones.add(Coleccion('Concierto', [for (final x in ['v2', 'v10']) Pieza(Reciente(['$usb/document/$x'], '$x.pdf'))]));
       await poner(t, Carpeta(), a, s);
       void entera(String que) {
         expect(malCortados(t), isEmpty, reason: que);
@@ -228,6 +228,10 @@ void main() {
       }
 
       // En la colección, la suma.
+      // Primero se deja de elegir; después, se sale.
+      await t.pageBack();
+      await t.pumpAndSettle();
+      expect(find.textContaining('elegidas'), findsNothing);
       await t.pageBack();
       await t.pumpAndSettle();
       await pestana(t, 'Colecciones');

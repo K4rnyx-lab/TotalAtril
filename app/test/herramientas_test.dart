@@ -1,5 +1,7 @@
 // Herramientas, menús, texto, figuras y paso de hoja, con PDFium de verdad (PDFIUM_LIB). CAPTURAS guarda imágenes.
+import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
@@ -12,6 +14,8 @@ import 'package:totalatril/ajustes.dart';
 import 'package:totalatril/documento.dart';
 import 'package:totalatril/figuras.dart';
 import 'package:totalatril/pasar_hoja.dart';
+import 'package:totalatril/pintores.dart' show mangoGiro;
+import 'package:totalatril/trazos.dart';
 import 'package:totalatril/utiles.dart';
 import 'package:totalatril/visor.dart';
 import 'package:totalatril/vista.dart';
@@ -271,6 +275,90 @@ void main() {
     await t.pump();
     expect(v.anotaciones.todos.length, 1);
     expect(Utiles.leer(a.utiles.json).json, a.utiles.json);
+  });
+
+  testWidgets('tocar algo ya puesto lo coge; girar y agrandar desde fuera', (t) async {
+    final v = await abrir(t, const Size(800, 1232), Ajustes());
+    await t.tap(find.byTooltip('Anotar'));
+    await t.pump();
+    final sitio = t.getTopLeft(find.byWidgetPredicate((w) => w is Listener && w.onPointerHover != null));
+    Offset en(Offset p) => v.lienzo.aPantalla(p) + sitio;
+    Offset mango() => mangoGiro(v.lienzo, v.seleccion!.esquinas, 1232).$2 + sitio;
+    // Un signo: el segundo toque no pone otro.
+    await t.tap(find.byTooltip('Signos musicales'));
+    await t.pump();
+    await t.tapAt(const Offset(300, 400));
+    await t.pump();
+    await t.tapAt(const Offset(300, 400));
+    await t.pump();
+    var x = v.anotaciones.todos.single;
+    expect(v.seleccion, x);
+    // Fuera, solo se suelta; y otra vez, pone uno nuevo.
+    await t.tapAt(const Offset(500, 700));
+    await t.pump();
+    expect((v.seleccion, v.anotaciones.todos.length), (null, 1));
+    await t.tapAt(const Offset(500, 700));
+    await t.pump();
+    expect(v.anotaciones.todos.length, 2);
+    // Girar un cuarto de vuelta: el centro no se mueve.
+    await t.tapAt(const Offset(300, 400));
+    await t.pump();
+    final centro = en(x.limites.center);
+    await arrastrar(t, mango(), centro + const Offset(90, 2));
+    x = v.seleccion!;
+    expect(x.giro, closeTo(math.pi / 2, 0.02));
+    expect((en(x.limites.center) - centro).distance, lessThan(0.01));
+
+    // Una figura: tocar su borde la coge, y girada se estira sin que se mueva la esquina de enfrente.
+    await t.tap(find.byTooltip('Figuras'));
+    await t.pump();
+    await t.tap(find.byTooltip('Figuras'));
+    await t.pump();
+    await t.tap(find.byTooltip('Rectángulo'));
+    await t.pump();
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pump();
+    await arrastrar(t, const Offset(200, 800), const Offset(400, 900));
+    expect(v.anotaciones.todos.length, 3);
+    await t.tapAt(const Offset(300, 800));
+    await t.pump();
+    var f = v.seleccion!;
+    expect((f.forma, v.anotaciones.todos.length), (Forma.rectangulo, 3));
+    await arrastrar(t, mango(), mango() + const Offset(70, 20));
+    f = v.seleccion!;
+    expect(f.giro, inInclusiveRange(0.3, 1.2));
+    final e = f.esquinas;
+    await arrastrar(t, en(e[3]), en(e[3]) + const Offset(30, 50));
+    final g = v.seleccion!;
+    expect((en(g.esquinas[0]) - en(e[0])).distance, lessThan(0.5));
+    expect((en(g.esquinas[3]) - en(e[3]) - const Offset(30, 50)).distance, lessThan(9));
+    expect(g.giro, f.giro);
+    await foto(t, 'h-girado');
+
+    // Un texto: por la esquina crece la letra.
+    await t.tap(find.byTooltip('Texto'));
+    await t.pump();
+    await t.tapAt(const Offset(200, 560));
+    await esperar(t, 2);
+    await t.enterText(find.byType(TextField), 'Más lento');
+    await t.tapAt(const Offset(100, 1150));
+    await t.pump();
+    final a = v.seleccion!;
+    expect(a.ancho, inInclusiveRange(40, 120)); // la caja, justa
+    await arrastrar(t, en(a.esquinas[3]), en(a.esquinas[3]) + const Offset(120, 60));
+    final b = v.seleccion!;
+    expect(b.grosor, greaterThan(a.grosor * 1.3));
+    expect(b.puntos.single, a.puntos.single);
+    await arrastrar(t, mango(), mango() + const Offset(-60, 30));
+    final c = v.seleccion!;
+    expect(c.giro, lessThan(-0.05));
+    await foto(t, 'h-girado2');
+    // Lo girado se guarda y se vuelve a leer.
+    for (final z in v.anotaciones.todos) {
+      final l = Trazo.leer(jsonDecode(jsonEncode(z.json())))!;
+      expect(l.giro, closeTo(z.giro, 0.0001));
+      expect((l.ocupa.topLeft - z.ocupa.topLeft).distance, lessThan(0.05));
+    }
   });
 
   testWidgets('texto con teclado: escribir, mover, cambiar letra y volver a editar', (t) async {

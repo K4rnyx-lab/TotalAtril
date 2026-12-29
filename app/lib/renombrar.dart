@@ -9,58 +9,9 @@ import 'campo.dart';
 import 'coleccion.dart';
 import 'dibujo.dart';
 import 'movible.dart';
+import 'nombres.dart';
 
-/// Cómo se numeran los archivos de una colección.
-enum Numeracion {
-  letra('0001A', 'La letra deja sitio para meter otra después: 0001B'),
-  tres('001', ''),
-  dos('01', '');
-
-  const Numeracion(this.nombre, this.ayuda);
-  final String nombre, ayuda;
-
-  String de(int n) => switch (this) {
-        letra => '${'$n'.padLeft(4, '0')}A',
-        tres => '$n'.padLeft(3, '0'),
-        dos => '$n'.padLeft(2, '0'),
-      };
-}
-
-enum Mayusculas {
-  palabras('Cada Palabra'),
-  primera('Solo la primera'),
-  igual('Como están');
-
-  const Mayusculas(this.nombre);
-  final String nombre;
-
-  static String _alta(String s) => s.isEmpty ? s : '${s[0].toUpperCase()}${s.substring(1)}';
-
-  /// Solo sube letras: lo que ya va en mayúsculas (BWV, SATB) se queda.
-  String poner(String s) => switch (this) {
-        palabras => s.replaceAllMapped(RegExp(r'(^|[\s\-–_(\[«"¡¿])(\p{Ll})', unicode: true), (m) => '${m[1]}${m[2]!.toUpperCase()}'),
-        primera => _alta(s),
-        igual => s,
-      };
-}
-
-final _numero = RegExp(r'^(\d{4}[A-Z]|\d{1,3}[A-Z]?)(\s*[-–_)]+\s*|\.\s+)(?=\S)');
-
-/// Sin el número de orden que lleve delante: «0003A - Vals», «03. Vals».
-String sinNumero(String s) => s.replaceFirst(_numero, '');
-
-/// (nombre, extensión con su punto)
-(String, String) partir(String n) {
-  final i = n.lastIndexOf('.');
-  return i > 0 && n.length - i <= 7 ? (n.substring(0, i), n.substring(i)) : (n, '');
-}
-
-/// Lo que admiten Windows, Android y las tarjetas de memoria.
-String nombreValido(String s) => s
-    .replaceAll(RegExp(r'[/\\:*?"<>|\x00-\x1f]'), '-')
-    .replaceAll(RegExp(r'\s+'), ' ')
-    .replaceFirst(RegExp(r'[. ]+$'), '')
-    .trim();
+export 'nombres.dart';
 
 /// Cambia el nombre de un archivo y lo apunta en todas las listas.
 Future<Elemento> _cambiar(Abridor a, String id, String nombre) async {
@@ -147,30 +98,6 @@ class _PedirNombreState extends State<_PedirNombre> {
       );
 }
 
-/// Un archivo de la colección y cómo se va a llamar.
-class Cambio {
-  Cambio(this.id, this.antes, this.despues, {this.pega});
-  final String id, antes, despues;
-
-  /// Por qué no se le cambia.
-  final String? pega;
-  bool get cambia => pega == null && antes != despues;
-}
-
-/// Los nombres nuevos, por el orden de la colección. Una pieza repetida lleva el número de la primera vez.
-List<Cambio> numerar(Coleccion c, Numeracion n, Mayusculas m, {bool quitar = true}) {
-  final out = <Cambio>[], vistas = <String>{};
-  for (final p in c.piezas) {
-    final r = p.partitura;
-    if (!vistas.add(r.clave)) continue;
-    final (base, ext) = partir(r.nombre);
-    out.add(r.ids.length > 1
-        ? Cambio(r.ids.first, r.nombre, r.nombre, pega: 'Son varias fotos: no se le cambia')
-        : Cambio(r.ids.first, r.nombre, '${n.de(out.length + 1)} - ${nombreValido(m.poner(quitar ? sinNumero(base) : base))}$ext'));
-  }
-  return out;
-}
-
 /// Hace los cambios. Si algo falla, para ahí: lo cambiado, cambiado está. Devuelve lo necesario para volver atrás.
 Future<(List<Cambio> hechos, Object? fallo)> cambiarNombres(Abridor a, List<Cambio> l, {void Function(int)? alIr}) async {
   final hechos = <Cambio>[];
@@ -218,9 +145,8 @@ class PantallaNumerar extends StatefulWidget {
 }
 
 class _PantallaNumerarState extends State<PantallaNumerar> {
-  var _n = Numeracion.letra;
-  var _m = Mayusculas.palabras;
-  bool _quitar = true;
+  ComoNumerar get _como => _a.ajustes.comoNumerar;
+  void _poner(ComoNumerar c) => setState(() => _a.ajustes.comoNumerar = c);
   int? _van;
 
   Abridor get _a => widget.abridor;
@@ -269,7 +195,7 @@ class _PantallaNumerarState extends State<PantallaNumerar> {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context), l = numerar(widget.coleccion, _n, _m, quitar: _quitar);
+    final t = Theme.of(context), l = numerar(widget.coleccion, _como), como = _como;
     final van = [for (final c in l) if (c.cambia) c];
     return PopScope(
       canPop: _van == null,
@@ -305,24 +231,39 @@ class _PantallaNumerarState extends State<PantallaNumerar> {
           child: Column(children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
-              child: Row(children: [
-                Expanded(
-                  child: Campo<Numeracion>('Número', _n.nombre, [for (final x in Numeracion.values) (x, x.nombre, x.ayuda)], _n,
-                      (x) => setState(() => _n = x)),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Campo<Mayusculas>('Mayúsculas', _m.nombre, [for (final x in Mayusculas.values) (x, x.nombre, '')], _m,
-                      (x) => setState(() => _m = x)),
-                ),
-              ]),
+              child: LayoutBuilder(builder: (context, z) {
+                final campos = <Widget>[
+                  Campo<Numeracion>('Número', como.cifras.nombre, [for (final x in Numeracion.values) (x, x.nombre, '')], como.cifras,
+                      (x) => _poner(como.con(cifras: x))),
+                  Campo<bool>('Letra detrás', como.letra ? '${como.cifras.nombre}A' : 'Sin letra', const [
+                    (false, 'Sin letra', 'Solo la llevan las que tienen otra versión'),
+                    (true, 'Con letra', 'La A deja sitio para meter otra después: 01B'),
+                  ], como.letra, (x) => _poner(como.con(letra: x))),
+                  Campo<Espacios>('Espacios', como.espacios.nombre, [
+                    for (final x in Espacios.values) (x, x.nombre, ComoNumerar(espacios: x).nombre('01', 'Vals de Ana')),
+                  ], como.espacios, (x) => _poner(como.con(espacios: x))),
+                  Campo<Mayusculas>('Mayúsculas', como.mayusculas.nombre, [for (final x in Mayusculas.values) (x, x.nombre, '')], como.mayusculas,
+                      (x) => _poner(como.con(mayusculas: x))),
+                ];
+                final n = z.maxWidth >= 640 ? 4 : 2;
+                return Wrap(spacing: 6, runSpacing: 6, children: [for (final c in campos) SizedBox(width: (z.maxWidth - (n - 1) * 6) / n - 0.01, child: c)]);
+              }),
             ),
-            CheckboxListTile(
-              dense: true,
-              controlAffinity: ListTileControlAffinity.leading,
-              title: const Text('Quitar antes el número que ya lleven'),
-              value: _quitar,
-              onChanged: (v) => setState(() => _quitar = v!),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Wrap(spacing: 8, runSpacing: 6, children: [
+                  FilterChip(
+                      label: const Text('Sin tildes, ñ ni signos'), selected: como.sencillo, showCheckmark: false, visualDensity: VisualDensity.compact,
+                      avatar: Icon(como.sencillo ? Icons.check_box : Icons.check_box_outline_blank, size: 18),
+                      onSelected: (v) => _poner(como.con(sencillo: v))),
+                  FilterChip(
+                      label: const Text('Quitar su número de antes'), selected: como.quitar, showCheckmark: false, visualDensity: VisualDensity.compact,
+                      avatar: Icon(como.quitar ? Icons.check_box : Icons.check_box_outline_blank, size: 18),
+                      onSelected: (v) => _poner(como.con(quitar: v))),
+                ]),
+              ),
             ),
             const Divider(height: 1),
             Expanded(

@@ -127,7 +127,7 @@ void main() {
 
   for (final (s, nombre) in const [(Size(800, 1232), 'tableta'), (Size(360, 780), 'movil')]) {
     testWidgets('ordenar por columnas y elegir con casillas: $nombre', (t) async {
-      final a = Ajustes();
+      final a = Ajustes()..casillas = true;
       await poner(t, Carpeta(), a, s);
       await pestana(t, 'Unidades conectadas');
       await t.pump();
@@ -181,8 +181,72 @@ void main() {
     });
   }
 
+  testWidgets('elegir como en Keep: dejando pulsado uno, y los demás de un toque', (t) async {
+    final a = Ajustes();
+    await poner(t, Carpeta(), a, const Size(384, 832));
+    await pestana(t, 'Unidades conectadas');
+    await t.pump();
+    await hastaVer(t, find.text('Pendrive'));
+    await t.tap(find.text('Pendrive'));
+    await esperar(t);
+    await hastaVer(t, find.text('Sonatas'));
+    expect(find.byType(Checkbox), findsNothing);
+    final sitio = t.getTopLeft(find.text('Vals 10.pdf'));
+    await t.longPress(find.text('Vals 10.pdf'));
+    await t.pump();
+    await t.tap(find.text('Vals 2.pdf'));
+    await t.pump();
+    expect(find.textContaining('2 elegidas'), findsOneWidget);
+    expect(t.getTopLeft(find.text('Vals 10.pdf')), sitio); // nada se mueve
+    await foto(t, 'c-keep');
+    await t.tap(find.text('Vals 2.pdf'));
+    await t.pump();
+    expect(find.textContaining('1 elegida'), findsOneWidget);
+    // Atrás deja de elegir, sin salir.
+    await t.binding.handlePopRoute();
+    await esperar(t);
+    expect((find.byType(Checkbox).evaluate().length, find.text('Vals 2.pdf').evaluate().length), (0, 1));
+    await t.tap(find.byTooltip('Poner las casillas'));
+    await t.pump();
+    expect((find.byType(Checkbox).evaluate().length, a.casillas), (5, true));
+    await foto(t, 'c-casillas');
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('en Inicio: opciones de la colección y confirmar al salir', (t) async {
+    final a = Ajustes()..colecciones.addAll([Coleccion('Ensayo'), Coleccion('Boda')]);
+    await poner(t, Carpeta(), a, const Size(384, 832));
+    await pestana(t, 'Colecciones');
+    await t.pumpAndSettle();
+    await t.longPress(find.text('Ensayo'));
+    await t.pumpAndSettle();
+    await foto(t, 'c-opciones');
+    await t.tap(find.text('Cambiar el nombre…'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), 'Concierto');
+    await t.pump();
+    await t.tap(find.text('Aceptar'));
+    await t.pumpAndSettle();
+    expect([for (final c in a.colecciones) c.nombre], ['Concierto', 'Boda']);
+    await t.tap(find.byTooltip('Opciones de Boda'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Eliminar…'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Eliminar'));
+    await t.pumpAndSettle();
+    expect([for (final c in a.colecciones) c.nombre], ['Concierto']);
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    expect(find.text('¿Salir de TotalAtril?'), findsOneWidget);
+    expect(find.text('No hay cambios sin guardar.'), findsOneWidget);
+    await foto(t, 'c-salir');
+    await t.tap(find.text('Cancelar'));
+    await t.pumpAndSettle();
+    await t.pump(const Duration(seconds: 2));
+  });
+
   testWidgets('colección: repetir, nota, mover, quitar y tocar seguida', skip: lib == null, (t) async {
-    final a = Ajustes()
+    final a = Ajustes()..casillas = true
       ..anotarUbicacion(const Ubicacion(usb, 'Tarjeta o USB › Partituras', carpeta: true))
       ..colecciones.add(Coleccion('Ensayo', [
         for (final (i, n) in ['Uno.pdf', 'Dos.pdf', 'Tres.pdf'].indexed) Pieza(Reciente(['$usb/document/$i'], n)),
@@ -273,7 +337,7 @@ void main() {
   });
 
   testWidgets('compartir una o varias, con o sin anotaciones, y mostrar la ubicación', (t) async {
-    final f = Carpeta(), a = Ajustes();
+    final f = Carpeta(), a = Ajustes()..casillas = true;
     a.ponerCopia(Reciente(['$usb/document/v2'], 'Vals 2.pdf'), const Copia('$usb/document/ano', 'Vals 2 2026-12-29.pdf', '2026-12-29'));
     await poner(t, f, a, const Size(360, 780));
     await pestana(t, 'Unidades conectadas');
@@ -328,7 +392,7 @@ void main() {
   testWidgets('con la letra del sistema muy grande no se desborda', (t) async {
     t.platformDispatcher.textScaleFactorTestValue = 1.8;
     addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
-    final a = Ajustes()..colecciones.add(Coleccion('Concierto de primavera', [Pieza(Reciente(['x/1'], 'Kyrie.pdf'))]));
+    final a = Ajustes()..casillas = true..colecciones.add(Coleccion('Concierto de primavera', [Pieza(Reciente(['x/1'], 'Kyrie.pdf'))]));
     await poner(t, Carpeta(), a, const Size(360, 780));
     await pestana(t, 'Colecciones');
     await t.pump();

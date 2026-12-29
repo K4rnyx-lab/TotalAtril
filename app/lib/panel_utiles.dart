@@ -46,7 +46,9 @@ class PanelUtiles extends StatelessWidget {
     this.alPreparado,
     this.alGuardarPreparado,
     this.gomaFina,
-    this.alGomaFina,
+    this.gomaZona = false,
+    this.alGoma,
+    this.limpiar,
   });
 
   final String titulo;
@@ -73,7 +75,11 @@ class PanelUtiles extends StatelessWidget {
   final ValueChanged<Preparado>? alPreparado;
   final ValueChanged<int>? alGuardarPreparado;
   final bool? gomaFina;
-  final ValueChanged<bool>? alGomaFina;
+  final bool gomaZona;
+  final void Function(bool fina, bool zona)? alGoma;
+
+  /// Quitar todo lo anotado, preguntando qué. null si no hay nada que quitar.
+  final VoidCallback? limpiar;
 
   static bool _igual(Color a, Color b) => a.toARGB32() & 0xffffff == b.toARGB32() & 0xffffff;
 
@@ -142,13 +148,24 @@ class PanelUtiles extends StatelessWidget {
               ]),
             ],
             if (gomaFina case final g?) ...[
-              Wrap(spacing: 6, children: [
-                ChoiceChip(label: const Text('Trazo entero'), selected: !g, onSelected: (_) => alGomaFina!(false)),
-                ChoiceChip(label: const Text('Solo por donde pasa'), selected: g, onSelected: (_) => alGomaFina!(true)),
+              Wrap(spacing: 6, runSpacing: 4, children: [
+                for (final (n, fina, zona) in const [('Trazo entero', false, false), ('Por donde pasa', true, false), ('Una zona', false, true)])
+                  ChoiceChip(
+                      label: Text(n),
+                      visualDensity: VisualDensity.compact,
+                      selected: zona ? gomaZona : !gomaZona && fina == g,
+                      onSelected: (_) => alGoma!(fina, zona)),
               ]),
               const SizedBox(height: 4),
-              Text(g ? 'Parte los trazos. Los textos, los signos y lo relleno se quitan enteros.' : 'Quita entero cada trazo que toca.',
+              Text(
+                  gomaZona
+                      ? 'Marca un recuadro con el dedo o el lápiz: se borra lo que quede dentro.'
+                      : g
+                          ? 'Parte los trazos. Los textos, los signos y lo relleno se quitan enteros.'
+                          : 'Quita entero cada trazo que toca.',
                   style: tema.textTheme.bodySmall),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(onPressed: limpiar, icon: const Icon(Icons.delete_sweep_outlined, size: 20), label: const Text('Borrar todo lo anotado…')),
             ],
             if (recto case final r?)
               Wrap(spacing: 6, children: [
@@ -222,7 +239,7 @@ class PanelUtiles extends StatelessWidget {
                 ),
               ),
             ]),
-            if (tipo != TipoPanel.varios && (gomaFina ?? true))
+            if (tipo != TipoPanel.varios && (gomaFina ?? true) && !gomaZona)
             _Deslizador(
               key: ValueKey(tipo),
               titulo: tipo == TipoPanel.texto || tipo == TipoPanel.sello || tipo == TipoPanel.goma ? 'Tamaño' : 'Grosor',

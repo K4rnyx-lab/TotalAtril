@@ -8,6 +8,7 @@ import 'ajustes.dart';
 import 'apartados.dart';
 import 'archivos.dart';
 import 'coleccion.dart';
+import 'casillas.dart';
 import 'columnas.dart';
 import 'colecciones.dart';
 import 'dibujo.dart';
@@ -152,9 +153,11 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
       ?..sort(_comparar);
     final esquema = Theme.of(context).colorScheme;
     return PopScope(
-      canPop: _camino.length == 1,
+      canPop: _camino.length == 1 && (_elegidas.isEmpty || widget.para != null),
       onPopInvokedWithResult: (salio, _) {
-        if (!salio) _ir(_camino.removeLast);
+        if (salio) return;
+        // Dentro de otra carpeta se conserva lo elegido.
+        _camino.length == 1 ? setState(_elegidas.clear) : _ir(_camino.removeLast);
       },
       child: ConApartados(actual: Apartado.inicio, enInicio: false, ir: (a) => widget.abridor.ir(Navigator.of(context), a), child: Scaffold(
         appBar: AppBar(
@@ -171,6 +174,7 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
               ]),
             ),
           ]),
+          actions: [if (widget.para == null) BotonCasillas(_ajustes)],
         ),
         bottomNavigationBar: _elegidas.isEmpty ? null : _pie(esquema),
         body: SafeArea(child: LayoutBuilder(builder: (context, caja) {
@@ -248,6 +252,8 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
   }
 
   static const _anchoMenu = 40.0;
+  bool get _siempre => _ajustes.casillas || widget.para != null;
+  bool get _conCasillas => _siempre || _elegidas.isNotEmpty;
 
   String _dato(Elemento e, Columna c) => switch (c) {
         Columna.tipo => _tipo(e),
@@ -267,7 +273,7 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
     return Material(
       color: t.colorScheme.surfaceContainerHigh,
       child: Row(children: [
-        Tooltip(
+        if (!_conCasillas) const SizedBox.square(dimension: 48) else Tooltip(
           message: marcados == 0 ? 'Elegir todas' : 'Quitar todas',
           child: Checkbox(
             tristate: true,
@@ -356,15 +362,14 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
               ? t.colorScheme.surfaceContainerLow
               : t.colorScheme.surface,
       child: InkWell(
-        onTap: () => !e.carpeta && (widget.para != null || HardwareKeyboard.instance.isControlPressed) ? _casilla(l, e) : _tocar(e),
+        onTap: () => !e.carpeta && (widget.para != null || _elegidas.isNotEmpty || HardwareKeyboard.instance.isControlPressed) ? _casilla(l, e) : _tocar(e),
         onSecondaryTapDown: (d) => _menuEn(d.globalPosition, l, e),
         onLongPress: e.carpeta ? null : () => _casilla(l, e),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 48),
           child: Row(children: [
-            if (e.carpeta) const SizedBox(width: 48) else Checkbox(value: si, onChanged: (_) => _casilla(l, e)),
-            Dibujo(e.carpeta ? 'file_folder' : dibujoDe(e.nombre)),
-            const SizedBox(width: 10),
+            Casilla(e.carpeta ? 'file_folder' : dibujoDe(e.nombre),
+                siempre: _siempre, eligiendo: _elegidas.isNotEmpty, elegida: si, alTocar: e.carpeta ? null : () => _casilla(l, e)),
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
@@ -412,7 +417,8 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
               alignment: WrapAlignment.center,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Text('${_elegidas.length == 1 ? '1 elegida' : '${_elegidas.length} elegidas'}${bytes > 0 ? ' · ${tamanoTexto(bytes)}' : ''}'),
+                CuantasElegidas(quitar: () => setState(_elegidas.clear),
+                    '${_elegidas.length == 1 ? '1 elegida' : '${_elegidas.length} elegidas'}${bytes > 0 ? ' · ${tamanoTexto(bytes)}' : ''}'),
                 FilledButton.icon(
                     onPressed: _aColeccion,
                     icon: const Dibujo('books', tamano: 18),
@@ -429,7 +435,6 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
                           .compartir(Navigator.of(context), [for (final p in _elegidas.values) p.partitura]),
                       icon: const Dibujo('outbox_tray', tamano: 18),
                       label: const Text('Compartir')),
-                TextButton(onPressed: () => setState(_elegidas.clear), child: const Text('Nada elegido')),
               ]),
         ),
       ),

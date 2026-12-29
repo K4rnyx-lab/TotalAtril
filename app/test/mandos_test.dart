@@ -125,7 +125,10 @@ void main() {
       ..physicalSize = const Size(384, 780)
       ..devicePixelRatio = 1;
     addTearDown(t.view.reset);
-    final a = Ajustes()..utiles.paso = Paso.sin;
+    // Las de esta prueba van a medias.
+    final a = Ajustes()
+      ..utiles.paso = Paso.sin
+      ..cortas = Cortas.ampliar;
     final doc = (await t.runAsync(() => DocumentoPdf.deDatos('x', pdf(['7', 'Fine', '- 9 -']))))!;
     for (final (i, hay) in [(0, true), (1, false), (2, true)]) {
       expect((await t.runAsync(() => doc.analisis(i)))!.numero, hay ? isNotNull : isNull, reason: 'página $i');

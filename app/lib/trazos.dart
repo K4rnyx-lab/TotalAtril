@@ -4,6 +4,13 @@ import 'dart:ui';
 import 'figuras.dart';
 import 'sellos.dart';
 
+/// [p] girado alrededor de [c]. Los ángulos, en radianes y como las agujas del reloj.
+Offset girar(Offset p, Offset c, double a) {
+  if (a == 0) return p;
+  final d = p - c, s = math.sin(a), k = math.cos(a);
+  return c + Offset(d.dx * k - d.dy * s, d.dx * s + d.dy * k);
+}
+
 /// Una anotación (a mano, figura o texto), en puntos de la página: así no se descoloca al cambiar de vista, zoom o deformación.
 class Trazo {
   Trazo({
@@ -21,6 +28,7 @@ class Trazo {
     this.cursiva = false,
     this.ancho = 0,
     this.alto = 0,
+    this.giro = 0,
     String? id,
   })
       : id = id ?? '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}${_azar.nextInt(1 << 20).toRadixString(36)}';
@@ -54,6 +62,9 @@ class Trazo {
   final String fuente;
   final bool negrita, cursiva;
   final double ancho, alto;
+
+  /// Lo girado alrededor de su centro una figura, un signo o un texto. Lo escrito a mano se gira punto a punto.
+  final double giro;
   final List<Offset> puntos = [];
 
   /// Entre 0 y 1; siempre 0,5 si el lápiz no da presión.
@@ -73,6 +84,7 @@ class Trazo {
     bool? cursiva,
     double? ancho,
     double? alto,
+    double? giro,
     Offset Function(Offset)? mover,
     int? pagina,
     String? id,
@@ -92,6 +104,7 @@ class Trazo {
       cursiva: cursiva ?? this.cursiva,
       ancho: ancho ?? this.ancho,
       alto: alto ?? this.alto,
+      giro: giro ?? this.giro,
       id: id,
     );
     for (var i = 0; i < puntos.length; i++) {
@@ -103,7 +116,34 @@ class Trazo {
   /// Una recta: se cambia por sus dos extremos.
   bool get esRecta => forma?.esLinea ?? (texto == null && puntos.length == 2);
 
-  /// Lo que ocupa, sin contar el grosor.
+  /// Se puede girar con su mango. Una recta se gira por los extremos, y un salto no se gira.
+  bool get sePuedeGirar => !esRecta && destino == null && puntos.length + (texto == null ? 0 : 1) > 1;
+
+  /// Girado [a] alrededor de [c].
+  Trazo girado(double a, Offset c, {String? id}) {
+    if (forma == null && texto == null || esRecta) return copia(mover: (o) => girar(o, c, a), id: id);
+    final m = limites.center, d = girar(m, c, a) - m;
+    // Un salto se mueve con lo demás, pero sigue derecho.
+    return copia(mover: (o) => o + d, giro: destino != null ? 0 : _vuelta(giro + a), id: id);
+  }
+
+  /// Entre menos media vuelta y media vuelta.
+  static double _vuelta(double a) => a - 2 * math.pi * (a / (2 * math.pi)).roundToDouble();
+
+  /// Las cuatro esquinas de [limites], giradas: arriba a la izquierda, arriba a la derecha y las dos de abajo.
+  List<Offset> get esquinas {
+    final l = limites;
+    return [for (final p in [l.topLeft, l.topRight, l.bottomLeft, l.bottomRight]) girar(p, l.center, giro)];
+  }
+
+  /// El recuadro derecho en el que cabe, girado y todo.
+  Rect get ocupa {
+    if (giro == 0) return limites;
+    final e = esquinas;
+    return Rect.fromPoints(e[0], e[3]).expandToInclude(Rect.fromPoints(e[1], e[2]));
+  }
+
+  /// Lo que ocupa sin girar y sin contar el grosor.
   Rect get limites {
     if (texto != null) return puntos.first & Size(ancho, alto);
     var r = Rect.fromPoints(puntos.first, puntos.last);
@@ -113,9 +153,14 @@ class Trazo {
     return r;
   }
 
-  List<Camino> get contornos => sello != null
-      ? sellos[sello]!.contornos(puntos.first, puntos.last)
-      : contorno(forma!, puntos.first, puntos.last, grosor);
+  List<Camino> get contornos {
+    final l = sello != null
+        ? sellos[sello]!.contornos(puntos.first, puntos.last)
+        : contorno(forma!, puntos.first, puntos.last, grosor);
+    if (giro == 0) return l;
+    final c = limites.center;
+    return [for (final x in l) x.pasar((p) => girar(p, c, giro))];
+  }
 
   /// Otro igual, con otro signo o tamaño en el mismo centro.
   Trazo conSello({String? sello, double? grosor, String? id}) {
@@ -167,6 +212,7 @@ class Trazo {
         'w': r(ancho * escala),
         'h': r(alto * escala),
       },
+      if (giro != 0) 'a': (giro * 10000).round() / 10000,
       'p': [
         for (var i = 0; i < puntos.length; i++) ...[r(puntos[i].dx * escala), r(puntos[i].dy * escala), r(presiones[i])],
       ],
@@ -204,6 +250,7 @@ class Trazo {
         cursiva: j['k'] == 1,
         ancho: num0(j['w']),
         alto: num0(j['h']),
+        giro: num0(j['a']),
         id: i,
       );
       double v(int k) => (p[k] as num).toDouble();
@@ -219,7 +266,7 @@ class Trazo {
   bool toca(Offset p, double radio, double ex, double ey) {
     Offset e(Offset o) => Offset(o.dx * ex, o.dy * ey);
     final q = e(p);
-    if (texto != null) return Rect.fromPoints(e(limites.topLeft), e(limites.bottomRight)).inflate(radio / 2).contains(q);
+    if (texto != null) return Rect.fromPoints(e(limites.topLeft), e(limites.bottomRight)).inflate(radio / 2).contains(e(girar(p, limites.center, -giro)));
     if (forma != null) {
       for (final c in contornos) {
         final l = c.puntos;
