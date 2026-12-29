@@ -36,18 +36,24 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
 - `numero.dart`: el número que pone la aplicación (sitio, tamaño, color…). En medias hojas cada mitad cuenta como una.
 - `area.dart`: elegir con el dedo lo que se ve de la hoja (`Margenes.area`, `VistaPartitura.areas`).
 - Los menús desplegables son fijos; solo se arrastran las ventanas (`dialogo`). El menú Vista va en pestañas.
-- Los menús del visor se cierran tocando fuera (capa «fuera»), con Escape o con Atrás.
+- Los menús del visor se cierran tocando fuera (capa «fuera»), tocando su icono, con Escape o con Atrás.
+- `Trazo.giro`: figuras, signos y textos giran alrededor de su centro (`limites` va sin girar; `esquinas` y `ocupa`, girado). Lo escrito a
+  mano se gira punto a punto. Con una herramienta de poner cosas, tocar algo suyo ya puesto lo coge en vez de poner otro encima.
+- La goma: trazo entero, por donde pasa o una zona (esta pregunta antes).
 
 ## Ajuste a la pantalla
 
 - `analisis.dart` busca los pentagramas (cinco líneas a la misma distancia, por tiras verticales: vale para escaneos torcidos) y pone los márgenes en los que más sobresalen, con lo que lleven pegado (llaves, nombres). Sin pentagramas, manda la letra. Arriba y abajo manda cualquier cosa escrita. Lo suelto en los márgenes laterales no cuenta. Va en otro hilo.
 - `VistaPartitura` (qué se ve, márgenes, deformar) se recuerda por partitura en `Ajustes`; lo nuevo empieza en automático.
+- Páginas a medias (`Cortas`): lo escrito va arriba y del tamaño de una página llena, sin centrar ni ampliar, salvo que se elija.
 - «Ancho completo»: pasar baja hasta un hueco entre sistemas (`Analisis.huecos`) y, al acabar, cambia de página.
 - `Papel` (día, sepia, noche) es un filtro al pintar; no toca el archivo ni lo que se guarda.
 
 ## Colecciones
 
 - `Coleccion` es solo una lista de `Pieza` (dirección del archivo, nombre y nota), dentro de `ajustes.json`. No mueve ni copia archivos. Una partitura puede repetirse.
+- `Pieza.version`: otra versión de la anterior (o su letra); comparte número: 02A, 02B. `nombres.dart` numera: de fábrica desde 01, con guiones y sin tildes, ñ ni signos; todo se elige y se recuerda.
+- Elegir en las listas (`casillas.dart`): dejando pulsado uno y tocando los demás; Atrás deja de elegir. Las casillas fijas son opcionales.
 - Tocando una colección no se pregunta por la copia anotada: se abre, salvo que en Ajustes se pida el original.
 
 ## Pruebas
@@ -72,7 +78,7 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
 ## Saltos, bloqueo de concierto y exportar
 
 - Un salto es una figura (`Forma.saltoAtras/saltoAdelante`) con `destino` (página y punto). Solo salta cuando no se está anotando.
-- El bloqueo (`Abridor.concierto`) sigue puesto de una pieza a otra; se quita con un segundo de dedo quieto en el centro.
+- El bloqueo (`Abridor.concierto`) sigue puesto de una pieza a otra; se quita con el dedo quieto en el centro (1, 2 o 3 segundos). Lo demás que se elige está en `OpcionesConcierto`.
 - `exportar.dart`: PDF base hecho a mano con índice, enlaces y marcas (destinos por número de página), al que PDFium añade las hojas. Las anotaciones se vuelven a escribir, para que se puedan cambiar y los saltos apunten a la página nueva.
 
 ## Afinador
@@ -109,8 +115,7 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
 - **No se publican versiones intermedias**: una sola salida cuando todo esté claro. Windows, lo último, a partir de Android.
 - **Para el final**: la ayuda, el tutorial inicial (visita guiada sobre la ventana real, como en TotalTeca) y los idiomas
   (español, inglés y francés; el texto en español hace de clave, como en TotalTeca).
-- De TotalTeca, para traer aquí: tamaño de la letra, esconder las barras del sistema, «Pulsa Atrás otra vez para salir»,
-  abrir la última al arrancar, quitar de la lista las que ya no se encuentran, y copia de seguridad de colecciones, fichas y ajustes.
+- De TotalTeca, para traer aquí: tamaño de la letra, abrir la última al arrancar, quitar de la lista las que ya no se encuentran, y copia de seguridad de colecciones, fichas y ajustes.
 - `fondos.dart`: los fondos son dibujos propios (`CustomPainter`), por defecto Pentagramas. En Inicio lucen; en las listas se tapan con un velo.
 - `barras.dart`: las barras de Android, escondidas por defecto en toda la aplicación, como en TotalTeca; a pantalla completa, siempre.
 - Los botones de marcar no cambian de tamaño ni de sitio al marcarlos: sin la ✓ de Flutter (`chipTheme`) o con `Marca`, que guarda el hueco. Los cuadros de Inicio, de tamaño fijo.

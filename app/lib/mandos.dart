@@ -18,7 +18,10 @@ enum Accion {
   primera('Primera página', Icons.first_page),
   ultima('Última página', Icons.last_page),
   elegir('Elegir página', Icons.grid_view),
-  metronomo('Metrónomo', Icons.av_timer);
+  metronomo('Metrónomo', Icons.av_timer),
+  salto('Seguir el salto', Icons.repeat),
+  piezaAnterior('Pieza anterior', Icons.skip_previous),
+  piezaSiguiente('Pieza siguiente', Icons.skip_next);
 
   const Accion(this.nombre, this.icono);
   final String nombre;
@@ -310,10 +313,8 @@ class Zonas {
     ('Casi todo, adelante', Zonas([_a, _e, _s, _a, _s, _s, _a, _s, _s])),
   ];
 
-  /// Los lados son algo más estrechos que el centro, donde se mantiene el dedo para salir.
-  static const cortes = (0.3, 0.7);
-  static int en(double x, double y) =>
-      (y * 3).floor().clamp(0, 2) * 3 + (x < cortes.$1 ? 0 : x > cortes.$2 ? 2 : 1);
+  /// [lado]: el ancho de los lados, de 0 a 1.
+  static int en(double x, double y, [double lado = 0.3]) => (y * 3).floor().clamp(0, 2) * 3 + (x < lado ? 0 : x > 1 - lado ? 2 : 1);
 
   Accion operator [](int i) => l[i];
   Zonas con(int i, Accion a) => Zonas([...l]..[i] = a);
@@ -348,10 +349,55 @@ class Zonas {
   }
 }
 
+/// Lo demás que se elige del bloqueo de concierto.
+class OpcionesConcierto {
+  const OpcionesConcierto({this.lado = 0.3, this.salir = 900, this.arrastrar = true, this.ampliar = false, this.vibrar = false, this.ensenar = true});
+
+  /// El ancho de cada lado, de 0 a 1.
+  final double lado;
+
+  /// Milisegundos con el dedo quieto en el centro para quitar el bloqueo.
+  final int salir;
+
+  /// También se pasa la hoja arrastrándola.
+  final bool arrastrar;
+
+  /// Con dos dedos.
+  final bool ampliar;
+  final bool vibrar;
+
+  /// Al poner el bloqueo se ve un momento lo que hace cada parte.
+  final bool ensenar;
+
+  static const anchos = [(0.2, 'Estrechos'), (0.3, 'Normales'), (0.4, 'Anchos')], esperas = [(900, '1 segundo'), (2000, '2 segundos'), (3000, '3 segundos')];
+
+  OpcionesConcierto con({double? lado, int? salir, bool? arrastrar, bool? ampliar, bool? vibrar, bool? ensenar}) => OpcionesConcierto(
+      lado: lado ?? this.lado,
+      salir: salir ?? this.salir,
+      arrastrar: arrastrar ?? this.arrastrar,
+      ampliar: ampliar ?? this.ampliar,
+      vibrar: vibrar ?? this.vibrar,
+      ensenar: ensenar ?? this.ensenar);
+
+  static OpcionesConcierto leer(Object? j) => j is! Map
+      ? const OpcionesConcierto()
+      : OpcionesConcierto(
+          lado: anchos.any((x) => x.$1 == j['lado']) ? j['lado'] as double : 0.3,
+          salir: esperas.any((x) => x.$1 == j['salir']) ? j['salir'] as int : 900,
+          arrastrar: j['arrastrar'] != false,
+          ampliar: j['ampliar'] == true,
+          vibrar: j['vibrar'] == true,
+          ensenar: j['ensenar'] != false);
+  Map<String, Object?> get json => {
+        'lado': lado, 'salir': salir, 'arrastrar': arrastrar, 'ampliar': ampliar, 'vibrar': vibrar, 'ensenar': ensenar, //
+      };
+}
+
 /// Al poner el bloqueo se enseña un momento qué hace cada parte.
 class AvisoZonas extends StatelessWidget {
-  const AvisoZonas(this.zonas, {super.key, required this.alAcabar});
+  const AvisoZonas(this.zonas, {super.key, this.lado = 0.3, required this.alAcabar});
   final Zonas zonas;
+  final double lado;
   final VoidCallback alAcabar;
 
   @override
@@ -363,7 +409,7 @@ class AvisoZonas extends StatelessWidget {
           onEnd: alAcabar,
           builder: (_, v, w) => Opacity(opacity: v, child: w),
           child: LayoutBuilder(builder: (_, c) {
-            final xs = [0.0, Zonas.cortes.$1, Zonas.cortes.$2, 1.0];
+            final xs = [0.0, lado, 1 - lado, 1.0];
             return Stack(children: [
               for (final (a, x, y, ancho, alto) in zonas.bloques)
                 if (a != Accion.nada)
@@ -388,7 +434,7 @@ class AvisoZonas extends StatelessWidget {
               // En un aviso de los de abajo taparía lo que se toca.
               Center(
                 child: Container(
-                  width: (Zonas.cortes.$2 - Zonas.cortes.$1) * c.maxWidth - 16,
+                  width: (1 - lado * 2) * c.maxWidth - 16,
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
                   decoration: BoxDecoration(color: const Color(0xe6202423), borderRadius: BorderRadius.circular(12)),
                   child: const Text('Para salir, mantén aquí el dedo', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 14)),
@@ -413,16 +459,31 @@ class _Letrero extends StatelessWidget {
       ]);
 }
 
-Future<void> configurarZonas(BuildContext context, Ajustes ajustes) => dialogo<void>(
+Future<void> configurarZonas(BuildContext context, Ajustes ajustes) {
+  var opciones = false;
+  return dialogo<void>(
       context: context,
-      builder: (_) => ListenableBuilder(
+      builder: (_) => StatefulBuilder(builder: (context, pon) => ListenableBuilder(
         listenable: ajustes,
         builder: (context, _) {
+          final op = ajustes.concierto;
+          void cambia(OpcionesConcierto o) => ajustes.concierto = o;
+          final hecho = FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Hecho'));
+          final pestanas = SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(value: false, label: Text('Las partes'), icon: Icon(Icons.grid_on)),
+                ButtonSegment(value: true, label: Text('Más opciones'), icon: Icon(Icons.tune)),
+              ],
+              selected: {opciones},
+              showSelectedIcon: false,
+              onSelectionChanged: (x) => pon(() => opciones = x.first));
           final c = Theme.of(context).colorScheme, t = Theme.of(context).textTheme, z = ajustes.zonas;
           final bajo = MediaQuery.sizeOf(context).height < 520;
           final arriba = [
             Text('Toques en concierto', style: t.titleLarge),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
+            pestanas,
+            const SizedBox(height: 10),
             const Text('Con el bloqueo puesto, qué hace cada parte de la pantalla. Toca una para cambiarla.', textAlign: TextAlign.center),
             const SizedBox(height: 10),
             Wrap(spacing: 6, runSpacing: 4, alignment: WrapAlignment.center, children: [
@@ -439,7 +500,7 @@ Future<void> configurarZonas(BuildContext context, Ajustes ajustes) => dialogo<v
           final abajo = [
             Text('Para quitar el bloqueo, mantén siempre el dedo en el centro.', textAlign: TextAlign.center, style: t.bodySmall),
             const SizedBox(height: 8),
-            FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Hecho')),
+            hecho,
           ];
           final mapa = Container(
             width: bajo ? 336 : 290,
@@ -452,7 +513,7 @@ Future<void> configurarZonas(BuildContext context, Ajustes ajustes) => dialogo<v
                   child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     for (var i = f * 3; i < f * 3 + 3; i++)
                       Expanded(
-                        flex: i % 3 == 1 ? 4 : 3,
+                        flex: ((i % 3 == 1 ? 1 - op.lado * 2 : op.lado) * 10).round(),
                         child: Padding(
                           padding: const EdgeInsets.all(3),
                           child: Material(
@@ -496,10 +557,53 @@ Future<void> configurarZonas(BuildContext context, Ajustes ajustes) => dialogo<v
               padding: const EdgeInsets.fromLTRB(18, 14, 18, 12),
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: bajo ? _enColumnas(context, [...arriba, ...abajo], [mapa]) : _enColumnas(context, [...arriba, mapa, const SizedBox(height: 8)], abajo),
+                // Las dos pestañas miden lo mismo: al cambiar no se mueve nada.
+                child: Stack(alignment: Alignment.topCenter, children: [
+                  Visibility(
+                    visible: !opciones,
+                    maintainSize: true,
+                    maintainAnimation: true,
+                    maintainState: true,
+                    child: bajo ? _enColumnas(context, [...arriba, ...abajo], [mapa]) : _enColumnas(context, [...arriba, mapa, const SizedBox(height: 8)], abajo),
+                  ),
+                  if (opciones)
+                    Positioned.fill(
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: _enColumnas(context, [
+                          Text('Toques en concierto', style: t.titleLarge),
+                          const SizedBox(height: 8),
+                          pestanas,
+                          const SizedBox(height: 14),
+                          listaConTitulo<double>('Los lados de la pantalla', op.lado, OpcionesConcierto.anchos, (x) => cambia(op.con(lado: x))),
+                          const SizedBox(height: 12),
+                          listaConTitulo<int>('Para salir, mantener el dedo en el centro', op.salir, OpcionesConcierto.esperas,
+                              (x) => cambia(op.con(salir: x))),
+                          const SizedBox(height: 6),
+                          if (bajo) hecho,
+                        ], [
+                          for (final (n, d, si, f) in [
+                            ('Pasar la hoja también arrastrando', 'Si no, solo con los toques y el pedal.', op.arrastrar, (bool v) => op.con(arrastrar: v)),
+                            ('Ampliar con dos dedos', 'Si no, la hoja se queda siempre ajustada.', op.ampliar, (bool v) => op.con(ampliar: v)),
+                            ('Vibrar al tocar', 'Para saber que ha hecho caso.', op.vibrar, (bool v) => op.con(vibrar: v)),
+                            ('Recordar las partes al empezar', 'Se ven un momento encima de la hoja.', op.ensenar, (bool v) => op.con(ensenar: v)),
+                          ])
+                            SwitchListTile(
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                title: Text(n, style: t.bodyLarge),
+                                subtitle: Text(d),
+                                value: si,
+                                onChanged: (v) => cambia(f(v))),
+                        ]),
+                      ),
+                    ),
+                  // En el mismo sitio que en la otra pestaña.
+                  if (opciones && !bajo) Positioned(left: 0, right: 0, bottom: 0, child: Center(child: hecho)),
+                ]),
               ),
             ),
           );
         },
-      ),
-    );
+      )));
+}

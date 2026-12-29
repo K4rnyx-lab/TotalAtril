@@ -11,13 +11,15 @@ import 'package:totalatril/archivos.dart';
 import 'package:totalatril/documento.dart';
 import 'package:totalatril/mandos.dart';
 import 'package:totalatril/numero.dart';
+import 'package:totalatril/figuras.dart';
+import 'package:totalatril/trazos.dart';
 import 'package:totalatril/utiles.dart';
 import 'package:totalatril/vista.dart';
 import 'package:totalatril/visor.dart';
 
 import 'cabe.dart';
 import 'fuentes_de_prueba.dart';
-import 'herramientas_test.dart' show abrir, esperar, foto, lib;
+import 'herramientas_test.dart' show abrir, arrastrar, esperar, foto, lib;
 
 /// Dos sistemas y lo que se ponga suelto.
 Muestra hoja(List<Rect> mas) {
@@ -211,6 +213,82 @@ void main() {
     });
   }
 
+  testWidgets('en concierto: lo que se elige en Más opciones', (t) async {
+    final vibra = <Object?>[];
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (m) async {
+      if (m.method == 'HapticFeedback.vibrate') vibra.add(m.arguments);
+      return null;
+    });
+    final a = Ajustes()
+      ..utiles.paso = Paso.sin
+      ..concierto = const OpcionesConcierto(lado: 0.2, salir: 2000, arrastrar: false, ampliar: true, vibrar: true, ensenar: false)
+      ..zonas = const Zonas().con(4, Accion.salto);
+    expect(OpcionesConcierto.leer(jsonDecode(jsonEncode(a.concierto.json))).json, a.concierto.json);
+    expect(OpcionesConcierto.leer({'lado': 7, 'salir': 'x'}).json, const OpcionesConcierto().json);
+    final v = await abrir(t, const Size(384, 780), a);
+    await t.tap(find.byTooltip('Más'));
+    await esperar(t);
+    await t.tap(find.text('Bloqueo de concierto'));
+    await t.pump(const Duration(milliseconds: 600));
+    expect(find.byType(AvisoZonas), findsNothing);
+    // Con los lados estrechos, aquí ya es el centro.
+    await t.tapAt(const Offset(290, 400));
+    await esperar(t, 3);
+    expect(v.pagina, 0);
+    expect(find.text('En esta página no hay ningún salto.'), findsOneWidget);
+    v.anotaciones.poner(Trazo(pagina: 0, color: Colors.red, grosor: 1, forma: Forma.saltoAdelante, destino: (2, const Offset(100, 100)))
+      ..anadir(const Offset(300, 120), 0.5)
+      ..anadir(const Offset(324, 144), 0.5));
+    await t.tapAt(const Offset(290, 400));
+    await esperar(t, 4);
+    expect((v.pagina, vibra.length), (2, 2));
+    await arrastrar(t, const Offset(300, 500), const Offset(60, 500));
+    await esperar(t, 3);
+    expect(v.pagina, 2);
+    final g1 = await t.startGesture(const Offset(150, 400)), g2 = await t.startGesture(const Offset(230, 400));
+    await g1.moveTo(const Offset(60, 400));
+    await g2.moveTo(const Offset(320, 400));
+    await g1.up();
+    await g2.up();
+    await esperar(t, 3);
+    expect(v.lienzo.zoom.z, greaterThan(1.3));
+    for (final (ms, sigue) in [(1200, true), (2300, false)]) {
+      final g = await t.startGesture(const Offset(190, 400));
+      await t.pump(Duration(milliseconds: ms));
+      await g.up();
+      await esperar(t, 3);
+      expect(v.enConcierto, sigue);
+    }
+    await t.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('los menús del lector se cierran con Atrás, tocando su icono y tocando fuera', (t) async {
+    final a = Ajustes()..utiles.paso = Paso.sin;
+    await abrir(t, const Size(384, 780), a);
+    await t.tap(find.byTooltip('Anotar'));
+    await t.pump();
+    for (final (icono, dentro, largo) in const [
+      ('Vista', 'Márgenes', false), ('Ir a…', 'Inicio', false), ('Lápiz', 'Preparados', true), ('Goma', 'Borrar todo lo anotado…', true), ('Más', 'Bloqueo de concierto', false), //
+    ]) {
+      for (final como in ['atras', 'icono', 'fuera']) {
+        largo ? await t.longPress(find.byTooltip(icono)) : await t.tap(find.byTooltip(icono));
+        await t.pumpAndSettle();
+        expect(find.text(dentro), findsOneWidget, reason: '$icono $como');
+        switch (como) {
+          case 'atras':
+            await t.binding.handlePopRoute();
+          case 'icono':
+            await t.tap(find.byTooltip(icono), warnIfMissed: false);
+          default:
+            await t.tapAt(const Offset(20, 770));
+        }
+        await t.pumpAndSettle();
+        expect(find.text(dentro), findsNothing, reason: '$icono $como');
+        expect(find.byTooltip('Dejar de anotar'), findsOneWidget, reason: '$icono $como');
+      }
+    }
+  });
+
   testWidgets('en concierto: cada parte hace lo suyo', (t) async {
     final a = Ajustes()..utiles.paso = Paso.sin;
     final v = await abrir(t, const Size(384, 780), a);
@@ -327,6 +405,19 @@ void main() {
       await t.tap(find.text('Última página'));
       await t.pumpAndSettle();
       expect(a.zonas[8], Accion.ultima);
+      final hecho = t.getRect(find.text('Hecho').last);
+      await t.tap(find.text('Más opciones'));
+      await t.pumpAndSettle();
+      await foto(t, 'zo-$n-mas');
+      expect(malCortados(t), isEmpty);
+      expect(t.getRect(find.text('Hecho').hitTestable()).height, closeTo(hecho.height, 1));
+      await t.tap(find.text('Vibrar al tocar'));
+      await t.pump();
+      await t.tap(find.text('Normales'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Anchos').last);
+      await t.pumpAndSettle();
+      expect((a.concierto.vibrar, a.concierto.lado), (true, 0.4));
       expect(t.takeException(), isNull);
     });
   }

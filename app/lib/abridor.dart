@@ -565,8 +565,8 @@ class Abridor {
               },
         otraPieza: en == null
             ? null
-            : (d) => switch (en.mover(d)) {
-                  final x? => () => abrirColeccion(nav, x, cambiar: true, porElFinal: d < 0),
+            : (d, alPrincipio) => switch (en.mover(d)) {
+                  final x? => () => abrirColeccion(nav, x, cambiar: true, porElFinal: d < 0 && !alPrincipio),
                   _ => null,
                 },
         vista: ajustes.vistaDe(r),

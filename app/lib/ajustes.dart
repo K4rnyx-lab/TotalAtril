@@ -328,6 +328,13 @@ class Ajustes extends ChangeNotifier {
     _cambio();
   }
 
+  OpcionesConcierto _concierto = const OpcionesConcierto();
+  OpcionesConcierto get concierto => _concierto;
+  set concierto(OpcionesConcierto v) {
+    _concierto = v;
+    _cambio();
+  }
+
   /// El último escáner, cómo se escaneó y dónde se guardó.
   Escaner? _escaner;
   Escaner? get escaner => _escaner;
@@ -566,6 +573,7 @@ class Ajustes extends ChangeNotifier {
     _dosToques = DosToques.values.asNameMap()[j['dosToques']] ?? DosToques.ancho;
     _pedales = Pedales.leer(j['pedales']);
     _zonas = Zonas.leer(j['zonas']);
+    _concierto = OpcionesConcierto.leer(j['concierto']);
     _impresion = Impresion.leer(j['impresion']);
     _escaner = Escaner.leer(j['escaner']);
     _comoEscanear = ComoEscanear.leer(j['comoEscanear']);
@@ -782,6 +790,7 @@ class Ajustes extends ChangeNotifier {
       'dosToques': _dosToques.name,
       'pedales': _pedales.json,
       'zonas': _zonas.json,
+      'concierto': _concierto.json,
       'impresion': _impresion.json,
       if (_escaner case final e?) 'escaner': e.json,
       'comoEscanear': _comoEscanear.json,

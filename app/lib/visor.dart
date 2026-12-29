@@ -84,7 +84,7 @@ class Visor extends StatefulWidget {
 
   /// En una colección: el puesto y el nombre, y cómo ir a la pieza de al lado (null si no hay).
   final String? titulo;
-  final Future<void> Function()? Function(int d)? otraPieza;
+  final Future<void> Function()? Function(int d, bool alPrincipio)? otraPieza;
 
   final Metronomo? metronomo;
   final Future<void> Function()? afinar;
@@ -207,6 +207,10 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   ValueNotifier<bool> get _concierto => widget.concierto ?? _conciertoSuelto;
   bool get enConcierto => _concierto.value;
   Timer? _sostenido;
+  OpcionesConcierto get _opConcierto => widget.ajustes?.concierto ?? const OpcionesConcierto();
+
+  /// Donde se mantiene el dedo para quitar el bloqueo: entre los dos lados.
+  bool _enElCentro(double x) => (x / _pantalla.width - 0.5).abs() < 0.5 - _opConcierto.lado;
 
   /// Tocar pasa página, no escribe.
   bool get _leyendo => !anotar || _salto != null;
@@ -545,7 +549,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     });
     if (si) {
       ajustarZoom();
-      setState(() => _verZonas = true);
+      if (_opConcierto.ensenar) setState(() => _verZonas = true);
     }
   }
 
@@ -787,10 +791,10 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   bool _yendo = false;
 
   /// En una colección, tras la última página viene la pieza siguiente.
-  Future<void> _otraPieza(int d) async {
+  Future<void> _otraPieza(int d, {bool alPrincipio = false}) async {
     final otra = widget.otraPieza;
     if (otra == null || _yendo) return;
-    final ir = otra(d);
+    final ir = otra(d, alPrincipio);
     if (ir == null) return _avisoCorto(d > 0 ? 'Fin de la colección' : 'Es la primera de la colección');
     _yendo = true;
     try {
@@ -1035,7 +1039,8 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     final e = lienzo.encaje;
     if (e == null) return;
     // Leyendo, hasta el ancho de la pantalla; anotando, lo que haga falta.
-    final libre = zoomLibre || anotar, ancho = math.max(1.0, _zoomAncho(e)), antes = lienzo.zoom.z;
+    // En concierto solo se amplía si se ha elegido, y entonces todo lo que se quiera.
+    final libre = zoomLibre || anotar || enConcierto, ancho = math.max(1.0, _zoomAncho(e)), antes = lienzo.zoom.z;
     lienzo.zoom.ampliar(factor, foco, e.destino, _pantalla, de: libre ? Zoom.minimo : 1, a: libre ? Zoom.maximo : ancho);
     _aTodoAncho = ancho > 1.01 && (lienzo.zoom.z / ancho - 1).abs() < 0.004 || enMitades && _aTodoAncho && factor >= 1 && lienzo.zoom.ajustado;
     if (!libre && factor > 1 && antes == lienzo.zoom.z && ancho <= 1.01) _yaAncha();
@@ -1131,8 +1136,8 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     }
     if (_contactos.isEmpty) _huboVarios = false;
     _sostenido?.cancel();
-    if (enConcierto && _contactos.isEmpty && (e.localPosition.dx / _pantalla.width - 0.5).abs() < 0.2) {
-      _sostenido = Timer(const Duration(milliseconds: 900), () {
+    if (enConcierto && _contactos.isEmpty && _enElCentro(e.localPosition.dx)) {
+      _sostenido = Timer(Duration(milliseconds: _opConcierto.salir), () {
         if (!mounted || _contactos.isEmpty) return;
         _huboVarios = true; // al levantar el dedo no cuenta como toque
         _bloquear(false);
@@ -1290,7 +1295,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     }
     if ((e.localPosition - c.inicio).distance > 18) _sostenido?.cancel();
     if (_contactos.length == 2) {
-      if (enConcierto) return;
+      if (enConcierto && !_opConcierto.ampliar) return;
       final otro = _contactos.entries.firstWhere((x) => x.key != e.pointer).value.pos;
       final antes = (c.pos - otro).distance, ahora = (e.localPosition - otro).distance;
       final medio0 = (c.pos + otro) / 2, medio1 = (e.localPosition + otro) / 2;
@@ -1311,7 +1316,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     }
     if (_siguiendo) {
       _seguirDedo(_giro!.haciaArriba ? v.dy : v.dx);
-    } else if (_leyendo && !_huboVarios && _conAnimacion && va.abs() > 18) {
+    } else if (_leyendo && !_huboVarios && _conAnimacion && va.abs() > 18 && (!enConcierto || _opConcierto.arrastrar)) {
       _seguirDedo(va);
     }
   }
@@ -1386,7 +1391,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     }
     if (d.distance < 18 && rapido) {
       _tocar(e.localPosition);
-    } else if ((lienzo.zoom.z <= 1.01 || _aTodoAncho) && _recorrido(d).abs() > 60 && (!_aLoLargo || !_haciaArriba || lienzo.zoom.d == _alApoyar)) {
+    } else if ((!enConcierto || _opConcierto.arrastrar) && (lienzo.zoom.z <= 1.01 || _aTodoAncho) && _recorrido(d).abs() > 60 && (!_aLoLargo || !_haciaArriba || lienzo.zoom.d == _alApoyar)) {
       final s = _recorrido(d) < 0 ? 1 : -1;
       if (s < 0 && _aLoLargo && _haciaArriba && _paso(-1) != null) _alFinal = true;
       _pasarPagina(s);
@@ -1430,6 +1435,15 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
         unawaited(_verPaginas());
       case Accion.metronomo:
         _alternarMetronomo();
+      case Accion.salto:
+        final l = anotaciones.dePagina(pagina).where((t) => t.destino != null).toList()
+          ..sort((a, b) => a.limites.top.compareTo(b.limites.top));
+        // Mejor uno de los que se ven: en media hoja, los otros están en la otra mitad.
+        final o = lienzo.encaje?.origen, t = l.where((t) => o?.contains(t.limites.center) ?? false).firstOrNull ?? l.firstOrNull;
+        t == null ? _avisoCorto('En esta página no hay ningún salto.') : unawaited(_saltar(t.destino!));
+      case Accion.piezaAnterior || Accion.piezaSiguiente:
+        if (widget.otraPieza == null) return _avisoCorto('Esta partitura no se ha abierto desde una colección.');
+        unawaited(_otraPieza(a == Accion.piezaSiguiente ? 1 : -1, alPrincipio: true));
     }
   }
 
@@ -1442,7 +1456,11 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       }
     }
     final x = p.dx / _pantalla.width;
-    if (enConcierto) return _hace((widget.ajustes?.zonas ?? const Zonas())[Zonas.en(x, p.dy / _pantalla.height)]);
+    if (enConcierto) {
+      final a = (widget.ajustes?.zonas ?? const Zonas())[Zonas.en(x, p.dy / _pantalla.height, _opConcierto.lado)];
+      if (a != Accion.nada && _opConcierto.vibrar) unawaited(HapticFeedback.mediumImpact());
+      return _hace(a);
+    }
     if (x < 0.3) return pasar(-1);
     if (x > 0.7) return pasar(1);
     if (_toque?.isActive ?? false) {
@@ -2006,7 +2024,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
                         animar: _conAnimacion,
                         alTocar: _tocar,
                         alMantener: (p) {
-                          if (enConcierto && (p.dx / _pantalla.width - 0.5).abs() < 0.2) _bloquear(false);
+                          if (enConcierto && _enElCentro(p.dx)) _bloquear(false);
                         },
                         alCambiarTamano: (t) => ponerLetra(vistaLetra.con(tamano: t)),
                       )),
@@ -2066,7 +2084,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
                     ),
                   if (_verZonas && enConcierto)
                     Positioned.fill(
-                        child: AvisoZonas(widget.ajustes?.zonas ?? const Zonas(), alAcabar: () => setState(() => _verZonas = false))),
+                        child: AvisoZonas(widget.ajustes?.zonas ?? const Zonas(), lado: _opConcierto.lado, alAcabar: () => setState(() => _verZonas = false))),
                   if (_salto != null)
                     Positioned(top: 6, left: 8, right: 8, child: Center(child: _barraSalto())),
                   if (_verPanel)
