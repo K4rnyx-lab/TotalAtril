@@ -14,6 +14,16 @@ enum ModoVista {
   final String nombre;
 }
 
+/// Qué hacen dos toques seguidos en el centro de la hoja.
+enum DosToques {
+  ancho('A lo ancho y vuelta'),
+  completa('Pantalla completa'),
+  nada('Nada');
+
+  const DosToques(this.nombre);
+  final String nombre;
+}
+
 /// Hasta dónde se quitan los márgenes.
 enum Margenes {
   musica('Pentagramas o letra'),
@@ -26,10 +36,13 @@ enum Margenes {
 
 /// El ajuste de una partitura. Se recuerda para la próxima vez.
 class VistaPartitura {
-  const VistaPartitura({this.modo = ModoVista.automatico, this.margenes = Margenes.musica, this.llenar = 0});
+  const VistaPartitura({this.modo = ModoVista.automatico, this.margenes = Margenes.musica, this.llenar = 0, this.llenarMitad});
   final ModoVista modo;
   final Margenes margenes;
+
+  /// Cuánto se estira la hoja entera y, aparte, las mitades. null: lo normal (véase [encajar]).
   final double llenar;
+  final double? llenarMitad;
 
   static VistaPartitura leer(Object? j) => j is! Map
       ? const VistaPartitura()
@@ -37,15 +50,19 @@ class VistaPartitura {
           modo: ModoVista.values.asNameMap()[j['modo']] ?? ModoVista.automatico,
           margenes: Margenes.values.asNameMap()[j['margenes']] ?? Margenes.musica,
           llenar: j['llenar'] is num ? (j['llenar'] as num).toDouble().clamp(0, 1) : 0,
+          llenarMitad: j['llenarMitad'] is num ? (j['llenarMitad'] as num).toDouble().clamp(0, 1) : null,
         );
-  Map<String, Object?> get json => {'modo': modo.name, 'margenes': margenes.name, 'llenar': llenar};
+  Map<String, Object?> get json => {'modo': modo.name, 'margenes': margenes.name, 'llenar': llenar, 'llenarMitad': ?llenarMitad};
 }
 
 /// Trozo de una página que se ve en pantalla y dónde se coloca. [origen] va en puntos de la página y [destino], en
 /// píxeles lógicos de la pantalla sin zoom.
 class Encaje {
-  const Encaje(this.origen, this.destino);
+  const Encaje(this.origen, this.destino, [this.llenar = 0]);
   final Rect origen, destino;
+
+  /// Lo que se ha estirado, de 0 a 1.
+  final double llenar;
 
   double get ex => destino.width / origen.width;
   double get ey => destino.height / origen.height;
@@ -57,14 +74,16 @@ class Encaje {
 }
 
 /// Calcula qué se ve. [mitad]: 0 la hoja entera, 1 la mitad de arriba, 2 la de abajo.
-/// [llenar]: 0 sin deformar, 1 llena la pantalla. [ancho]: a lo ancho, y el resto se ve bajando.
+/// [llenar]: 0 sin deformar, 1 llena la pantalla. null: lo normal, que es llenarla mientras la música no salga más de
+/// un [estirarHasta] más ancha o más alta. [ancho]: a lo ancho, y el resto se ve bajando.
 /// [anotado]: lo escrito en la página, que no puede quedarse fuera.
+const estirarHasta = 0.6;
 Encaje encajar({
   required Size pagina,
   required Analisis analisis,
   Margenes margenes = Margenes.musica,
   required int mitad,
-  required double llenar,
+  required double? llenar,
   required Size pantalla,
   bool ancho = false,
   Rect? anotado,
@@ -97,11 +116,14 @@ Encaje encajar({
   // Las dos mitades llevan la misma escala, para que la música no cambie de tamaño al pasar.
   final altoMayor = mitad == 0 ? hoja.height : math.max(corte - hoja.top, hoja.bottom - corte);
   final e = math.min(pantalla.width / hoja.width, pantalla.height / altoMayor);
-  final ex = e + (pantalla.width / hoja.width - e) * llenar;
-  final ey = e + (pantalla.height / origen.height - e) * llenar;
+  // Lo que falta por llenar en cada sentido. En uno de los dos no falta nada.
+  final falta = math.max(pantalla.width / hoja.width, pantalla.height / altoMayor) / e - 1;
+  final l = llenar ?? (falta <= estirarHasta ? 1.0 : estirarHasta / falta);
+  final ex = e + (pantalla.width / hoja.width - e) * l;
+  final ey = e + (pantalla.height / origen.height - e) * l;
   final tam = Size(origen.width * ex, origen.height * ey);
   return Encaje(
-      origen, Offset((pantalla.width - tam.width) / 2, (pantalla.height - tam.height) / 2) & tam);
+      origen, Offset((pantalla.width - tam.width) / 2, (pantalla.height - tam.height) / 2) & tam, l);
 }
 
 /// Zoom sobre la vista: pantalla = desplazamiento + zoom × base.
@@ -121,8 +143,9 @@ class Zoom {
   Offset aBase(Offset p) => (p - d) / z;
 
   /// Amplía dejando quieto el punto [foco] de la pantalla.
-  void ampliar(double factor, Offset foco, Rect contenido, Size pantalla) {
-    final nuevo = (z * factor).clamp(minimo, maximo);
+  void ampliar(double factor, Offset foco, Rect contenido, Size pantalla, {double de = minimo, double a = maximo}) {
+    // Si ya estaba fuera de los topes, no da un salto.
+    final double nuevo = (z * factor).clamp(math.min(de, z), math.max(a, z));
     d = foco - (foco - d) * (nuevo / z);
     z = nuevo;
     limitar(contenido, pantalla);

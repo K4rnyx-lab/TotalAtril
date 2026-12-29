@@ -2,7 +2,7 @@
 
 Lector de partituras con anotaciones para Android y Windows. Los archivos originales no se modifican nunca.
 
-**Estado: en pruebas (0.6).** Las anotaciones se guardan en una copia PDF con la fecha, en una carpeta aparte.
+**Estado: en pruebas (0.8).** Las anotaciones se guardan en una copia PDF con la fecha, en una carpeta aparte.
 
 - Abre PDF e imágenes (JPG, PNG, WebP, BMP, GIF).
 - Quita los márgenes solo: a los lados mandan los pentagramas que más sobresalen o, si es letra, los renglones.

@@ -28,7 +28,7 @@ Future<bool> proponerCarpeta(BuildContext context, Sesion s) async {
   try {
     return switch (d) {
       _Donde.alLado => await s.crearCarpetaAlLado(),
-      _Donde.otro => await elegirCarpetaAnotadas(s.archivos, s.ajustes),
+      _Donde.otro => await elegirCarpetaAnotadas(s.archivos, s.ajustes, (n) => preguntarDentro(nav, n)),
       _ => false,
     };
   } catch (e) {
@@ -37,7 +37,20 @@ Future<bool> proponerCarpeta(BuildContext context, Sesion s) async {
   }
 }
 
-Widget _opcion(BuildContext c, _Donde d, String titulo, String texto) => ListTile(
+/// Dentro de la carpeta elegida, ¿una aparte para las anotadas?
+Future<bool?> preguntarDentro(NavigatorState nav, String nombre) => showDialog<bool>(
+      context: nav.context,
+      builder: (c) => AlertDialog(
+        title: Text('Has elegido «$nombre»'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          _opcion(c, true, 'Crear dentro «$carpetaAnotadas»', 'Las copias quedan aparte de los originales. Si ya existe, se usa esa.'),
+          _opcion(c, false, 'Guardar aquí mismo', 'Junto a lo que ya hay. Las copias llevan la fecha en el nombre.'),
+        ]),
+        actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancelar'))],
+      ),
+    );
+
+Widget _opcion(BuildContext c, Object d, String titulo, String texto) => ListTile(
       contentPadding: EdgeInsets.zero,
       dense: true,
       title: Text(titulo, style: Theme.of(c).textTheme.titleMedium),

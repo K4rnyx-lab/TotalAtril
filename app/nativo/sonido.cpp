@@ -35,6 +35,9 @@ std::atomic<float> metro_bpm{100}, metro_vol{1};
 std::atomic<int> metro_tiempos{4}, metro_sub{1}, metro_timbre{0};
 std::atomic<int> metro_acentos[kMaxTiempos];  // 0 callado, 1 suave, 2 medio, 3 fuerte
 
+// Para estudiar: compases de entrada, y compases que suenan y que se callan por turno (0: no se calla ninguno).
+std::atomic<int> metro_entrada{0}, metro_suenan{1}, metro_callan{0};
+
 constexpr int kTimbres = 3, kNiveles = 4;  // nivel 0: las subdivisiones
 constexpr int kLargo = kHz * 7 / 10;
 float golpes[kTimbres][kNiveles][kLargo];
@@ -88,25 +91,41 @@ int64_t ahora_us() {
 struct Metro {
   bool en_marcha = false;
   int vez = -1, tiempo = 0, parte = 0, espera = 0;
+  int64_t compas = 0;  // cuántos van, contando los de entrada
+  int entrada = 0;     // los pedidos al empezar
   double fase = 0;  // de 0 a 1 dentro del tiempo
   Voz voces[6];
   int voz = 0;
 } metro;
 
+/// 0 normal, 1 de entrada, 2 callado.
+int tramo() {
+  if (metro.compas < metro.entrada) return 1;
+  const int callan = metro_callan.load(std::memory_order_relaxed);
+  int suenan = metro_suenan.load(std::memory_order_relaxed);
+  if (callan <= 0) return 0;
+  if (suenan < 1) suenan = 1;
+  return (metro.compas - metro.entrada) % (suenan + callan) < suenan ? 0 : 2;
+}
+
 void dar(int64_t marco, int tiempo, int parte) {
+  const int cual = tramo();
   int nivel = metro_acentos[tiempo].load(std::memory_order_relaxed);
   if (nivel < 0) nivel = 0;
   if (nivel > 3) nivel = 3;
-  const bool callado = nivel == 0;
+  // En la entrada no se calla ningún tiempo: hay que oírlos todos.
+  if (cual == 1 && nivel == 0) nivel = 1;
+  const bool callado = nivel == 0 || cual == 2 || (cual == 1 && parte > 0);
   if (parte > 0) nivel = 0;
   int timbre = metro_timbre.load(std::memory_order_relaxed);
   if (timbre < 0 || timbre >= kTimbres) timbre = 0;
+  if (cual == 1) timbre = timbre == 1 ? 0 : 1;  // la entrada suena distinta
   if (!callado) {
     metro.voces[metro.voz] = {golpes[timbre][nivel], 0};
     metro.voz = (metro.voz + 1) % 6;
   }
   const uint32_t n = golpes_dados.load(std::memory_order_relaxed);
-  ultimos[n % kGolpes].cual.store(tiempo * 100 + parte, std::memory_order_relaxed);
+  ultimos[n % kGolpes].cual.store(cual * 10000 + tiempo * 100 + parte, std::memory_order_relaxed);
   ultimos[n % kGolpes].marco.store(marco, std::memory_order_release);
   golpes_dados.store(n + 1, std::memory_order_release);
 }
@@ -119,6 +138,8 @@ float paso_metro(int64_t marco) {
     metro.en_marcha = true;
     metro.vez = vez;
     metro.tiempo = 0;
+    metro.compas = 0;
+    metro.entrada = metro_entrada.load(std::memory_order_relaxed);
     metro.parte = -1;
     metro.fase = 0;
     metro.espera = kHz / 8;  // que el primer golpe no se coma el arranque del altavoz
@@ -136,7 +157,10 @@ float paso_metro(int64_t marco) {
         metro.tiempo++;
         metro.parte = -1;
       }
-      if (metro.tiempo >= tiempos) metro.tiempo = 0;
+      if (metro.tiempo >= tiempos) {
+        metro.tiempo = 0;
+        metro.compas++;
+      }
       const int parte = int(metro.fase * sub + 1e-9);
       if (parte != metro.parte) {
         if (parte > metro.parte) dar(marco, metro.tiempo, parte);
@@ -282,14 +306,21 @@ EXPORTAR void atril_metronomo(int on, float bpm, int tiempos, const uint8_t* ace
   metro_on.store(on != 0);
 }
 
-/// El golpe que se está oyendo: número de golpe * 10000 + tiempo * 100 + parte. -1 si aún no ha sonado ninguno.
+/// Compases de entrada (al empezar), y los que suenan y se callan por turno.
+EXPORTAR void atril_estudio(int entrada, int suenan, int callan) {
+  metro_entrada.store(entrada);
+  metro_suenan.store(suenan);
+  metro_callan.store(callan);
+}
+
+/// El golpe que se está oyendo: número de golpe * 100000 + tramo * 10000 + tiempo * 100 + parte. -1 si aún no ha sonado ninguno.
 EXPORTAR int64_t atril_golpe() {
   const uint32_t n = golpes_dados.load(std::memory_order_acquire);
   const int64_t pasado = (ahora_us() - reloj_us.load()) * kHz / 1000000;
   const int64_t oye = marcos.load() - retraso.load() + (pasado < kHz / 4 ? pasado : kHz / 4);
   for (uint32_t k = 1; k <= kGolpes && k <= n; k++) {
     const Golpe& g = ultimos[(n - k) % kGolpes];
-    if (g.marco.load(std::memory_order_acquire) <= oye) return int64_t(n - k) * 10000 + g.cual.load(std::memory_order_relaxed);
+    if (g.marco.load(std::memory_order_acquire) <= oye) return int64_t(n - k) * 100000 + g.cual.load(std::memory_order_relaxed);
   }
   return -1;
 }

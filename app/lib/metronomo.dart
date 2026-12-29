@@ -98,6 +98,45 @@ class Subida {
   final int mas, cada, hasta;
 }
 
+/// Lo que ayuda a estudiar. Se elige en las opciones del metrónomo.
+class Estudio {
+  const Estudio({this.entrada = 0, this.suenan = 0, this.callan = 0, this.vibrar = false});
+
+  /// Compases de entrada antes de empezar.
+  final int entrada;
+
+  /// Compases que suenan y que se callan por turno. 0 y 0: suenan todos.
+  final int suenan, callan;
+
+  /// El móvil vibra en cada tiempo.
+  final bool vibrar;
+
+  static const entradas = [(0, 'Sin entrada'), (1, '1 compás'), (2, '2 compases')];
+  static const turnos = [
+    ((0, 0), 'Suenan todos'), ((3, 1), 'Suenan 3, calla 1'), ((2, 2), 'Suenan 2, callan 2'), //
+    ((1, 1), 'Suena 1, calla 1'), ((4, 4), 'Suenan 4, callan 4'),
+  ];
+
+  bool get nada => entrada == 0 && callan == 0 && !vibrar;
+
+  Estudio con({int? entrada, (int, int)? turno, bool? vibrar}) => Estudio(
+      entrada: entrada ?? this.entrada, suenan: turno?.$1 ?? suenan, callan: turno?.$2 ?? callan, vibrar: vibrar ?? this.vibrar);
+
+  static Estudio leer(Object? j) {
+    if (j is! Map) return const Estudio();
+    final t = (j['suenan'], j['callan']);
+    final turno = turnos.map((x) => x.$1).firstWhere((x) => x == t, orElse: () => (0, 0));
+    return Estudio(
+        entrada: entradas.any((x) => x.$1 == j['entrada']) ? j['entrada'] as int : 0,
+        suenan: turno.$1, callan: turno.$2, vibrar: j['vibrar'] == true);
+  }
+
+  Map<String, Object?> get json => {'entrada': entrada, 'suenan': suenan, 'callan': callan, 'vibrar': vibrar};
+}
+
+/// Lo que suena ahora: lo normal, los compases de entrada o los callados.
+enum Tramo { normal, entrada, callado }
+
 /// Calcula el tempo tocando varias veces.
 class Toques {
   final _veces = <int>[];
@@ -115,8 +154,9 @@ class Toques {
 
 /// El metrónomo de la app: hay uno, y sigue sonando al pasar de la partitura a las herramientas.
 class Metronomo extends ChangeNotifier {
-  Metronomo({Pulso pulso = const Pulso(), int timbre = 0, double volumen = 1})
+  Metronomo({Pulso pulso = const Pulso(), int timbre = 0, double volumen = 1, Estudio estudio = const Estudio()})
       : _pulso = pulso,
+        _estudio = estudio,
         _timbre = timbre,
         _volumen = volumen;
 
@@ -161,6 +201,18 @@ class Metronomo extends ChangeNotifier {
     alCambiar?.call();
   }
 
+  Estudio _estudio;
+  Estudio get estudio => _estudio;
+  set estudio(Estudio e) {
+    _estudio = e;
+    _aplicar();
+    _vigilar();
+    alCambiar?.call();
+  }
+
+  Tramo _tramo = Tramo.normal;
+  Tramo get tramo => _tramo;
+
   AppLifecycleListener? _escondida;
   bool _suena = false;
   bool get suena => _suena;
@@ -175,16 +227,31 @@ class Metronomo extends ChangeNotifier {
   }
 
   Timer? _vigia;
-  void _vigilar() {
+  void _vigilar({bool desdeCero = false}) {
     _vigia?.cancel();
     _vigia = null;
-    if (!_suena || _subida == null) return;
-    var visto = Sonido.actual.golpe()?.$1 ?? -1, compases = 0;
-    _vigia = Timer.periodic(const Duration(milliseconds: 40), (_) {
-      // Cuenta los compases que se oyen.
-      if (Sonido.actual.golpe() case (final n, 0, 0) when n != visto) {
-        visto = n;
-        final s = _subida!;
+    if (!_suena || _subida == null && _estudio.nada) {
+      _tramo = Tramo.normal;
+      return;
+    }
+    // Al empezar aún no se oye nada: el primer golpe también cuenta.
+    var visto = desdeCero ? -1 : Sonido.actual.golpe()?.$1 ?? -1, compases = 0;
+    if (desdeCero) _tramo = _estudio.entrada > 0 ? Tramo.entrada : Tramo.normal;
+    // Para vibrar a tiempo hay que mirar más a menudo.
+    _vigia = Timer.periodic(Duration(milliseconds: _estudio.vibrar ? 8 : 40), (_) {
+      final g = Sonido.actual.golpe();
+      if (g == null || g.$1 == visto) return;
+      visto = g.$1;
+      final tramo = Tramo.values[g.$4], a = _pulso.acentos;
+      if (tramo != _tramo) {
+        _tramo = tramo;
+        notifyListeners();
+      }
+      if (g.$3 != 0) return;
+      final fuerza = g.$2 < a.length ? a[g.$2] : 0;
+      if (_estudio.vibrar && tramo != Tramo.callado && fuerza > 0) unawaited(Sonido.actual.vibrar(fuerza).catchError((Object _) => false));
+      // Cuenta los compases que se oyen. Los de entrada no.
+      if (_subida case final s? when g.$2 == 0 && tramo != Tramo.entrada) {
         if (++compases <= s.cada) return;
         compases = 1;
         final b = _pulso.bpm + s.mas;
@@ -206,7 +273,7 @@ class Metronomo extends ChangeNotifier {
       notifyListeners();
       rethrow;
     } finally {
-      _vigilar();
+      _vigilar(desdeCero: true);
     }
   }
 
@@ -217,6 +284,7 @@ class Metronomo extends ChangeNotifier {
   void _aplicar() {
     // Antes del sonido: si falla, la pantalla ya enseña lo elegido.
     notifyListeners();
+    if (_suena) Sonido.actual.estudio(entrada: _estudio.entrada, suenan: _estudio.suenan, callan: _estudio.callan);
     Sonido.actual.metronomo(
         si: _suena, bpm: _pulso.bpm.toDouble(), acentos: _pulso.acentos, partes: _pulso.partes, timbre: _timbre, volumen: _volumen);
   }

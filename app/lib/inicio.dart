@@ -12,6 +12,7 @@ import 'carpeta.dart';
 import 'coleccion.dart';
 import 'colecciones.dart';
 import 'dibujo.dart';
+import 'guardar.dart';
 import 'sesion.dart';
 
 /// Lo primero que se ve: abrir, recientes, ubicaciones y unidades conectadas.
@@ -30,11 +31,12 @@ class _InicioState extends State<Inicio> {
 
   /// Lo que no se encuentra ahora mismo, por ejemplo en un pendrive desconectado.
   Set<String> _faltan = {};
-  bool _todos = false;
+
+  /// La pestaña de la lista que se ve.
+  int _pestana = 0;
   bool _mirando = false;
   Timer? _reloj;
   late final AppLifecycleListener _vida;
-  static const _primeros = 8;
 
   @override
   void initState() {
@@ -142,33 +144,47 @@ class _InicioState extends State<Inicio> {
 
   // ---- Pantalla -------------------------------------------------------------
 
+  /// Todo Inicio cabe en la pantalla, como en TotalTeca: solo se desplaza cada lista por dentro.
   @override
   Widget build(BuildContext context) => Scaffold(
         body: SafeArea(
           child: ListenableBuilder(
             listenable: _ajustes,
             builder: (context, _) => LayoutBuilder(builder: (context, c) {
-              final ancho = c.maxWidth >= 760;
-              final bajo = c.maxHeight < 600;
-              final derecha = [_cuadroColecciones(), _cuadroUbicaciones(), if (_archivos.tieneUnidades) _cuadroUnidades()];
+              final ancho = c.maxWidth >= 700, bajo = c.maxHeight < 560;
+              final listas = [_recientes(), _colecciones(), _ubicaciones(), if (_archivos.tieneUnidades) _conectadas()];
+              final escala = MediaQuery.textScalerOf(context).scale(10) / 10;
+              // Con la letra muy grande o una ventana mínima no cabe: entonces sí se desplaza.
+              final alto = math.max(c.maxHeight, (ancho ? 270 : 450) * escala);
               return SingleChildScrollView(
-                padding: EdgeInsets.symmetric(horizontal: ancho ? 24 : 12, vertical: bajo ? 8 : 16),
                 child: Center(
-                  child: ConstrainedBox(
+                  child: Container(
+                    height: alto,
                     constraints: const BoxConstraints(maxWidth: 1200),
+                    padding: EdgeInsets.symmetric(horizontal: ancho ? 20 : 12, vertical: bajo ? 6 : 12),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                       _cabecera(bajo || !ancho),
-                      SizedBox(height: bajo ? 8 : 16),
-                      _tarjetas(ancho),
-                      const SizedBox(height: 12),
-                      if (ancho)
-                        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Expanded(child: _cuadroRecientes()),
-                          const SizedBox(width: 12),
-                          Expanded(child: _separados(derecha)),
-                        ])
-                      else
-                        _separados([_cuadroRecientes(), ...derecha]),
+                      SizedBox(height: bajo ? 6 : 12),
+                      _tarjetas(ancho, bajo),
+                      const SizedBox(height: 10),
+                      Expanded(
+                        child: !ancho
+                            ? _cuadro(listas)
+                            : Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                                Expanded(child: _cuadro([listas.first])),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: alto < 760
+                                      ? _cuadro(listas.sublist(1))
+                                      : Column(children: [
+                                          for (final (i, l) in listas.skip(1).indexed) ...[
+                                            if (i > 0) const SizedBox(height: 10),
+                                            Expanded(child: _cuadro([l])),
+                                          ],
+                                        ]),
+                                ),
+                              ]),
+                      ),
                     ]),
                   ),
                 ),
@@ -178,57 +194,57 @@ class _InicioState extends State<Inicio> {
         ),
       );
 
-  static Widget _separados(List<Widget> l) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        for (final (i, w) in l.indexed) ...[if (i > 0) const SizedBox(height: 12), w],
-      ]);
-
   Widget _cabecera(bool enLinea) {
     final t = Theme.of(context).textTheme;
-    final logo = SvgPicture.asset('assets/totalatril.svg', width: enLinea ? 52 : 84, height: enLinea ? 52 : 84);
+    final logo = SvgPicture.asset('assets/totalatril.svg', width: enLinea ? 44 : 76, height: enLinea ? 44 : 76);
     final titulo = Text('TotalAtril', style: enLinea ? t.titleLarge : t.headlineMedium);
-    const lema = Text('Tus partituras, para leer y anotar');
-    return Stack(children: [
-      if (enLinea)
-        Padding(
-          padding: const EdgeInsets.only(right: 48),
-          child: Row(children: [
-            logo,
-            const SizedBox(width: 12),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [titulo, lema])),
-          ]),
-        )
-      else
-        Center(child: Column(children: [logo, const SizedBox(height: 6), titulo, lema])),
-      Positioned(
-        right: 0,
-        top: 0,
-        child: IconButton(
-          tooltip: 'Ajustes',
-          icon: const Dibujo('artist_palette', tamano: 28),
-          onPressed: () => showDialog<void>(context: context, builder: (_) => DialogoAjustes(archivos: _archivos, ajustes: _ajustes)),
+    const lema = Text('Leer y anotar', maxLines: 1, overflow: TextOverflow.ellipsis);
+    final botones = Row(mainAxisSize: MainAxisSize.min, children: [
+      Tooltip(
+        message: 'Una partitura inventada para probar',
+        child: TextButton.icon(
+          style: const ButtonStyle(visualDensity: VisualDensity.compact),
+          onPressed: () => widget.abridor.ejemplo(Navigator.of(context)),
+          icon: const Dibujo('musical_notes', tamano: 20),
+          label: const Text('Ejemplo'),
         ),
       ),
+      IconButton(
+        tooltip: 'Ajustes',
+        icon: const Dibujo('artist_palette', tamano: 28),
+        onPressed: () => showDialog<void>(context: context, builder: (_) => DialogoAjustes(archivos: _archivos, ajustes: _ajustes)),
+      ),
+    ]);
+    if (!enLinea) {
+      return Stack(children: [
+        Center(child: Column(children: [logo, const SizedBox(height: 4), titulo, lema])),
+        Positioned(right: 0, top: 0, child: botones),
+      ]);
+    }
+    return Row(children: [
+      logo,
+      const SizedBox(width: 10),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [titulo, lema])),
+      botones,
     ]);
   }
 
-  Widget _tarjetas(bool ancho) {
+  /// En una fila, o de dos en dos con el móvil de pie.
+  Widget _tarjetas(bool ancho, bool bajo) {
     final nav = Navigator.of(context);
     final l = [
-      _tarjeta('open_book', 'Abrir partitura', 'Un PDF, o varias fotos que formen una partitura.',
-          () => widget.abridor.elegir(nav)),
-      _tarjeta('open_file_folder', 'Abrir carpeta', 'Recorre una carpeta, una tarjeta o un pendrive.', _elegirCarpeta),
-      _tarjeta('magnifying_glass_tilted_left', 'Buscar', 'En todas tus carpetas a la vez, también duplicados.',
+      _tarjeta('open_book', 'Abrir partitura', 'Un PDF o varias fotos.', bajo, () => widget.abridor.elegir(nav)),
+      _tarjeta('open_file_folder', 'Abrir carpeta', 'También tarjetas y pendrives.', bajo, _elegirCarpeta),
+      _tarjeta('magnifying_glass_tilted_left', 'Buscar', 'En todas tus carpetas a la vez.', bajo,
           () => nav.push(MaterialPageRoute<void>(builder: (_) => PantallaBuscar(abridor: widget.abridor)))),
-      _tarjeta('mantelpiece_clock', 'Para tocar', 'Metrónomo, afinador, notas y decibelios.', () => widget.abridor.musica(nav)),
-      _tarjeta('musical_notes', 'Ejemplo', 'Una partitura inventada para probar.', () => widget.abridor.ejemplo(nav)),
+      _tarjeta('mantelpiece_clock', 'Para tocar', 'Metrónomo, afinador, notas y decibelios.', bajo, () => widget.abridor.musica(nav)),
     ];
-    return ancho
-        ? IntrinsicHeight(
-            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              for (final (i, w) in l.indexed) ...[if (i > 0) const SizedBox(width: 12), Expanded(child: w)],
-            ]),
-          )
-        : _separados(l);
+    Widget fila(List<Widget> l) => IntrinsicHeight(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            for (final (i, w) in l.indexed) ...[if (i > 0) const SizedBox(width: 8), Expanded(child: w)],
+          ]),
+        );
+    return ancho ? fila(l) : Column(children: [fila(l.sublist(0, 2)), const SizedBox(height: 8), fila(l.sublist(2))]);
   }
 
   ShapeBorder get _borde => RoundedRectangleBorder(
@@ -236,53 +252,92 @@ class _InicioState extends State<Inicio> {
         side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
       );
 
-  Widget _tarjeta(String dibujo, String titulo, String texto, VoidCallback f) => Card(
+  Widget _tarjeta(String dibujo, String titulo, String texto, bool bajo, VoidCallback f) => Card(
         margin: EdgeInsets.zero,
         elevation: 0,
         shape: _borde,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: f,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            child: Row(children: [
-              Dibujo(dibujo, tamano: 32),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(titulo, style: Theme.of(context).textTheme.titleMedium),
-                    Text(texto, style: Theme.of(context).textTheme.bodySmall),
-                  ],
+          child: Tooltip(
+            message: texto,
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: 10, vertical: bajo ? 8 : 10),
+              child: Row(children: [
+                Dibujo(dibujo, tamano: 28),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Encoge antes que partir una palabra.
+                      FittedBox(fit: BoxFit.scaleDown, child: Text(titulo, softWrap: false, style: Theme.of(context).textTheme.titleMedium)),
+                      if (!bajo) Text(texto, style: Theme.of(context).textTheme.bodySmall),
+                    ],
+                  ),
                 ),
-              ),
-            ]),
+              ]),
+            ),
           ),
         ),
       );
 
-  Widget _cuadro(String dibujo, String titulo, List<Widget> filas, {required String vacio, Widget? menu}) => Card(
-        margin: EdgeInsets.zero,
-        elevation: 0,
-        shape: _borde,
-        clipBehavior: Clip.antiAlias,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          SizedBox(
-            height: 48,
-            child: Row(children: [
-              const SizedBox(width: 16),
-              Dibujo(dibujo),
-              const SizedBox(width: 12),
-              Expanded(child: Text(titulo, style: Theme.of(context).textTheme.titleSmall)),
-              ?menu,
-            ]),
-          ),
-          const Divider(height: 1),
-          if (filas.isEmpty) Padding(padding: const EdgeInsets.all(16), child: Text(vacio)) else ...filas,
-        ]),
-      );
+  /// Una lista con su título, o varias en pestañas. Llena el hueco que le den y se desplaza por dentro.
+  Widget _cuadro(List<_Lista> listas) {
+    final k = _pestana.clamp(0, listas.length - 1), l = listas[k], c = Theme.of(context).colorScheme, t = Theme.of(context).textTheme;
+    return Card(
+      margin: EdgeInsets.zero,
+      elevation: 0,
+      shape: _borde,
+      clipBehavior: Clip.antiAlias,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SizedBox(
+          height: 48,
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (listas.length == 1) ...[
+              const SizedBox(width: 14),
+              Dibujo(l.dibujo),
+              const SizedBox(width: 10),
+              Expanded(child: Align(alignment: Alignment.centerLeft, child: Text(l.titulo, style: t.titleSmall))),
+            ] else
+              for (final (i, x) in listas.indexed)
+                Expanded(
+                  child: Semantics(
+                    button: true,
+                    selected: i == k,
+                    child: Tooltip(
+                      message: x.titulo,
+                      child: InkWell(
+                        onTap: () => setState(() => _pestana = i),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                              color: i == k ? c.secondaryContainer : null,
+                              border: Border(bottom: BorderSide(width: 3, color: i == k ? c.primary : Colors.transparent))),
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(4, 4, 4, 1),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Column(children: [Dibujo(x.dibujo, tamano: 20), Text(x.corto, style: t.labelMedium)]),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            SizedBox(width: listas.length > 1 || l.menu != null ? 46 : 0, child: l.menu),
+          ]),
+        ),
+        const Divider(height: 1),
+        Expanded(
+          child: l.filas.isEmpty
+              ? SingleChildScrollView(padding: const EdgeInsets.all(16), child: Text(l.vacio))
+              : ListView(key: PageStorageKey(l.titulo), padding: EdgeInsets.zero, children: l.filas),
+        ),
+      ]),
+    );
+  }
 
   Widget _fila(String dibujo, String titulo, String texto,
       {required bool falta, required VoidCallback abrir, required VoidCallback quitar}) {
@@ -302,11 +357,12 @@ class _InicioState extends State<Inicio> {
 
   bool _falta(Reciente r) => r.ids.any(_faltan.contains);
 
-  Widget _cuadroRecientes() {
+  _Lista _recientes() {
     final l = _ajustes.recientes;
     final faltan = l.where(_falta).toList();
-    return _cuadro(
+    return _Lista(
       'mantelpiece_clock',
+      'Recientes',
       'Archivos recientes',
       vacio: 'Aquí saldrán las últimas partituras que abras, por la página en la que las dejaste.',
       menu: l.isEmpty
@@ -327,7 +383,7 @@ class _InicioState extends State<Inicio> {
               ],
             ),
       [
-        for (final r in _todos ? l : l.take(_primeros))
+        for (final r in l)
           _fila(
             dibujoDe(r.nombre),
             r.nombre,
@@ -338,11 +394,6 @@ class _InicioState extends State<Inicio> {
             falta: _falta(r),
             abrir: () => widget.abridor.abrir(Navigator.of(context), Reciente(r.ids, r.nombre, sub: r.sub)),
             quitar: () => _quitar(r),
-          ),
-        if (l.length > _primeros)
-          TextButton(
-            onPressed: () => setState(() => _todos = !_todos),
-            child: Text(_todos ? 'Ver menos' : 'Ver las ${l.length}'),
           ),
       ],
     );
@@ -356,8 +407,9 @@ class _InicioState extends State<Inicio> {
     if (c != null && mounted) _verColeccion(c);
   }
 
-  Widget _cuadroColecciones() => _cuadro(
+  _Lista _colecciones() => _Lista(
         'books',
+        'Colecciones',
         'Colecciones',
         vacio: 'Agrupa partituras en orden para un concierto, un ensayo o una clase.',
         menu: IconButton(tooltip: 'Nueva colección', icon: const Dibujo('plus', tamano: 20), onPressed: _nuevaColeccion),
@@ -374,8 +426,9 @@ class _InicioState extends State<Inicio> {
         ],
       );
 
-  Widget _cuadroUbicaciones() => _cuadro(
+  _Lista _ubicaciones() => _Lista(
         'round_pushpin',
+        'Ubicaciones',
         'Ubicaciones recientes',
         vacio: 'Aquí saldrán las carpetas, pendrives y nubes que uses.',
         [
@@ -391,8 +444,9 @@ class _InicioState extends State<Inicio> {
         ],
       );
 
-  Widget _cuadroUnidades() => _cuadro(
+  _Lista _conectadas() => _Lista(
         'pendrive',
+        'Unidades',
         'Unidades conectadas',
         vacio: 'No se ha encontrado ninguna.',
         [
@@ -422,6 +476,18 @@ class _InicioState extends State<Inicio> {
       );
 }
 
+/// Lo que hay en cada cuadro de Inicio.
+class _Lista {
+  const _Lista(this.dibujo, this.corto, this.titulo, this.filas, {required this.vacio, this.menu});
+  final String dibujo;
+
+  /// El de la pestaña y el del cuadro.
+  final String corto, titulo;
+  final List<Widget> filas;
+  final String vacio;
+  final Widget? menu;
+}
+
 /// Tema claro, oscuro o del sistema, color principal y carpeta de las anotadas.
 class DialogoAjustes extends StatelessWidget {
   const DialogoAjustes({super.key, required this.archivos, required this.ajustes});
@@ -431,11 +497,9 @@ class DialogoAjustes extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: ajustes,
-        builder: (context, _) => AlertDialog(
-          title: const Text('Ajustes'),
-          contentPadding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
-          content: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        builder: (context, _) {
+          final z = MediaQuery.sizeOf(context), dos = z.width >= 700 && z.height < 700;
+          final aspecto = [
               Wrap(spacing: 8, runSpacing: 4, children: [
                 for (final (m, t) in const [
                   (ThemeMode.system, 'Del sistema'),
@@ -467,7 +531,7 @@ class DialogoAjustes extends StatelessWidget {
                   onPressed: () async {
                     final nav = Navigator.of(context);
                     try {
-                      await elegirCarpetaAnotadas(archivos, ajustes);
+                      await elegirCarpetaAnotadas(archivos, ajustes, (n) => preguntarDentro(nav, n));
                     } catch (e) {
                       avisar(nav, 'No se ha podido elegir la carpeta', e);
                     }
@@ -475,7 +539,8 @@ class DialogoAjustes extends StatelessWidget {
                   child: Text(ajustes.anotadas == null ? 'Elegir' : 'Cambiar'),
                 ),
               ),
-              const SizedBox(height: 4),
+          ];
+          final leer = [
               const Text('Al abrir una partitura, empezar:'),
               const SizedBox(height: 4),
               Wrap(spacing: 8, runSpacing: 4, children: [
@@ -504,9 +569,30 @@ class DialogoAjustes extends StatelessWidget {
                     onSelected: (_) => ajustes.abrirAnotada = v,
                   ),
               ]),
-            ]),
-          ),
-          actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Listo'))],
-        ),
+          ];
+          Widget columna(List<Widget> l) => SizedBox(
+              width: 340, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: l));
+          // Todo a la vista: en dos columnas con el móvil tumbado y, si aún falta sitio, más pequeño.
+          return Dialog(
+            insetPadding: const EdgeInsets.all(12),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 10),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Text('Ajustes', style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 8),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: dos
+                        ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [columna(aspecto), const SizedBox(width: 24), columna(leer)])
+                        : columna([...aspecto, const SizedBox(height: 4), ...leer]),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Listo')),
+              ]),
+            ),
+          );
+        },
       );
 }

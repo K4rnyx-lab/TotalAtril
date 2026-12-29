@@ -11,6 +11,8 @@ import 'package:pdfrx/pdfrx.dart';
 import 'package:totalatril/documento.dart';
 import 'package:totalatril/visor.dart';
 
+import 'fuentes_de_prueba.dart';
+
 final lib = Platform.environment['PDFIUM_LIB'];
 final capturas = Platform.environment['CAPTURAS'];
 
@@ -61,6 +63,7 @@ void main() {
     return;
   }
   setUpAll(() async {
+    await cargarFuentes();
     Pdfrx.pdfiumModulePath = lib;
     await pdfrxInitialize();
   });
@@ -138,15 +141,112 @@ void main() {
     expect(v.anotaciones.dePagina(0).length, 2);
   });
 
-  testWidgets('vista: deformar para llenar', (t) async {
+  testWidgets('vista: estirar para llenar y volver a lo normal', (t) async {
     final v = await abrir(t, const Size(1280, 752));
+    // De fábrica, las mitades llenan la pantalla.
+    expect(v.mitad, 1);
+    expect(v.llenarMitad, isNull);
+    expect(v.lienzo.encaje!.destino.width, closeTo(1280, 0.5));
     await t.tap(find.byTooltip('Vista'));
     await t.pump();
-    await t.drag(find.byType(Slider), const Offset(400, 0));
+    await foto(t, 'vista-tableta');
+    await t.drag(find.byType(Slider), const Offset(-400, 0));
     await esperar(t);
-    expect(v.llenar, 1);
+    expect((v.llenar, v.llenarMitad), (0, 0));
+    expect(v.lienzo.encaje!.ex, closeTo(v.lienzo.encaje!.ey, 1e-6));
+    expect(find.text('Ahora, sin deformar.'), findsOneWidget);
+    await t.tap(find.text('Lo normal'));
+    await esperar(t);
+    expect(v.llenarMitad, isNull);
     expect(v.lienzo.encaje!.destino.width, closeTo(1280, 0.5));
     await foto(t, 'llenar');
+  });
+
+  for (final (n, s) in const [('movil', Size(411, 870)), ('tumbado', Size(860, 387)), ('chico', Size(320, 568)), ('tableta', Size(800, 1232))]) {
+    testWidgets('el menú Vista se ve entero: $n', (t) async {
+      await abrir(t, s);
+      await t.tap(find.byTooltip('Vista'));
+      await esperar(t);
+      await foto(t, 'vista-$n');
+      final todo = Offset.zero & s;
+      for (final x in ['Automático', 'Sin quitar', 'Noche', 'Sin animación', 'Libre', 'Nada', 'Es lo normal']) {
+        final r = t.getRect(find.text(x));
+        expect(todo.contains(r.topLeft) && todo.contains(r.bottomRight), isTrue, reason: '$x $r');
+      }
+      expect(t.takeException(), isNull);
+    });
+  }
+
+  testWidgets('a lo ancho: dos toques, tope del zoom, bajar y pasar', (t) async {
+    final v = await abrir(t, const Size(860, 387));
+    final z = v.lienzo.zoom;
+    Future<void> dos() async {
+      await t.tapAt(const Offset(430, 250));
+      await t.pump(const Duration(milliseconds: 80));
+      await t.tapAt(const Offset(430, 250));
+      await esperar(t);
+    }
+
+    Future<void> pellizco(double a, double b) async {
+      final x = await t.startGesture(Offset(430 - a, 250)), y = await t.startGesture(Offset(430 + a, 250));
+      await x.moveTo(Offset(430 - b, 250));
+      await y.moveTo(Offset(430 + b, 250));
+      await x.up();
+      await y.up();
+      await esperar(t);
+    }
+
+    double izquierda() => z.d.dx + v.lienzo.encaje!.destino.left * z.z;
+    await foto(t, 'mitad-tumbado');
+    expect(v.lienzo.encaje!.destino.width, lessThan(859)); // con los menús puestos, estirarla del todo sería demasiado
+    await dos();
+    expect(v.lienzo.encaje!.destino.width * z.z, closeTo(860, 1));
+    expect(izquierda(), closeTo(0, 1));
+    await foto(t, 'ancho-tumbado');
+    // Pellizcando no pasa del ancho, y al juntar los dedos no baja del ajuste.
+    await pellizco(60, 300);
+    expect(v.lienzo.encaje!.destino.width * z.z, closeTo(860, 1));
+    // Pasar baja primero por la mitad que se ve, y al cambiar sigue a lo ancho y por arriba.
+    final antes = z.d.dy;
+    for (var i = 0; i < 6 && v.mitad == 1; i++) {
+      await t.tapAt(const Offset(840, 250));
+      await esperar(t);
+      if (i == 0) expect(z.d.dy, lessThan(antes));
+    }
+    expect((v.pagina, v.mitad), (0, 2));
+    expect(v.lienzo.encaje!.destino.width * z.z, closeTo(860, 1));
+    expect(izquierda(), closeTo(0, 1));
+    await pellizco(300, 40);
+    expect(z.z, 1);
+    await dos();
+    await dos();
+    expect(z.z, 1);
+    // Libre: más allá del ancho.
+    await t.tap(find.byTooltip('Vista'));
+    await t.pump();
+    await t.tap(find.text('Libre'));
+    await t.pump();
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pump();
+    await pellizco(60, 300);
+    expect(z.z, greaterThan(3));
+  });
+
+  testWidgets('pantalla completa: el botón de arriba, el toque en el centro y Atrás', (t) async {
+    final v = await abrir(t, const Size(411, 870));
+    await t.tap(find.byTooltip('Pantalla completa'));
+    await esperar(t);
+    expect(find.byTooltip('Anotar'), findsNothing);
+    await foto(t, 'completa');
+    await t.tap(find.byTooltip('Enseñar los menús'));
+    await esperar(t);
+    expect(find.byTooltip('Anotar'), findsOneWidget);
+    await t.tapAt(const Offset(205, 500));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(v.completa, isTrue);
+    await t.binding.handlePopRoute();
+    await t.pump();
+    expect(v.completa, isFalse);
   });
 
   testWidgets('cabe en la pantalla de un móvil', (t) async {

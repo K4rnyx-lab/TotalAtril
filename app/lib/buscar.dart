@@ -41,6 +41,7 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
   List<_Grupo>? _grupos;
   bool _comparando = false;
   Timer? _espera, _apunte;
+  final _focoExt = FocusNode();
   int _turno = 0;
   final Map<String, Hallado> _elegidas = {};
   String? _ultima;
@@ -61,6 +62,7 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
     _apunte?.cancel();
     _texto.dispose();
     _ext.dispose();
+    _focoExt.dispose();
     super.dispose();
   }
 
@@ -257,18 +259,21 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context), ancho = MediaQuery.sizeOf(context).width, conPanel = ancho >= 840;
+    final t = Theme.of(context), m = MediaQuery.of(context), ancho = m.size.width, conPanel = ancho >= 840;
+    // Con un móvil tumbado, el teclado deja una rendija: solo caben la casilla y lo encontrado.
+    final rendija = m.viewInsets.bottom > 0 && m.size.height - m.viewInsets.bottom < 300;
+    final escribeExt = rendija && conPanel && _focoExt.hasFocus;
     final opciones = _verOpciones && !conPanel;
     final resultados = Column(children: [
-      _barra(conPanel),
-      if (!opciones) _puestos(),
-      _estado(t),
+      _barra(conPanel, rendija),
+      if (!opciones && !rendija) _puestos(),
+      if (!rendija) _estado(t),
       Expanded(
         child: opciones
             ? _opciones()
             : _nada
                 ? _principio(t)
-                : _resultados(t, conPanel ? ancho - 330 : ancho),
+                : _resultados(t, conPanel ? ancho - 330 : ancho, rendija),
       ),
       if (opciones)
         Padding(
@@ -285,7 +290,10 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
         if (!salio) setState(() => _verOpciones = false);
       },
       child: Scaffold(
-        appBar: AppBar(
+        appBar: rendija
+            ? null
+            : AppBar(
+          scrolledUnderElevation: 0, // si no, cambia de color al mover las opciones
           titleSpacing: 0,
           title: const Row(children: [
             Dibujo('magnifying_glass_tilted_left', tamano: 26),
@@ -304,18 +312,23 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
         ),
         bottomNavigationBar: _elegidas.isEmpty || opciones ? null : _pie(t.colorScheme),
         body: SafeArea(
-          child: conPanel
-              ? Row(children: [
-                  SizedBox(width: 330, child: Material(color: t.colorScheme.surfaceContainerLow, child: _opciones())),
-                  Expanded(child: resultados),
-                ])
-              : resultados,
+          // Siempre con la misma forma: si no, al girar se pierde lo que se escribe y vuelve a salir el teclado.
+          child: Row(children: [
+            if (conPanel)
+              Visibility(
+                key: const ValueKey('panel'),
+                visible: !rendija || escribeExt,
+                maintainState: true,
+                child: SizedBox(width: 330, child: Material(color: t.colorScheme.surfaceContainerLow, child: _opciones())),
+              ),
+            Expanded(key: const ValueKey('resultados'), child: resultados),
+          ]),
         ),
       ),
     );
   }
 
-  Widget _barra(bool conPanel) => Padding(
+  Widget _barra(bool conPanel, bool rendija) => Padding(
         padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
         child: Row(children: [
           Expanded(
@@ -329,6 +342,7 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
                 isDense: true,
                 border: const OutlineInputBorder(),
                 hintText: 'Nombre, compositor, *.pdf…',
+                suffixText: rendija && !_nada ? _cuenta() : null,
                 suffixIcon: _texto.text.isEmpty
                     ? null
                     : IconButton(
@@ -572,6 +586,7 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
       const SizedBox(height: 10),
       TextField(
         controller: _ext,
+        focusNode: _focoExt,
         onChanged: (x) => _cambiar(() => _f.extensiones = x),
         decoration: const InputDecoration(
             isDense: true, border: OutlineInputBorder(), labelText: 'Extensiones', hintText: 'pdf, jpg', helperText: 'Con un guion delante, las quita: -png'),
@@ -652,7 +667,13 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
     (Columna.fecha, 'Fecha', 96.0),
   ];
 
-  Widget _resultados(ThemeData t, double ancho) {
+  /// Con un solo sitio, no se repite su nombre en cada fila: solo la subcarpeta.
+  String _donde(Hallado h) {
+    final s = _indice.sitios;
+    return _grupos == null && s.length == 1 && s.first.id == h.raiz ? h.sub.join(' › ') : h.lugar;
+  }
+
+  Widget _resultados(ThemeData t, double ancho, bool rendija) {
     final tabla = ancho >= 700;
     if (_comparando) {
       return const Center(
@@ -671,7 +692,7 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
     final archivos = _lista.where((h) => !h.e.carpeta).toList(), marcados = archivos.where((h) => _elegidas.containsKey(h.clave)).length;
     final consulta = Consulta(_f.texto);
     return Column(children: [
-      Material(
+      if (!rendija) Material(
         color: t.colorScheme.surfaceContainerHigh,
         child: Row(children: [
           Tooltip(
@@ -734,7 +755,7 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
                 },
               ),
       ),
-      if (tabla && _grupos == null)
+      if (tabla && _grupos == null && !rendija)
         Padding(padding: const EdgeInsets.all(4), child: Text(_cuenta(), style: t.textTheme.bodySmall)),
     ]);
   }
@@ -809,7 +830,7 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
                           const WidgetSpan(
                               alignment: PlaceholderAlignment.middle, child: Icon(Icons.star, size: 17, color: Color(0xfff59e0b))),
                       ]), style: t.textTheme.bodyLarge),
-                      if (!columnas) Text(h.lugar, style: menor),
+                      if (!columnas && _donde(h).isNotEmpty) Text(_donde(h), style: menor),
                       if (!columnas && !e.carpeta) Text([tipo, if (tam.isNotEmpty) tam, if (fecha.isNotEmpty) fecha].join(' · '), style: menor),
                       if (f != null)
                         if ([f.compositor, f.instrumento, f.genero, f.etiquetas].where((x) => x.isNotEmpty).join(' · ') case final x
@@ -826,7 +847,7 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
               ]),
             ),
             if (columnas) ...[
-              Expanded(flex: 4, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Text(h.lugar, style: menor))),
+              Expanded(flex: 4, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Text(_donde(h), style: menor))),
               dato(tipo, 64),
               dato(tam, 84),
               dato(fecha, 96),

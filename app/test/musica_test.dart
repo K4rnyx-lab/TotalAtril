@@ -21,7 +21,10 @@ class SonidoFalso extends Sonido {
   double bpm = 0, hz = 0, tono = 440, pico = 0.1;
   List<int> acentos = [];
   int partes = 0, van = 0;
-  (int, int, int)? ahora;
+  (int, int, int, int)? ahora;
+  (int, int, int) estudiado = (0, 0, 0);
+  List<int> vibrado = [];
+  bool vibrador = true;
 
   @override
   void metronomo({required bool si, required double bpm, required List<int> acentos, int partes = 1, int timbre = 0, double volumen = 1}) {
@@ -33,7 +36,14 @@ class SonidoFalso extends Sonido {
   }
 
   @override
-  (int, int, int)? golpe() => ahora;
+  (int, int, int, int)? golpe() => ahora;
+  @override
+  void estudio({required int entrada, required int suenan, required int callan}) => estudiado = (entrada, suenan, callan);
+  @override
+  Future<bool> vibrar(int fuerza) async {
+    if (vibrador) vibrado.add(fuerza);
+    return vibrador;
+  }
   @override
   void nota({required bool si, required double hz, int timbre = 1, double volumen = 0.6}) {
     suena = si;
@@ -118,6 +128,49 @@ void main() {
     d.deleteSync(recursive: true);
   });
 
+  testWidgets('guarda: entrada, compases callados y vibración', (t) async {
+    final a = Ajustes(), s = SonidoFalso();
+    Sonido.actual = s;
+    await poner(t, Falsos(), a, const Size(411, 870));
+    await t.tap(find.text('Para tocar'));
+    await esperar(t);
+    await t.tap(find.byTooltip('Opciones'));
+    await esperar(t);
+    await t.tap(find.text('1 compás'));
+    await t.tap(find.text('Suena 1, calla 1'));
+    s.vibrador = false;
+    await t.tap(find.text('Vibrar'));
+    await esperar(t);
+    expect(find.text('Este aparato no tiene vibrador.'), findsOneWidget);
+    expect(a.musica.estudio.vibrar, isFalse);
+    s.vibrador = true;
+    await t.tap(find.text('Vibrar'));
+    await esperar(t);
+    await foto(t, 'm-estudio');
+    expect(AjustesMusica.leer(a.musica.json).estudio.json, {'entrada': 1, 'suenan': 1, 'callan': 1, 'vibrar': true});
+    await t.tap(find.text('Cerrar'));
+    await esperar(t);
+    s.vibrado.clear();
+    await t.tap(find.text('Empezar'));
+    await t.pump(const Duration(milliseconds: 50));
+    expect(s.estudiado, (1, 1, 1));
+    expect(find.text('Entrada'), findsOneWidget);
+    var n = 0;
+    for (final (tramo, dice) in [(1, 'Entrada'), (0, null), (2, 'Sigue tú'), (0, null)]) {
+      for (var i = 0; i < 4; i++) {
+        s.ahora = (n++, i, 0, tramo);
+        await t.pump(const Duration(milliseconds: 30));
+        await t.pump(const Duration(milliseconds: 30));
+      }
+      if (tramo == 2) await foto(t, 'm-callado');
+      expect(find.text('Entrada').evaluate().length, dice == 'Entrada' ? 1 : 0);
+      expect(find.text('Sigue tú').evaluate().length, dice == 'Sigue tú' ? 1 : 0);
+    }
+    expect(s.vibrado, [3, 1, 2, 1, 3, 1, 2, 1, 3, 1, 2, 1]); // en el callado, nada
+    await t.tap(find.text('Parar'));
+    await t.pump(const Duration(seconds: 2));
+  });
+
   for (final (tam, n) in const [(Size(800, 1232), 'tableta'), (Size(360, 780), 'movil'), (Size(780, 360), 'tumbado')]) {
     testWidgets('las cuatro herramientas: $n', (t) async {
       final a = Ajustes();
@@ -144,7 +197,7 @@ void main() {
       quieta();
       await tocar(find.text('Empezar'));
       expect((s.metro, s.bpm, s.acentos.join()), (true, 100.0, '3121'));
-      s.ahora = (1, 2, 0);
+      s.ahora = (1, 2, 0, 0);
       await t.pump(const Duration(milliseconds: 50));
       await tocar(find.byTooltip('Más rápido'));
       expect(s.bpm, 101);
@@ -179,7 +232,7 @@ void main() {
       await foto(t, 'm-metronomo2-$n');
       await tocar(find.text('Luces'));
       await tocar(find.text('Destello'));
-      s.ahora = (2, 0, 0);
+      s.ahora = (2, 0, 0, 0);
       await t.pump(const Duration(milliseconds: 20));
       await t.pump(const Duration(milliseconds: 20));
       await foto(t, 'm-metroluces-$n');
@@ -191,7 +244,7 @@ void main() {
       await esperar(t);
       expect(find.text('Hasta 112'), findsOneWidget);
       for (var i = 0; i < 17; i++) {
-        s.ahora = (10 + i, 0, 0);
+        s.ahora = (10 + i, 0, 0, 0);
         await t.pump(const Duration(milliseconds: 50));
       }
       expect(s.bpm, 112);
@@ -481,7 +534,7 @@ void main() {
     await t.tapAt(const Offset(400, 1100));
     await t.pump(const Duration(milliseconds: 100));
     expect(find.byTooltip('Parar el metrónomo'), findsOneWidget);
-    s.ahora = (3, 1, 0);
+    s.ahora = (3, 1, 0, 0);
     await t.pump(const Duration(milliseconds: 50));
     await t.pump(const Duration(milliseconds: 50));
     await foto(t, 'm-visor');

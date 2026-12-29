@@ -55,7 +55,9 @@ class _TiemposState extends State<Tiempos> with SingleTickerProviderStateMixin {
     final g = Sonido.actual.golpe();
     if (g == null || g.$1 == _ultimo) return;
     _ultimo = g.$1;
-    if (g.$2 != _tiempo) setState(() => _tiempo = g.$2);
+    // En los compases callados no hay pistas.
+    final x = g.$4 == Tramo.callado.index ? -1 : g.$2;
+    if (x != _tiempo) setState(() => _tiempo = x);
   }
 
   @override
@@ -331,8 +333,66 @@ class OpcionesMetronomo extends StatelessWidget {
                   icon: const Icon(Icons.trending_up, size: 20),
                   label: Text(m.subida == null ? 'Subir solo' : 'Hasta ${m.subida!.hasta}'),
                 ),
+                IconButton(
+                  tooltip: 'Entrada, compases callados y vibración',
+                  isSelected: !m.estudio.nada,
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => opcionesEstudio(context, m),
+                  icon: const Icon(Icons.tune),
+                ),
               ]),
             ),
+          ]);
+        },
+      );
+}
+
+/// Compás de entrada, compases callados y vibración.
+Future<void> opcionesEstudio(BuildContext context, Metronomo m) => ventana<void>(context, 'Opciones del metrónomo', (_) => _Estudiar(m));
+
+class _Estudiar extends StatefulWidget {
+  const _Estudiar(this.m);
+  final Metronomo m;
+
+  @override
+  State<_Estudiar> createState() => _EstudiarState();
+}
+
+class _EstudiarState extends State<_Estudiar> {
+  bool _sinVibrador = false;
+
+  Future<void> _vibrar(bool si) async {
+    final m = widget.m;
+    // Se prueba al ponerlo: así se nota, y se sabe si el aparato puede.
+    final puede = !si || await Sonido.actual.vibrar(3).catchError((Object _) => false);
+    if (!mounted) return;
+    m.estudio = m.estudio.con(vibrar: si && puede);
+    setState(() => _sinVibrador = !puede);
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: widget.m,
+        builder: (context, _) {
+          final m = widget.m, e = m.estudio, t = Theme.of(context).textTheme;
+          Widget parte(String x, String y, Widget w) => Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: Column(children: [
+                  Text(x, style: t.titleSmall),
+                  Text(y, style: t.bodySmall, textAlign: TextAlign.center),
+                  const SizedBox(height: 6),
+                  w,
+                ]),
+              );
+          return Column(mainAxisSize: MainAxisSize.min, children: [
+            parte('Compás de entrada', 'Suena distinto y te da tiempo a colocarte.',
+                fichas(e.entrada, Estudio.entradas, (v) => m.estudio = m.estudio.con(entrada: v))),
+            parte('Compases callados', 'Se calla a ratos para que lleves tú el pulso.',
+                fichas((e.suenan, e.callan), Estudio.turnos, (v) => m.estudio = m.estudio.con(turno: v))),
+            parte(
+                'Vibración',
+                _sinVibrador ? 'Este aparato no tiene vibrador.' : 'Se nota cada tiempo. Con el volumen a cero, solo vibra.',
+                fichas(e.vibrar, const [(false, 'No'), (true, 'Vibrar')], _vibrar)),
           ]);
         },
       );

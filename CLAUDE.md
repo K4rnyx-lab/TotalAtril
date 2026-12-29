@@ -88,3 +88,12 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
 - `aparatos.dart` dibuja las herramientas como aparatos: metrónomo de péndulo o de luces, carcasas, LCD, reloj y columna de decibelios. Las luces y el péndulo siguen los golpes del motor de sonido, no un reloj propio.
 - **Las herramientas no se desplazan ni se mueven** (pedido por el usuario): `Mesa` (mesa.dart) reparte la pantalla entre el aparato y los mandos, y encoge lo que no quepa. Lo que se elige una vez va en «Opciones»; para listas, `Elegir`, que enseña todo junto. `musica_test.dart` lo comprueba desde 320×568 y con la letra grande.
 - Todas tienen pantalla completa (`_entera` en `PantallaMusica`). Sin estroboscopio: el usuario no lo quiere.
+
+## Vista, Inicio y metrónomo de estudio (0.8)
+
+- `atril_golpe` = n·100000 + tramo·10000 + tiempo·100 + parte; tramo: 0 normal, 1 entrada, 2 callado. La entrada, los compases callados y la vibración (`Estudio`) se eligen en «Opciones del metrónomo» y salen de fábrica apagados. La entrada no cuenta para «Subir solo».
+- `llenarMitad` null = lo normal: la mitad llena la pantalla salvo que haya que deformar más de `estirarHasta`. «Lo normal» vuelve a null.
+- Leyendo, el zoom no pasa del ancho de la página salvo con «Libre»; anotando es libre. Dos toques: a lo ancho y vuelta (o pantalla completa, o nada).
+- Pantalla completa: siempre con botón arriba a la derecha para volver; también Atrás, Esc y tocar en el centro.
+- **Inicio y Ajustes no se desplazan**: solo las listas, por dentro. En estrecho van en pestañas.
+- Carpeta de anotadas: si la elegida no lleva «anotad» en el nombre, se pregunta si crear dentro «Partituras anotadas» o guardar ahí mismo.

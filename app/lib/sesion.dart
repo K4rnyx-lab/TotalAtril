@@ -224,16 +224,28 @@ class Sesion {
   Future<void> _limpiar() => colaPdf.hacer(() => _tmp.delete(recursive: true)).then((_) {}, onError: (_) {});
 }
 
+const carpetaAnotadas = 'Partituras anotadas';
+
 /// En la lista de ubicaciones la ruta ya sale debajo.
 Ubicacion _corta(Ubicacion u) =>
     u.id.startsWith('content:') ? u : Ubicacion(u.id, ArchivosDisco.nombreDe(u.id), carpeta: true);
 
 /// Otra carpeta cualquiera para las anotadas. false si se cancela.
-Future<bool> elegirCarpetaAnotadas(Archivos archivos, Ajustes ajustes) async {
+/// [dentro] pregunta si crear una carpeta dentro de la elegida; null cancela.
+Future<bool> elegirCarpetaAnotadas(Archivos archivos, Ajustes ajustes, Future<bool?> Function(String nombre) dentro) async {
   final c = await archivos.elegirCarpeta(escribir: true);
   if (c == null) return false;
-  final l = lugarDe(c.id);
-  final u = Ubicacion(c.id, !c.id.startsWith('content:') ? c.id : (l.isEmpty ? c.nombre : l), carpeta: true);
+  final l = lugarDe(c.id), android = c.id.startsWith('content:');
+  var u = Ubicacion(c.id, !android ? c.id : (l.isEmpty ? c.nombre : l), carpeta: true);
+  // La que ya es de anotadas se usa tal cual. En otra, quizá la de los originales, se mezclarían.
+  if (!c.nombre.toLowerCase().contains('anotad')) {
+    final crear = await dentro(c.nombre);
+    if (crear == null) return false;
+    if (crear) {
+      final id = await archivos.crearCarpeta(c.id, carpetaAnotadas);
+      u = Ubicacion(id, android ? '${u.nombre} › $carpetaAnotadas' : id, carpeta: true);
+    }
+  }
   ajustes
     ..anotadas = u
     ..anotarUbicacion(_corta(u));

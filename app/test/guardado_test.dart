@@ -168,6 +168,20 @@ void main() {
         x.carpeta = const Elemento('${raiz}Partituras%20anotadas', 'Partituras anotadas', carpeta: true);
         expect(await s2.crearCarpetaAlLado(), isTrue);
         expect((x.creadas.length, a.anotadas!.id), (1, x.carpeta!.id));
+        // Desde Ajustes: la que ya es de anotadas no pregunta; en otra se puede crear dentro, usar tal cual o cancelar.
+        final dichas = <String>[];
+        Future<bool> elegir(bool? r) => elegirCarpetaAnotadas(x, a, (n) async {
+              dichas.add(n);
+              return r;
+            });
+        expect(await elegir(null), isTrue);
+        expect(dichas, isEmpty);
+        x.carpeta = const Elemento('${raiz}Partituras', 'Partituras', carpeta: true);
+        expect((await elegir(null), a.anotadas!.id), (false, '${raiz}Partituras%20anotadas'));
+        expect((await elegir(false), a.anotadas!.id, x.creadas.length), (true, x.carpeta!.id, 1));
+        expect((await elegir(true), x.creadas.length), (true, 2));
+        expect(a.anotadas!.nombre, endsWith('Partituras › Partituras anotadas'));
+        expect(dichas, ['Partituras', 'Partituras', 'Partituras']);
         s2.cerrar();
       }));
 

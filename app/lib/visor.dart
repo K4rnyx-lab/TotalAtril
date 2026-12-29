@@ -131,6 +131,11 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   late ModoVista modo = widget.vista.modo;
   late Margenes margenes = widget.vista.margenes;
   late double llenar = widget.vista.llenar;
+  late double? llenarMitad = widget.vista.llenarMitad;
+  bool _zoomSuelto = false;
+  DosToques _dosSueltos = DosToques.ancho;
+  bool get zoomLibre => widget.ajustes?.zoomLibre ?? _zoomSuelto;
+  DosToques get dosToques => widget.ajustes?.dosToques ?? _dosSueltos;
   Papel _papelSuelto = Papel.blanco;
   Papel get papel => widget.ajustes?.papel ?? _papelSuelto;
   bool anotar = false;
@@ -228,6 +233,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     _reposo?.cancel();
     _toque?.cancel();
     _sostenido?.cancel();
+    if (!_barra && !enConcierto) _barrasDelSistema(true);
     _conciertoSuelto.dispose();
     _avance.dispose();
     _bajada.dispose();
@@ -431,6 +437,18 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       ? SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: SystemUiOverlay.values)
       : SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky));
 
+  bool get completa => !_barra && !anotar && !enConcierto;
+
+  /// Solo la hoja: sin los menús ni las barras de Android.
+  void _pantallaCompleta(bool si) {
+    _barrasDelSistema(!si);
+    setState(() {
+      _barra = !si;
+      _menu = null;
+      _verPanel = false;
+    });
+  }
+
   void _bloquear(bool si) {
     _terminarTexto();
     _barrasDelSistema(!si);
@@ -469,7 +487,9 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   void _medidas(Size s, double dpr) {
     if (s == _pantalla && dpr == _dpr) return;
     // Si solo cambia el alto es que ha salido u ocultado una barra: el zoom se queda como estaba.
-    final girada = s.width != _pantalla.width;
+    // Tampoco cambia al irse las barras de Android, que en horizontal quitan ancho.
+    final girada = _pantalla.isEmpty || (s.width > s.height) != (_pantalla.width > _pantalla.height);
+    if (girada) _aTodoAncho = false;
     _pantalla = s;
     _dpr = dpr;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -479,8 +499,9 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
 
   /// Un cambio pedido por la persona: se recuerda.
   void _elegirVista(VoidCallback f) {
+    _aTodoAncho = false;
     _cambiarVista(f);
-    widget.alCambiarVista?.call(VistaPartitura(modo: modo, margenes: margenes, llenar: llenar));
+    widget.alCambiarVista?.call(VistaPartitura(modo: modo, margenes: margenes, llenar: llenar, llenarMitad: llenarMitad));
   }
 
   /// Cambia algo de la vista y la vuelve a colocar, sin perder la página.
@@ -513,14 +534,18 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       _analisis = a;
       if (_mostrada.$1 != pagina) widget.alCambiarPagina?.call(pagina, doc.paginas);
       _mostrada = (pagina, mitad);
+      final arriba = lienzo.encaje?.aPagina(lienzo.zoom.aBase(Offset.zero));
       lienzo
         ..quitarDetalle()
         ..encaje = e
         ..imagen = img;
       if (ajustar) {
-        lienzo.zoom.ajustar();
-        if (_alFinal) lienzo.zoom.d = const Offset(0, -1e6);
+        _colocarZoom(lienzo, alFinal: _alFinal);
         _alFinal = false;
+      } else if (_aTodoAncho) {
+        // Sigue a todo el ancho y por donde iba.
+        _colocarZoom(lienzo);
+        if (arriba != null) lienzo.zoom.d = Offset(0, -e.aBase(arriba).dy * lienzo.zoom.z);
       }
       lienzo.zoom.limitar(e.destino, _pantalla);
       _msHoja = reloj.elapsedMilliseconds;
@@ -543,7 +568,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
         ancho: modo == ModoVista.ancho,
         anotado: _anotado(p),
         mitad: m,
-        llenar: llenar,
+        llenar: m == 0 ? llenar : llenarMitad,
         pantalla: _pantalla,
       );
 
@@ -637,8 +662,28 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   }
 
   /// La página se ve a lo ancho y sigue por debajo de la pantalla.
-  bool get _aLoLargo =>
-      modo == ModoVista.ancho && lienzo.encaje != null && lienzo.encaje!.destino.height > _pantalla.height + 1;
+  bool get _aLoLargo {
+    final e = lienzo.encaje;
+    if (e == null) return false;
+    return modo == ModoVista.ancho && e.destino.height > _pantalla.height + 1 ||
+        _aTodoAncho && e.destino.height * lienzo.zoom.z > _pantalla.height + 1;
+  }
+
+  /// Ampliada justo hasta el ancho de la pantalla. Se conserva al pasar de página.
+  bool _aTodoAncho = false;
+  double _zoomAncho(Encaje e) => _pantalla.width / e.destino.width;
+
+  /// La página recién puesta: ajustada o a todo el ancho, por arriba o por abajo.
+  void _colocarZoom(Lienzo l, {bool alFinal = false}) {
+    l.zoom.ajustar();
+    if (_aTodoAncho) {
+      final z = _zoomAncho(l.encaje!);
+      if (z > 1.01) l.zoom.z = z;
+    }
+    l.zoom
+      ..d = Offset(0, alFinal ? -1e6 : 1e6)
+      ..limitar(l.encaje!.destino, _pantalla);
+  }
 
   void _bajar(double arriba) {
     final e = lienzo.encaje;
@@ -652,10 +697,10 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   /// Baja o sube hasta el hueco entre sistemas que deje arriba lo que aún no se ha visto entero.
   bool _seguirBajando(int d) {
     if (_mostrada != (pagina, mitad)) return true;
-    final e = lienzo.encaje!, z = lienzo.zoom, alto = _pantalla.height / z.z, total = e.destino.height;
+    final e = lienzo.encaje!, z = lienzo.zoom, alto = _pantalla.height / z.z, inicio = e.destino.top;
     final a = _bajada.isAnimating ? _bajaA : -z.d.dy / z.z;
-    final fin = total - alto;
-    if (d > 0 ? a >= fin - 2 : a <= 2) {
+    final fin = math.max(inicio, e.destino.bottom - alto);
+    if (d > 0 ? a >= fin - 2 : a <= inicio + 2) {
       if (d < 0 && _paso(-1) != null) _alFinal = true;
       return false;
     }
@@ -669,7 +714,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       hasta = l.isEmpty ? a - alto * 0.88 : l.first;
     }
     _bajaDe = _bajada.isAnimating ? -z.d.dy / z.z : a;
-    _bajaA = hasta.clamp(0, fin);
+    _bajaA = hasta.clamp(inicio, fin);
     lienzo.quitarDetalle();
     if (_conAnimacion) {
       _bajada.forward(from: 0);
@@ -769,6 +814,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       final l = Lienzo()
         ..encaje = lista.$1
         ..imagen = lista.$2;
+      _colocarZoom(l);
       final (g, papel2) = _retrato(l, s.$1);
       l.dispose();
       _siguiendo = true;
@@ -823,9 +869,20 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   void _zoom(double factor, Offset foco) {
     final e = lienzo.encaje;
     if (e == null) return;
-    lienzo.zoom.ampliar(factor, foco, e.destino, _pantalla);
+    // Leyendo, hasta el ancho de la pantalla; anotando, lo que haga falta.
+    final libre = zoomLibre || anotar, ancho = math.max(1.0, _zoomAncho(e)), antes = lienzo.zoom.z;
+    lienzo.zoom.ampliar(factor, foco, e.destino, _pantalla, de: libre ? Zoom.minimo : 1, a: libre ? Zoom.maximo : ancho);
+    _aTodoAncho = ancho > 1.01 && (lienzo.zoom.z / ancho - 1).abs() < 0.004;
+    if (!libre && factor > 1 && antes == lienzo.zoom.z && ancho <= 1.01) _yaAncha();
     lienzo.avisar();
     _pedirDetalle();
+  }
+
+  bool _avisado = false;
+  void _yaAncha() {
+    if (_avisado) return;
+    _avisado = true;
+    _avisoCorto('Ya está a todo el ancho. Para ampliar más, elige «Libre» en Vista.');
   }
 
   void _mover(Offset d) {
@@ -840,6 +897,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     final e = lienzo.encaje;
     if (e == null) return;
     final arriba = -lienzo.zoom.d.dy / lienzo.zoom.z;
+    _aTodoAncho = false;
     lienzo.zoom.ajustar();
     // A lo ancho, sin irse de donde se estaba.
     if (_aLoLargo) lienzo.zoom.d = Offset(0, -arriba);
@@ -1041,7 +1099,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     final d = e.localPosition - c.pos;
     c.pos = e.localPosition;
     if (_contactos.length != 1) return;
-    if (lienzo.zoom.z > 1.01) return _mover(d);
+    if (lienzo.zoom.z > 1.01 && !_aTodoAncho) return _mover(d);
     final v = e.localPosition - c.inicio;
     if (_aLoLargo && !_siguiendo && v.dx.abs() <= v.dy.abs() * 1.5) return _mover(Offset(0, d.dy));
     if (_siguiendo || _leyendo && !_huboVarios && _conAnimacion && v.dx.abs() > 18 && v.dx.abs() > v.dy.abs() * 1.5) {
@@ -1105,7 +1163,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     }
     if (d.distance < 18 && rapido) {
       _tocar(e.localPosition);
-    } else if (lienzo.zoom.z <= 1.01 && d.dx.abs() > 60 && d.dx.abs() > d.dy.abs() * 1.5) {
+    } else if ((lienzo.zoom.z <= 1.01 || _aTodoAncho) && d.dx.abs() > 60 && d.dx.abs() > d.dy.abs() * 1.5) {
       _pasarPagina(d.dx < 0 ? 1 : -1);
     }
   }
@@ -1120,7 +1178,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     _capa.value++;
   }
 
-  /// Los lados pasan página. En el centro, un toque enseña u oculta la barra y dos amplían o vuelven al ajuste.
+  /// Los lados pasan página. En el centro, un toque enseña u oculta los menús y dos hacen lo elegido en Vista.
   void _tocar(Offset p) {
     if (_mostrada == (pagina, mitad) && lienzo.encaje != null) {
       if (_saltoEn(p) case final t?) {
@@ -1135,14 +1193,29 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     if (_toque?.isActive ?? false) {
       _toque!.cancel();
       if ((p - _toquePrevio!).distance < 60) {
-        lienzo.zoom.ajustado ? _zoom(2, p) : ajustarZoom();
+        dosToques == DosToques.completa ? _pantallaCompleta(!completa) : _anchoYVuelta(p);
         return;
       }
     }
+    if (dosToques == DosToques.nada) return _pantallaCompleta(!completa);
     _toquePrevio = p;
     _toque = Timer(const Duration(milliseconds: 280), () {
-      if (mounted) setState(() => _barra = !_barra);
+      if (mounted) _pantallaCompleta(!completa);
     });
+  }
+
+  void _anchoYVuelta(Offset p) {
+    final e = lienzo.encaje;
+    if (e == null) return;
+    if (!lienzo.zoom.ajustado) return ajustarZoom();
+    final ancho = _zoomAncho(e);
+    if (ancho > 1.01) {
+      _zoom(ancho, p);
+    } else if (zoomLibre) {
+      _zoom(2, p);
+    } else {
+      _avisoCorto('Ya está a todo el ancho.');
+    }
   }
 
   void _borrar(Offset pantalla) {
@@ -1310,7 +1383,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     if (e is PointerScrollEvent) {
       if (HardwareKeyboard.instance.isControlPressed) {
         _zoom(math.exp(-e.scrollDelta.dy / 300), e.localPosition);
-      } else if (lienzo.zoom.z > 1.01) {
+      } else if (lienzo.zoom.z > 1.01 && !_aTodoAncho) {
         _mover(-e.scrollDelta);
       } else if (_aLoLargo) {
         final antes = lienzo.zoom.d;
@@ -1401,6 +1474,8 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     } else if (_salto != null) {
       setState(() => _salto = null);
       _capa.value++;
+    } else if (completa) {
+      _pantallaCompleta(false);
     } else {
       return false;
     }
@@ -1441,7 +1516,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) => PopScope(
-        canPop: !anotaciones.sinGuardar && _menu == null && _edicion == null && seleccion == null && _salto == null && !enConcierto,
+        canPop: !anotaciones.sinGuardar && _menu == null && _edicion == null && seleccion == null && _salto == null && !enConcierto && !completa,
         onPopInvokedWithResult: (salio, _) {
           if (!salio && !_atras()) _salir();
         },
@@ -1469,7 +1544,18 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
                   if (seleccion != null && _edicion == null && _menu == null)
                     Positioned(top: 6, left: 0, right: 0, child: Center(child: _barraSeleccion())),
                   if (widget.metronomo case final m? when _menu != _Menu.metronomo)
-                    Positioned(top: 6, right: 6, child: _pastilla(m)),
+                    Positioned(top: 6, right: completa ? 54 : 6, child: _pastilla(m)),
+                  if (completa)
+                    Positioned(
+                      top: 4,
+                      right: 4,
+                      child: IconButton(
+                        tooltip: 'Enseñar los menús',
+                        style: IconButton.styleFrom(backgroundColor: const Color(0x66202423), foregroundColor: Colors.white),
+                        onPressed: () => _pantallaCompleta(false),
+                        icon: const Icon(Icons.fullscreen_exit),
+                      ),
+                    ),
                   if (_salto != null)
                     Positioned(top: 6, left: 8, right: 8, child: Center(child: _barraSalto())),
                   if (_verPanel)
@@ -1758,6 +1844,8 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
               if (widget.afinar != null) _boton(Icons.speed, 'Afinador', widget.afinar),
             ],
             if (!estrecha) _boton(Icons.lock_outline, 'Bloqueo de concierto', () => _bloquear(true)),
+            if (!anotar && MediaQuery.sizeOf(context).width >= 380)
+              _boton(Icons.fullscreen, 'Pantalla completa', () => _pantallaCompleta(true)),
             _boton(Icons.edit, anotar ? 'Dejar de anotar' : 'Anotar', _alternarAnotar, activo: anotar),
             if (widget.sesion != null) ...[
               _boton(Icons.save, 'Guardar (Ctrl+S)', anotaciones.sinGuardar || _edicion != null ? _guardar : null),
@@ -1784,6 +1872,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
             if (widget.sesion != null) (Icons.save_as, 'Guardar como…', () => _guardar(como: true), false),
             if (widget.metronomo != null) (Icons.av_timer, 'Metrónomo', () => _alternarMenu(_Menu.metronomo), false),
             if (widget.afinar != null) (Icons.speed, 'Afinador', widget.afinar!, false),
+            if (!anotar) (Icons.fullscreen, 'Pantalla completa', () => _pantallaCompleta(true), false),
             (Icons.lock_outline, 'Bloqueo de concierto', () => _bloquear(true), false),
             (Icons.grid_view, 'Ver todas las páginas', _verPaginas, false),
             if (anotar) (Icons.repeat, 'Crear un salto', _crearSalto, false),
@@ -2062,7 +2151,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
                       child: Row(mainAxisSize: MainAxisSize.min, children: [
                         Tiempos(m, tocable: false, tamano: 16),
                         const SizedBox(width: 8),
-                        Text('${m.pulso.bpm}'),
+                        Text(switch (m.tramo) { Tramo.normal => '${m.pulso.bpm}', Tramo.entrada => 'Entrada', Tramo.callado => 'Sigue tú' }),
                         const SizedBox(width: 4),
                         const Icon(Icons.stop, size: 18),
                       ]),
@@ -2080,57 +2169,113 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     }
   }
 
-  Widget _panelVista() {
-    final m = MediaQuery.sizeOf(context);
-    // En un móvil tumbado, a dos columnas para no tener que desplazarse.
-    final dos = m.width >= 660 && m.height < 900;
-    final apartados = [
-      _apartado('Qué se ve', [
-        for (final x in ModoVista.values) (x.nombre, modo == x, () => _elegirVista(() => modo = x)),
-      ]),
-      _apartado('Quitar los márgenes, hasta…', [
-        for (final x in Margenes.values) (x.nombre, margenes == x, () => _elegirVista(() => margenes = x)),
-      ]),
-      _apartado('Página', [
-        for (final x in Papel.values)
-          (
-            x.nombre,
-            papel == x,
-            () {
-              _quitarGiro();
-              setState(() => widget.ajustes == null ? _papelSuelto = x : widget.ajustes!.papel = x);
-            },
+  Widget _panelVista() => LayoutBuilder(builder: (context, c) {
+        final ver = _apartado('Qué se ve', [
+          for (final x in ModoVista.values) (x.nombre, modo == x, () => _elegirVista(() => modo = x)),
+        ]);
+        final quitar = _apartado('Quitar los márgenes, hasta…', [
+          for (final x in Margenes.values) (x.nombre, margenes == x, () => _elegirVista(() => margenes = x)),
+        ]);
+        final color = _apartado('Página', [
+          for (final x in Papel.values)
+            (
+              x.nombre,
+              papel == x,
+              () {
+                _quitarGiro();
+                setState(() => widget.ajustes == null ? _papelSuelto = x : widget.ajustes!.papel = x);
+              },
+            ),
+        ]);
+        final paso = _apartado('Al pasar la página', [
+          for (final x in Paso.values)
+            (
+              x.nombre,
+              utiles.paso == x,
+              () {
+                setState(() => utiles.paso = x);
+                widget.ajustes?.utilesCambiados();
+              },
+            ),
+        ]);
+        final zoom = _apartado('Ampliar al leer', [
+          for (final (libre, n) in const [(false, 'Hasta el ancho'), (true, 'Libre')])
+            (
+              n,
+              zoomLibre == libre,
+              () {
+                setState(() => widget.ajustes == null ? _zoomSuelto = libre : widget.ajustes!.zoomLibre = libre);
+                if (!libre) ajustarZoom();
+              },
+            ),
+        ]);
+        final toques = _apartado('Dos toques en el centro', [
+          for (final x in DosToques.values)
+            (x.nombre, dosToques == x, () => setState(() => widget.ajustes == null ? _dosSueltos = x : widget.ajustes!.dosToques = x)),
+        ]);
+        // Todo a la vista, sin desplazarse: en las columnas que quepan y, si aún falta sitio, más pequeño.
+        final columnas = c.maxWidth >= 780 && c.maxHeight < 560
+            ? [[ver, _estirar()], [quitar, color], [paso, zoom, toques]]
+            : c.maxWidth >= 620 && c.maxHeight < 860
+                ? [[ver, quitar, _estirar()], [color, paso, zoom, toques]]
+                : [[ver, _estirar(), quitar, color, paso, zoom, toques]];
+        return Card(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                for (final (i, l) in columnas.indexed) ...[
+                  if (i > 0) const SizedBox(width: 18),
+                  SizedBox(
+                    width: 300,
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      for (final (j, w) in l.indexed) ...[if (j > 0) const SizedBox(height: 10), w],
+                    ]),
+                  ),
+                ],
+              ]),
+            ),
           ),
-      ]),
-      _apartado('Al pasar la página', [
-        for (final x in Paso.values)
-          (
-            x.nombre,
-            utiles.paso == x,
-            () {
-              setState(() => utiles.paso = x);
-              widget.ajustes?.utilesCambiados();
-            },
-          ),
-      ]),
-      if (modo != ModoVista.ancho)
-        SizedBox(
-          width: 300,
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Deformar para llenar: ${(llenar * 100).round()} %'),
-            Slider(value: llenar, divisions: 20, onChanged: (v) => _elegirVista(() => llenar = v)),
-            if (lienzo.encaje case final e?)
-              Text('Ahora, ${_deformacion(e)}.', style: Theme.of(context).textTheme.bodySmall),
-          ]),
-        ),
-    ];
-    return Card(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(12),
-        child: SizedBox(width: dos ? 620 : 300, child: Wrap(spacing: 20, runSpacing: 10, children: apartados)),
-      ),
-    );
-  }
+        );
+      });
+
+  /// Estirar la hoja o las mitades, cada una con lo suyo, y volver a lo normal.
+  Widget _estirar() => ValueListenableBuilder(
+        valueListenable: _panel, // cambia al colocar la hoja: lo que se lee es lo que se ve
+        builder: (context, _, __) {
+          final e = lienzo.encaje, si = modo != ModoVista.ancho, chica = Theme.of(context).textTheme.bodySmall;
+          final v = enMitades ? llenarMitad ?? e?.llenar ?? 0 : llenar;
+          final normal = enMitades ? llenarMitad == null : llenar == 0;
+          return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Estirar ${enMitades ? 'las mitades' : 'la hoja'} para llenar: ${si ? '${(v * 100).round()} %' : 'no'}'),
+            SizedBox(
+              height: 36,
+              child: Slider(
+                  value: v,
+                  onChanged: si
+                      ? (v) {
+                          final x = (v * 20).round() / 20;
+                          if (x == (enMitades ? llenarMitad : llenar)) return;
+                          _elegirVista(() => enMitades ? llenarMitad = x : llenar = x);
+                        }
+                      : null),
+            ),
+            Row(children: [
+              Expanded(
+                  child: Text(!si ? 'A lo ancho no hace falta estirar.' : e == null ? '' : 'Ahora, ${_deformacion(e)}.',
+                      maxLines: 2, style: chica)),
+              const SizedBox(width: 6),
+              FilledButton.tonalIcon(
+                style: FilledButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 10)),
+                onPressed: normal || !si ? null : () => _elegirVista(() => enMitades ? llenarMitad = null : llenar = 0),
+                icon: const Icon(Icons.restart_alt, size: 20),
+                label: Text(normal ? 'Es lo normal' : 'Lo normal'),
+              ),
+            ]),
+          ]);
+        },
+      );
 
   Widget _apartado(String titulo, List<(String, bool, VoidCallback)> l) => SizedBox(
         width: 300,

@@ -52,6 +52,13 @@ class CarpetaConPdf extends Carpeta {
 Finder casilla(String nombre) =>
     find.descendant(of: find.ancestor(of: find.text(nombre), matching: find.byType(InkWell)).first, matching: find.byType(Checkbox));
 
+/// En pantallas estrechas, las listas de Inicio van en pestañas.
+Future<void> pestana(WidgetTester t, String n) async {
+  final f = find.byTooltip(n);
+  if (f.evaluate().isNotEmpty) await t.tap(f);
+  await t.pump();
+}
+
 void main() {
   setUpAll(() async {
     if (lib != null) {
@@ -72,7 +79,7 @@ void main() {
       ]));
     final f = CarpetaConPdf();
     await poner(t, f, a, const Size(360, 780));
-    await t.ensureVisible(find.text('Fin: ¿sí?'));
+    await pestana(t, 'Colecciones');
     await t.pump();
     await t.tap(find.text('Fin: ¿sí?'));
     await esperar(t);
@@ -121,7 +128,7 @@ void main() {
     testWidgets('ordenar por columnas y elegir con casillas: $nombre', (t) async {
       final a = Ajustes();
       await poner(t, Carpeta(), a, s);
-      await t.ensureVisible(find.text('Pendrive'));
+      await pestana(t, 'Unidades conectadas');
       await t.pump();
       await t.tap(find.text('Pendrive'));
       await esperar(t);
@@ -266,7 +273,7 @@ void main() {
     final f = Carpeta(), a = Ajustes();
     a.ponerCopia(Reciente(['$usb/document/v2'], 'Vals 2.pdf'), const Copia('$usb/document/ano', 'Vals 2 2026-12-29.pdf', '2026-12-29'));
     await poner(t, f, a, const Size(360, 780));
-    await t.ensureVisible(find.text('Pendrive'));
+    await pestana(t, 'Unidades conectadas');
     await t.pump();
     await t.tap(find.text('Pendrive'));
     await esperar(t);
@@ -319,7 +326,7 @@ void main() {
     addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
     final a = Ajustes()..colecciones.add(Coleccion('Concierto de primavera', [Pieza(Reciente(['x/1'], 'Kyrie.pdf'))]));
     await poner(t, Carpeta(), a, const Size(360, 780));
-    await t.ensureVisible(find.text('Concierto de primavera'));
+    await pestana(t, 'Colecciones');
     await t.pump();
     await t.tap(find.text('Concierto de primavera'));
     await esperar(t);
@@ -330,7 +337,7 @@ void main() {
     await esperar(t);
     await t.binding.handlePopRoute();
     await esperar(t);
-    await t.ensureVisible(find.text('Pendrive'));
+    await pestana(t, 'Unidades conectadas');
     await t.pump();
     await t.tap(find.text('Pendrive'));
     await esperar(t);

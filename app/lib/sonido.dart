@@ -13,8 +13,14 @@ abstract class Sonido {
   /// Lanza una excepción si no hay altavoz.
   void metronomo({required bool si, required double bpm, required List<int> acentos, int partes = 1, int timbre = 0, double volumen = 1});
 
-  /// El golpe que se oye ahora: cuántos van, tiempo y parte. null si no hay.
-  (int, int, int)? golpe();
+  /// Para estudiar: compases de entrada al empezar, y cuántos suenan y se callan por turno.
+  void estudio({required int entrada, required int suenan, required int callan});
+
+  /// El golpe que se oye ahora: cuántos van, tiempo, parte y tramo (0 normal, 1 de entrada, 2 callado). null si no hay.
+  (int, int, int, int)? golpe();
+
+  /// [fuerza]: de 1 a 3. false si el aparato no tiene vibrador.
+  Future<bool> vibrar(int fuerza);
   void nota({required bool si, required double hz, int timbre = 1, double volumen = 0.6});
 
   /// Pide permiso si hace falta y empieza a escuchar. Devuelve las muestras por segundo, o null si no se da permiso.
@@ -34,6 +40,7 @@ class _SonidoNativo extends Sonido {
   late final _apagar = _lib.lookupFunction<Void Function(), void Function()>('atril_apagar');
   late final _metronomo = _lib.lookupFunction<Void Function(Int32, Float, Int32, Pointer<Uint8>, Int32, Int32, Float),
       void Function(int, double, int, Pointer<Uint8>, int, int, double)>('atril_metronomo');
+  late final _estudio = _lib.lookupFunction<Void Function(Int32, Int32, Int32), void Function(int, int, int)>('atril_estudio');
   late final _golpe = _lib.lookupFunction<Int64 Function(), int Function()>('atril_golpe', isLeaf: true);
   late final _nota = _lib.lookupFunction<Void Function(Int32, Float, Int32, Float), void Function(int, double, int, double)>('atril_nota');
   late final _escuchar = _lib.lookupFunction<Int32 Function(), int Function()>('atril_escuchar');
@@ -69,10 +76,17 @@ class _SonidoNativo extends Sonido {
   }
 
   @override
-  (int, int, int)? golpe() {
+  void estudio({required int entrada, required int suenan, required int callan}) => _estudio(entrada, suenan, callan);
+
+  @override
+  Future<bool> vibrar(int fuerza) async =>
+      Platform.isAndroid && await _canal.invokeMethod<bool>('vibrar', {'fuerza': fuerza}) == true;
+
+  @override
+  (int, int, int, int)? golpe() {
     if (!_hayMetro) return null;
     final g = _golpe();
-    return g < 0 ? null : (g ~/ 10000, g % 10000 ~/ 100, g % 100);
+    return g < 0 ? null : (g ~/ 100000, g % 10000 ~/ 100, g % 100, g % 100000 ~/ 10000);
   }
 
   @override

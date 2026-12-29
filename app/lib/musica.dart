@@ -92,6 +92,7 @@ class _PantallaMusicaState extends State<PantallaMusica> {
 
   /// Lo que se elige una vez y casi no se toca.
   void _opciones() {
+    if (_util == Util.metronomo) return unawaited(opcionesEstudio(context, widget.abridor.metronomo));
     void cambio(VoidCallback f) {
       f();
       a.musicaCambiada();
@@ -182,7 +183,7 @@ class _PantallaMusicaState extends State<PantallaMusica> {
       return Scaffold(
         resizeToAvoidBottomInset: false,
         appBar: AppBar(title: Text(_util.nombre), toolbarHeight: alLado ? 40 : 52, actions: [
-          if (_util != Util.metronomo) IconButton(tooltip: 'Opciones', icon: const Icon(Icons.tune), onPressed: _opciones),
+          IconButton(tooltip: 'Opciones', icon: const Icon(Icons.tune), onPressed: _opciones),
           IconButton(tooltip: 'Pantalla completa', icon: const Icon(Icons.fullscreen), onPressed: () => _ponerEntera(true)),
         ]),
         body: SafeArea(

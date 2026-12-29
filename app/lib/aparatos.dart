@@ -176,15 +176,16 @@ class _MetronomoVivoState extends State<MetronomoVivo> with SingleTickerProvider
       return;
     }
     // En cada tiempo está en un extremo: va con lo que se oye, no con un reloj aparte.
-    if (Sonido.actual.golpe() case (final n, final tiempo, 0) when n != _ultimo) {
+    if (Sonido.actual.golpe() case (final n, final tiempo, 0, final tramo) when n != _ultimo) {
       _ultimo = n;
-      _tiempo = tiempo;
+      // En los compases callados no hay pistas.
+      _tiempo = tramo == Tramo.callado.index ? -1 : tiempo;
       _golpe = t;
       _lado = -_lado;
     }
     final x = math.min(1.0, (t - _golpe).inMicroseconds / 6e7 * widget.metronomo.pulso.bpm);
     setState(() {
-      _angulo = 0.42 * _lado * math.cos(math.pi * x);
+      _angulo = widget.metronomo.tramo == Tramo.callado ? 0 : 0.42 * _lado * math.cos(math.pi * x);
       _luz = _tiempo < 0 ? 0 : math.exp(-(t - _golpe).inMicroseconds / 1e6 * 7);
     });
   }
@@ -203,7 +204,8 @@ class _MetronomoVivoState extends State<MetronomoVivo> with SingleTickerProvider
         child: DecoratedBox(
           decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(26), color: widget.destello ? color.withValues(alpha: 0.85 * luz) : Colors.transparent),
-          child: widget.vista == VistaMetronomo.pendulo
+          child: Stack(fit: StackFit.expand, children: [
+            widget.vista == VistaMetronomo.pendulo
               ? Center(child: AspectRatio(aspectRatio: 0.9, child: CustomPaint(painter: _Madera(_angulo, p.bpm))))
               : Padding(
                   padding: EdgeInsets.all(widget.destello ? 8 : 0),
@@ -216,6 +218,19 @@ class _MetronomoVivoState extends State<MetronomoVivo> with SingleTickerProvider
                             bpm: p.bpm, acentos: p.acentos, tiempo: _tiempo, luz: _luz, pendulo: widget.metronomo.suena ? _angulo / 0.42 : null)),
                   ),
                 ),
+            if (widget.metronomo.suena && widget.metronomo.tramo != Tramo.normal)
+              Align(
+                alignment: const Alignment(0, -0.86),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(color: const Color(0xee111a24), borderRadius: BorderRadius.circular(20)),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                    child: Text(widget.metronomo.tramo == Tramo.entrada ? 'Entrada' : 'Sigue tú',
+                        style: const TextStyle(color: Color(0xffffd166), fontSize: 20, fontWeight: FontWeight.w700)),
+                  ),
+                ),
+              ),
+          ]),
         ),
       ),
     );

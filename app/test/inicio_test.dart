@@ -188,11 +188,22 @@ void main() {
       expect(find.textContaining('página 3 de 4'), findsOneWidget);
       expect(find.textContaining('No se encuentra'), findsOneWidget);
       await foto(t, 'inicio-$n');
+      // Todo a la vista: la página no se desplaza, solo las listas.
+      expect(t.state<ScrollableState>(find.byType(Scrollable).first).position.maxScrollExtent, 0);
+      for (final x in ['Abrir partitura', 'Abrir carpeta', 'Buscar', 'Para tocar', 'Ejemplo']) {
+        expect(find.text(x).hitTestable(), findsOneWidget, reason: x);
+      }
+      if (find.byTooltip('Unidades conectadas').evaluate().isNotEmpty) {
+        await t.tap(find.byTooltip('Unidades conectadas'));
+        await t.pump();
+        await foto(t, 'inicio-u-$n');
+      }
+      expect(find.text('Pendrive').hitTestable(), findsOneWidget);
       await t.tap(find.byTooltip('Ajustes'));
       await esperar(t);
       await t.tap(find.text('Oscuro'));
       await esperar(t);
-      expect(Theme.of(t.element(find.byType(AlertDialog))).brightness, Brightness.dark);
+      expect(Theme.of(t.element(find.text('Listo'))).brightness, Brightness.dark);
       await foto(t, 'tema-$n');
       await t.tap(find.text('Listo'));
       await esperar(t);

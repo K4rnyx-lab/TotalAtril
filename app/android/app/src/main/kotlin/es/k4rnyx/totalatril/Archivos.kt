@@ -12,6 +12,8 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.StatFs
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.os.storage.StorageManager
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
@@ -86,6 +88,7 @@ class Archivos(private val actividad: Activity) {
             "soltar" -> resultado.success(soltar(Uri.parse(id)))
             "unidades" -> enSegundoPlano(resultado) { unidades() }
             "microfono" -> pedirMicro(resultado)
+            "vibrar" -> resultado.success(vibrar(llamada.argument<Int>("fuerza") ?: 1))
             "expulsar" -> resultado.success(abrirAjustes())
             "pantallaEncendida" -> {
                 val f = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
@@ -268,6 +271,22 @@ class Archivos(private val actividad: Activity) {
     private var pideMicro: MethodChannel.Result? = null
 
     /** true si se puede usar: hasta Android 5 se concede al instalar; después se pregunta. */
+    /** Un golpe corto, de 1 a 3. Devuelve si hay vibrador. */
+    private fun vibrar(fuerza: Int): Boolean {
+        @Suppress("DEPRECATION")
+        val v = actividad.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        if (v == null || !v.hasVibrator()) return false
+        val ms = when (fuerza) { 3 -> 55L; 2 -> 35L; else -> 22L }
+        if (Build.VERSION.SDK_INT >= 26) {
+            val a = if (v.hasAmplitudeControl()) when (fuerza) { 3 -> 255; 2 -> 190; else -> 130 } else VibrationEffect.DEFAULT_AMPLITUDE
+            v.vibrate(VibrationEffect.createOneShot(ms, a))
+        } else {
+            @Suppress("DEPRECATION")
+            v.vibrate(ms)
+        }
+        return true
+    }
+
     private fun pedirMicro(resultado: MethodChannel.Result) {
         if (Build.VERSION.SDK_INT < 23 ||
             actividad.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED

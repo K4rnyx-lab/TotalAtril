@@ -141,6 +141,9 @@ void main() {
     expect(ver((f) => f.cuando = Cuando.semana), ['Claro de luna - Anotada 2026-12-28.pdf']);
     expect(ver((f) => f.minimo = 1024), ['Sonatina en Sol.jpg']);
     expect(ver((f) => f.extensiones = 'png'), ['Mazurca de las sombrillas.png']);
+    // Con el principio basta, pero al quitar hay que ponerla entera.
+    expect(ver((f) => f.extensiones = 'pn'), ['Mazurca de las sombrillas.png']);
+    expect(ver((f) => f.extensiones = '-pn'), contains('Mazurca de las sombrillas.png'));
 
     // La ficha y lo escrito encima también se buscan, se llegue por donde se llegue.
     final claro = doc('Beethoven/Claro de luna.pdf');
@@ -203,6 +206,32 @@ void main() {
     final s = filtrar(l, Filtros()..texto = 'sol 2999', i)..sort((a, b) => a.orden.compareTo(b.orden));
     expect(s.length, 13); // 2999, 12999, 22999 y del 29990 al 29999
     expect(r.elapsedMilliseconds, lessThan(1500));
+  });
+
+  testWidgets('tumbado y con el teclado se ve lo encontrado; al girar no se pierde lo escrito', (t) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(860, 411);
+    addTearDown(t.view.reset);
+    final a = ajustes(), nada = Directory('${Directory.systemTemp.path}/atril-pruebas-nada');
+    await t.pumpWidget(RepaintBoundary(key: const Key('foto'), child: TotalAtril(abridor: Abridor(Arbol(), a, nada))));
+    await esperar(t);
+    await t.tap(find.text('Buscar'));
+    await esperar(t);
+    final casilla = find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Nombre, compositor, *.pdf…');
+    expect(find.text('Qué enseñar'), findsOneWidget);
+    t.view.viewInsets = const FakeViewPadding(bottom: 245);
+    await t.enterText(casilla, 'vals');
+    await esperar(t);
+    await foto(t, 'b-rendija');
+    final r = t.getRect(find.textContaining('Vals', findRichText: true).last);
+    expect(r.top < 411 - 245, isTrue, reason: '$r');
+    expect(find.byType(AppBar), findsNothing);
+    final campo = t.state<EditableTextState>(find.descendant(of: casilla, matching: find.byType(EditableText)));
+    t.view.viewInsets = FakeViewPadding.zero;
+    t.view.physicalSize = const Size(411, 860);
+    await esperar(t);
+    expect(t.state<EditableTextState>(find.descendant(of: casilla, matching: find.byType(EditableText))), same(campo));
+    expect(campo.textEditingValue.text, 'vals');
   });
 
   final caja = find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Nombre, compositor, *.pdf…');

@@ -108,6 +108,7 @@ class AjustesMusica {
   Pulso pulso = const Pulso();
   int timbreMetronomo = 0;
   double volumenMetronomo = 1;
+  Estudio estudio = const Estudio();
 
   /// El La de referencia, en hercios.
   static const laMinimo = 390.0, laMaximo = 470.0;
@@ -149,6 +150,7 @@ class AjustesMusica {
       ..pulso = Pulso.leer(j['pulso']) ?? const Pulso()
       ..timbreMetronomo = n('timbreMetronomo', 0, 0, 2).round()
       ..volumenMetronomo = n('volumenMetronomo', 1, 0, 1)
+      ..estudio = Estudio.leer(j['estudio'])
       ..la = n('la', 440, laMinimo, laMaximo)
       ..indice = IndiceAcustico.values.asNameMap()[j['indice']] ?? IndiceAcustico.internacional
       ..transpositor = Transpositor.values.asNameMap()[j['transpositor']] ?? Transpositor.enDo
@@ -172,6 +174,7 @@ class AjustesMusica {
         'pulso': pulso.json,
         'timbreMetronomo': timbreMetronomo,
         'volumenMetronomo': volumenMetronomo,
+        'estudio': estudio.json,
         'la': la,
         'indice': indice.name,
         'transpositor': transpositor.name,
@@ -257,6 +260,21 @@ class Ajustes extends ChangeNotifier {
   Papel get papel => _papel;
   set papel(Papel p) {
     _papel = p;
+    _cambio();
+  }
+
+  /// Al leer, ampliar más allá del ancho de la pantalla. Si no, se para ahí. Anotando siempre se puede.
+  bool _zoomLibre = false;
+  bool get zoomLibre => _zoomLibre;
+  set zoomLibre(bool v) {
+    _zoomLibre = v;
+    _cambio();
+  }
+
+  DosToques _dosToques = DosToques.ancho;
+  DosToques get dosToques => _dosToques;
+  set dosToques(DosToques v) {
+    _dosToques = v;
     _cambio();
   }
 
@@ -385,6 +403,8 @@ class Ajustes extends ChangeNotifier {
     _orden = Columna.values.asNameMap()[j['orden']] ?? Columna.nombre;
     _alReves = j['alReves'] == true;
     _papel = Papel.values.asNameMap()[j['papel']] ?? Papel.blanco;
+    _zoomLibre = j['zoomLibre'] == true;
+    _dosToques = DosToques.values.asNameMap()[j['dosToques']] ?? DosToques.ancho;
     _seguir = j['seguir'] == true;
     _recordarVista = j['recordarVista'] != false;
     if (j['vistas'] case final Map<dynamic, dynamic> m) {
@@ -504,6 +524,8 @@ class Ajustes extends ChangeNotifier {
       'orden': _orden.name,
       'alReves': _alReves,
       'papel': _papel.name,
+      'zoomLibre': _zoomLibre,
+      'dosToques': _dosToques.name,
       'seguir': _seguir,
       'recordarVista': _recordarVista,
       'vistas': {for (final MapEntry(:key, :value) in _vistas.entries) key: value.json},

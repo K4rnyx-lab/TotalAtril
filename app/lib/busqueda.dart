@@ -110,7 +110,15 @@ class Consulta {
       }
       t = sinAcentos(t).trim();
       if (t.isEmpty || t == '-') continue;
-      if (extensiones && !t.contains(RegExp('[*?]'))) t = '*.${t.replaceFirst(RegExp(r'^\.'), '')}';
+      if (extensiones && !t.contains(RegExp('[*?]'))) {
+        t = t.replaceFirst(RegExp(r'^\.'), '');
+        if (!fuera && t.isNotEmpty) {
+          // Con el principio basta: «jp» encuentra jpg y jpeg, y mientras se escribe no se queda en blanco.
+          pat.add(RegExp('\\.${RegExp.escape(t)}[^.]*\$'));
+          continue;
+        }
+        t = '*.$t';
+      }
       final palabra = !extensiones && RegExp(r'^[^.*?]+\*$').hasMatch(t);
       if ((extensiones || !entero) && !palabra && (t.contains('*') || t.contains('?') && t.contains('.'))) {
         (fuera ? noPat : pat).add(_patron(t));

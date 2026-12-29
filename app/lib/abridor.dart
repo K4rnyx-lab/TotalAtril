@@ -35,12 +35,13 @@ class Abridor {
 
   /// El metrónomo de toda la app. Cada partitura guarda su tempo.
   late final metronomo = Metronomo(
-      pulso: ajustes.musica.pulso, timbre: ajustes.musica.timbreMetronomo, volumen: ajustes.musica.volumenMetronomo);
+      pulso: ajustes.musica.pulso, timbre: ajustes.musica.timbreMetronomo, volumen: ajustes.musica.volumenMetronomo, estudio: ajustes.musica.estudio);
 
   void _pulsoCambiado() {
     final m = ajustes.musica
       ..timbreMetronomo = metronomo.timbre
-      ..volumenMetronomo = metronomo.volumen;
+      ..volumenMetronomo = metronomo.volumen
+      ..estudio = metronomo.estudio;
     if (metronomo.de case final r?) return ajustes.ponerPulso(r, metronomo.pulso);
     m.pulso = metronomo.pulso;
     ajustes.musicaCambiada();
