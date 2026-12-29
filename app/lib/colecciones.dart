@@ -205,11 +205,15 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
           title: const Text('Archivos sueltos…'),
           onTap: () => Navigator.pop(d, 'archivos'),
         ),
+        ListTile(leading: const Dibujo('escaner'), title: const Text('Escanear…'), onTap: () => Navigator.pop(d, 'escanear')),
       ]),
     );
     if (r == null) return;
     try {
-      if (r == 'archivos') {
+      if (r == 'escanear') {
+        final e = await widget.abridor.escanear(nav, para: c.nombre);
+        if (e != null) _cambiar(() => c.piezas.add(Pieza(Reciente([e.id], e.nombre))));
+      } else if (r == 'archivos') {
         final l = [...?await widget.abridor.archivos.elegirArchivos()]
           ..sort((a, b) => compararNombres(a.nombre, b.nombre));
         if (l.isNotEmpty) _cambiar(() => c.piezas.addAll([for (final e in l) Pieza(Reciente([e.id], e.nombre))]));

@@ -10,6 +10,7 @@ import 'archivos.dart';
 import 'buscar.dart';
 import 'coleccion.dart';
 import 'exportar.dart';
+import 'escanear.dart';
 import 'imprimir.dart';
 import 'indice.dart';
 import 'inicio.dart' show DialogoAjustes;
@@ -250,6 +251,28 @@ class Abridor {
       _ocupado = false;
       if (tmp case final d?) unawaited(colaPdf.hacer(() => d.delete(recursive: true)).then((_) {}, onError: (_) {}));
     }
+  }
+
+  /// Escanea a un PDF en la carpeta que se elija. null si no se guarda.
+  Future<Elemento?> escanear(NavigatorState nav, {String? para}) => nav.push(MaterialPageRoute<Elemento>(
+      builder: (_) => PantallaEscanear(archivos: archivos, ajustes: ajustes, para: para)));
+
+  /// Desde Inicio: lo escaneado se puede abrir enseguida.
+  Future<void> escanearYAbrir(NavigatorState nav) async {
+    final e = await escanear(nav);
+    if (e == null || !nav.mounted) return;
+    final abrirla = await dialogo<bool>(
+      context: nav.context,
+      builder: (d) => AlertDialog(
+        title: const Text('Partitura guardada'),
+        content: Text('«${e.nombre}» está en ${ajustes.escaneadas?.nombre ?? 'la carpeta elegida'}.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cerrar')),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Abrirla')),
+        ],
+      ),
+    );
+    if (abrirla == true && nav.mounted) await abrir(nav, Reciente([e.id], e.nombre));
   }
 
   Future<void> _pantallaImprimir(NavigatorState nav, ParaImprimir que) =>

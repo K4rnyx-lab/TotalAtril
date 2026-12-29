@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Solo para escanear: hablar con la impresora de la red. La aplicación no manda nada a internet. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <!-- Para el afinador y el medidor de decibelios. Se pide al usarlos; no se graba nada. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Para sentir el metrónomo sin oírlo. -->

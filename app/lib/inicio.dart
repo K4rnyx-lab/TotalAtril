@@ -229,9 +229,11 @@ class _InicioState extends State<Inicio> {
 
   Widget _tarjetas(bool ancho, bool bajo) {
     final nav = Navigator.of(context);
+    final estrecha = MediaQuery.sizeOf(context).width < 700;
     final l = [
-      _tarjeta('open_book', 'Abrir partitura', 'PDF, fotos, Word o texto.', bajo, () => widget.abridor.elegir(nav)),
-      _tarjeta('open_file_folder', 'Abrir carpeta', 'También tarjetas y pendrives.', bajo, _elegirCarpeta),
+      _tarjeta('open_book', 'Abrir partitura', 'PDF, fotos, Word o texto.', bajo, () => widget.abridor.elegir(nav), estrecha: estrecha),
+      _tarjeta('open_file_folder', 'Abrir carpeta', 'También tarjetas y pendrives.', bajo, _elegirCarpeta, estrecha: estrecha),
+      _tarjeta('escaner', 'Escanear', 'Desde tu impresora, por la wifi.', bajo, () => unawaited(widget.abridor.escanearYAbrir(nav)), estrecha: estrecha),
     ];
     Widget fila(List<Widget> l) => IntrinsicHeight(
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -252,7 +254,8 @@ class _InicioState extends State<Inicio> {
         side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
       );
 
-  Widget _tarjeta(String dibujo, String titulo, String texto, bool bajo, VoidCallback f) => Card(
+  /// [estrecha]: tres en un móvil, con el dibujo encima.
+  Widget _tarjeta(String dibujo, String titulo, String texto, bool bajo, VoidCallback f, {required bool estrecha}) => Card(
         margin: EdgeInsets.zero,
         elevation: 0,
         color: _papel(0.9),
@@ -264,7 +267,13 @@ class _InicioState extends State<Inicio> {
             message: texto,
             child: Padding(
               padding: EdgeInsets.symmetric(horizontal: 10, vertical: bajo ? 8 : 10),
-              child: Row(children: [
+              child: estrecha
+                  ? Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      Dibujo(dibujo, tamano: 28),
+                      const SizedBox(height: 4),
+                      FittedBox(fit: BoxFit.scaleDown, child: Text(titulo, softWrap: false, style: Theme.of(context).textTheme.titleSmall)),
+                    ])
+                  : Row(children: [
                 Dibujo(dibujo, tamano: 28),
                 const SizedBox(width: 10),
                 Expanded(

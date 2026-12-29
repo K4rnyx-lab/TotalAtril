@@ -10,6 +10,7 @@ import 'fondos.dart';
 import 'archivos.dart';
 import 'busqueda.dart';
 import 'columnas.dart';
+import 'escaner.dart' show ComoEscanear, Escaner;
 import 'esfera.dart';
 import 'coleccion.dart';
 import 'hojas.dart' show Impresion;
@@ -324,6 +325,28 @@ class Ajustes extends ChangeNotifier {
     _cambio();
   }
 
+  /// El último escáner, cómo se escaneó y dónde se guardó.
+  Escaner? _escaner;
+  Escaner? get escaner => _escaner;
+  set escaner(Escaner? e) {
+    _escaner = e;
+    _cambio();
+  }
+
+  ComoEscanear _comoEscanear = const ComoEscanear();
+  ComoEscanear get comoEscanear => _comoEscanear;
+  set comoEscanear(ComoEscanear c) {
+    _comoEscanear = c;
+    _cambio();
+  }
+
+  Ubicacion? _escaneadas;
+  Ubicacion? get escaneadas => _escaneadas;
+  set escaneadas(Ubicacion? u) {
+    _escaneadas = u;
+    _cambio();
+  }
+
   /// Cómo se imprimió la última vez.
   Impresion _impresion = const Impresion();
   Impresion get impresion => _impresion;
@@ -493,6 +516,9 @@ class Ajustes extends ChangeNotifier {
     _pedales = Pedales.leer(j['pedales']);
     _zonas = Zonas.leer(j['zonas']);
     _impresion = Impresion.leer(j['impresion']);
+    _escaner = Escaner.leer(j['escaner']);
+    _comoEscanear = ComoEscanear.leer(j['comoEscanear']);
+    _escaneadas = Ubicacion.leer(j['escaneadas']);
     _verNumero = VerNumero.values.asNameMap()[j['verNumero']] ?? VerNumero.siFalta;
     _numeroCuenta = j['numeroCuenta'] == true;
     _seguir = j['seguir'] == true;
@@ -637,6 +663,7 @@ class Ajustes extends ChangeNotifier {
         for (final c in _copias.values) c.id,
         for (final c in colecciones) for (final p in c.piezas) ...p.partitura.ids,
         ?_anotadas?.id,
+        ?_escaneadas?.id,
       ].any((x) => x == id || x.startsWith('$id/'));
 
   void quitarReciente(Reciente r) {
@@ -685,6 +712,9 @@ class Ajustes extends ChangeNotifier {
       'pedales': _pedales.json,
       'zonas': _zonas.json,
       'impresion': _impresion.json,
+      if (_escaner case final e?) 'escaner': e.json,
+      'comoEscanear': _comoEscanear.json,
+      if (_escaneadas case final u?) 'escaneadas': u.json,
       'verNumero': _verNumero.name,
       'numeroCuenta': _numeroCuenta,
       'seguir': _seguir,
