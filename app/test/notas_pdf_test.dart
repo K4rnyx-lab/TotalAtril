@@ -8,6 +8,7 @@ import 'package:totalatril/documento.dart';
 import 'package:totalatril/figuras.dart';
 import 'package:totalatril/letra.dart';
 import 'package:totalatril/notas_pdf.dart';
+import 'package:totalatril/sellos.dart';
 import 'package:totalatril/trazos.dart';
 
 import 'fuentes_de_prueba.dart';
@@ -93,7 +94,7 @@ void main() {
         final doc = await Documento.abrir(['assets/ejemplo.pdf']);
         final tam = [for (var i = 0; i < doc.paginas; i++) doc.tamano(i)];
         final l = <Trazo>[];
-        for (final (i, f) in Forma.values.indexed) {
+        for (final (i, f) in Forma.dibujables.indexed) {
           final o = Offset(30 + (i % 8) * 68, 30 + (i ~/ 8) * 60);
           l.add(Trazo(pagina: 3, color: const Color(0xff1565c0), grosor: 2, forma: f,
               relleno: f.cerrada ? const Color(0x401565c0) : null)
@@ -124,6 +125,55 @@ void main() {
         }
         expect(File(de).lengthSync(), lessThan(File(s).lengthSync() + 5000));
         doc.cerrar();
+      }));
+
+  testWidgets('los signos musicales se ven igual en el PDF y se pueden volver a cambiar', (t) => t.runAsync(() async {
+        final doc = await Documento.abrir(['assets/ejemplo.pdf']);
+        final tam = [for (var i = 0; i < doc.paginas; i++) doc.tamano(i)];
+        doc.cerrar();
+        // En una hoja en blanco, para comparar.
+        final l = <Trazo>[];
+        for (final (i, s) in sellos.values.indexed) {
+          final r = s.en(Offset(45.0 + i % 10 * 55, 50.0 + i ~/ 10 * 60), 12);
+          l.add(Trazo(pagina: 3, color: const Color(0xff1565c0), grosor: 12, forma: Forma.sello, sello: s.id)
+            ..anadir(r.topLeft, 0.5)
+            ..anadir(r.bottomRight, 0.5));
+        }
+        final s = '${d.path}/s.pdf', limpio = '${d.path}/l.pdf';
+        await escribirNotas('assets/ejemplo.pdf', s, l, tam);
+        if (Platform.environment['COPIA'] case final c?) File(s).copySync('$c.signos.pdf');
+        final v = (await leerNotas(s, limpio))!;
+        expect([for (final x in v) x.sello], [for (final x in l) x.sello]);
+        expect(v.first.forma, Forma.sello);
+        // Pantalla y PDF: el mismo dibujo.
+        final copia = await Documento.abrir([s]), sin = await Documento.abrir([limpio]);
+        const z = Rect.fromLTWH(0, 0, 595, 520);
+        final a = (await (await copia.dibujar(3, z, 1190, 1040)).toByteData())!;
+        final b = (await (await sin.dibujar(3, z, 1190, 1040)).toByteData())!;
+        final g = PictureRecorder(), c = Canvas(g)..scale(2);
+        for (final x in l) {
+          final p = Path();
+          for (final k in x.contornos) {
+            k.enPath(p);
+          }
+          c.drawPath(p, Paint()..color = x.color);
+        }
+        final e = (await (await g.endRecording().toImage(1190, 1040)).toByteData())!;
+        var tinta = 0, distintos = 0;
+        for (var i = 0; i < a.lengthInBytes; i += 4) {
+          if (b.getUint8(i) < 250) continue; // hay música debajo
+          final enPdf = a.getUint8(i) < 120, enPantalla = e.getUint8(i + 3) > 150;
+          if (enPantalla) tinta++;
+          // Con un píxel de margen en los bordes.
+          if (enPdf && e.getUint8(i + 3) < 20 || enPantalla && a.getUint8(i) > 230) distintos++;
+        }
+        expect(tinta, greaterThan(20000));
+        expect(distintos, lessThan(tinta * 0.01));
+        copia.cerrar();
+        sin.cerrar();
+        // De una versión futura: no se toca.
+        expect(Trazo.leer(l.first.json()..['f'] = 'sello.nada'), isNull);
+        expect(Trazo.leer(l.first.json()..['f'] = 'sello'), isNull);
       }));
 
   testWidgets('hojas giradas y recortadas', (t) => t.runAsync(() async {

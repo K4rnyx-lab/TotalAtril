@@ -398,8 +398,10 @@ class _Pdfium {
       }
       if (c.cerrado) _juntar(o);
     }
-    final dentro = t.forma!.cerrada ? t.relleno?.toARGB32() : null;
-    _modo(o, dentro == null ? 0 : 1, 1);
+    // Un signo va lleno y sin borde, como la letra.
+    final sello = t.sello != null;
+    final dentro = sello ? t.color.toARGB32() : t.forma!.cerrada ? t.relleno?.toARGB32() : null;
+    _modo(o, dentro == null ? 0 : sello ? 2 : 1, sello ? 0 : 1);
     if (dentro != null) _colorDentro(o, dentro >> 16 & 255, dentro >> 8 & 255, dentro & 255, dentro >> 24 & 255);
     _colorLinea(o, r, g, b, al);
     _grosor(o, gordo);

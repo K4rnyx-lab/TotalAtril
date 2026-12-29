@@ -2,8 +2,9 @@ import 'dart:ui';
 
 import 'figuras.dart';
 import 'letra.dart';
+import 'sellos.dart';
 
-enum Herramienta { lapiz, marcador, figuras, texto, goma, seleccionar }
+enum Herramienta { lapiz, marcador, figuras, sellos, texto, goma, seleccionar }
 
 /// Cómo se pasa la hoja.
 enum Paso {
@@ -48,6 +49,13 @@ class Utiles {
   bool negrita = false, cursiva = false;
   Paso paso = Paso.hoja;
 
+  /// Signos musicales: el elegido, el espacio del pentagrama en puntos, el color y los últimos usados.
+  String sello = 'd1';
+  double tamanoSello = 7;
+  Color colorSello = const Color(0xffd32f2f);
+  List<String> sellosUsados = [];
+  void selloUsado(String s) => sellosUsados = [s, ...sellosUsados.where((x) => x != s)].take(7).toList();
+
   /// Los últimos colores hechos a medida.
   List<Color> propios = [];
 
@@ -72,6 +80,10 @@ class Utiles {
         'negrita': negrita,
         'cursiva': cursiva,
         'paso': paso.name,
+        'sello': sello,
+        'tamanoSello': tamanoSello,
+        'colorSello': colorSello.toARGB32(),
+        'sellosUsados': sellosUsados,
         'propios': [for (final c in propios) c.toARGB32()],
       };
 
@@ -93,13 +105,17 @@ class Utiles {
       ..grosorFigura = num0('grosorFigura', u.grosorFigura, 0.4, 12)
       ..tamano = num0('tamano', u.tamano, 6, 72)
       ..recto = si('recto')
-      ..forma = Forma.values.asNameMap()[j['forma']] ?? u.forma
+      ..forma = Forma.dibujables.asNameMap()[j['forma']] ?? u.forma
       ..relleno = num0('relleno', 0, 0, 2).round()
       ..proporcion = si('proporcion')
       ..fuente = fuentes.any((f) => f.$1 == j['fuente']) ? j['fuente'] as String : u.fuente
       ..negrita = si('negrita')
       ..cursiva = si('cursiva')
       ..paso = Paso.values.asNameMap()[j['paso']] ?? u.paso
+      ..sello = sellos.containsKey(j['sello']) ? j['sello'] as String : u.sello
+      ..tamanoSello = num0('tamanoSello', u.tamanoSello, 3, 24)
+      ..colorSello = color('colorSello', u.colorSello)
+      ..sellosUsados = [if (j['sellosUsados'] case final List<dynamic> l) ...l.whereType<String>().where(sellos.containsKey).take(7)]
       ..propios = [if (j['propios'] case final List<dynamic> l) for (final x in l.whereType<int>().take(8)) Color(x)];
   }
 }

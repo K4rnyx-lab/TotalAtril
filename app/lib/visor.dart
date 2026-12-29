@@ -18,6 +18,7 @@ import 'letra.dart';
 import 'metronomo.dart';
 import 'panel_metronomo.dart';
 import 'panel_utiles.dart';
+import 'sellos.dart';
 import 'pasar_hoja.dart';
 import 'pintores.dart';
 import 'sesion.dart';
@@ -785,6 +786,12 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
         (_esLapiz(e.kind) && e.buttons & ~kPrimaryButton != 0);
     if (_borrando) {
       _borrar(e.localPosition);
+    } else if (herramienta == Herramienta.sellos) {
+      final u = utiles, r = sellos[u.sello]!.en(lienzo.aPagina(e.localPosition), u.tamanoSello * _unidad);
+      trazoVivo = Trazo(pagina: pagina, color: u.colorSello, grosor: u.tamanoSello * _unidad, forma: Forma.sello, sello: u.sello)
+        ..anadir(r.topLeft, 0.5)
+        ..anadir(r.bottomRight, 0.5);
+      _vivo.value++;
     } else {
       final marca = herramienta == Herramienta.marcador;
       final figura = herramienta == Herramienta.figuras;
@@ -847,7 +854,14 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
         _vivo.value++;
       } else if (trazoVivo case final t?) {
         final p = lienzo.aPagina(e.localPosition);
-        _aDosPuntos ? t.puntos[1] = _segundo(t, p) : t.anadir(p, _presion(e));
+        if (t.sello != null) {
+          final r = sellos[t.sello]!.en(p, t.grosor);
+          t.puntos
+            ..[0] = r.topLeft
+            ..[1] = r.bottomRight;
+        } else {
+          _aDosPuntos ? t.puntos[1] = _segundo(t, p) : t.anadir(p, _presion(e));
+        }
         _vivo.value++;
       }
       return;
@@ -894,8 +908,12 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
         }
       } else if (trazoVivo case final t?) {
         // Una figura sin arrastrar es un toque sin querer.
-        if (t.forma == null || (lienzo.aPantalla(t.puntos[1]) - lienzo.aPantalla(t.puntos[0])).distance > 8) {
+        if (t.forma == null || t.sello != null || (lienzo.aPantalla(t.puntos[1]) - lienzo.aPantalla(t.puntos[0])).distance > 8) {
           anotaciones.poner(t);
+          if (t.sello case final s?) {
+            utiles.selloUsado(s);
+            widget.ajustes?.utilesCambiados();
+          }
         }
         trazoVivo = null;
       }
@@ -1008,6 +1026,11 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     }
     final l = tiradores(t), fijo = l[3 - i], c = l[i];
     double e(double x, double de, double a) => (a - de).abs() < 0.01 ? 1 : (x - de) / (a - de);
+    if (t.sello != null) {
+      // Un signo no se deforma: crece entero.
+      final k = math.max(e(p.dx, fijo.dx, c.dx), e(p.dy, fijo.dy, c.dy)).clamp(1.5 * _unidad / t.grosor, 60 * _unidad / t.grosor);
+      return t.copia(grosor: t.grosor * k, mover: (o) => fijo + (o - fijo) * k);
+    }
     final sx = e(p.dx, fijo.dx, c.dx), sy = e(p.dy, fijo.dy, c.dy);
     return t.copia(mover: (o) => fijo + Offset((o.dx - fijo.dx) * sx, (o.dy - fijo.dy) * sy));
   }
@@ -1468,7 +1491,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   }
 
   /// Los botones de las barras cierran el menú que haya; los que lo abren, con [menu], lo alternan.
-  Widget _boton(IconData i, String t, VoidCallback? f, {bool activo = false, _Menu? menu}) => IconButton(
+  Widget _boton(IconData i, String t, VoidCallback? f, {bool activo = false, _Menu? menu, double ancho = 39}) => IconButton(
         icon: Icon(i),
         tooltip: t,
         onPressed: f == null
@@ -1480,8 +1503,11 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
         isSelected: activo,
         visualDensity: VisualDensity.compact,
         padding: EdgeInsets.zero,
-        constraints: const BoxConstraints.tightFor(width: 39, height: 40),
-        style: activo ? IconButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.secondaryContainer) : null,
+        constraints: BoxConstraints.tightFor(width: ancho, height: 40),
+        style: IconButton.styleFrom(
+            // Si no, ocupa 40 aunque se le pidan menos.
+            tapTargetSize: ancho < 39 ? MaterialTapTargetSize.shrinkWrap : null,
+            backgroundColor: activo ? Theme.of(context).colorScheme.secondaryContainer : null),
       );
 
   void _alternarMenu(_Menu m) => setState(() => _menu = _menu == m ? null : m);
@@ -1601,8 +1627,10 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   }
 
   Widget _barraAnotar() {
+    // En un móvil, que quepan los diez en una fila.
+    final ancho = _estrecha ? math.min(39.0, MediaQuery.sizeOf(context).width / 10) : 39.0;
     Widget util(IconData i, String t, Herramienta h) =>
-        _boton(i, t, () => _usar(h), activo: herramienta == h, menu: _Menu.opciones);
+        _boton(i, t, () => _usar(h), activo: herramienta == h, menu: _Menu.opciones, ancho: ancho);
     final tipo = _tipoPanel;
     return Material(
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
@@ -1615,6 +1643,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
             util(Icons.edit, 'Lápiz', Herramienta.lapiz),
             util(Icons.border_color, 'Fosforito', Herramienta.marcador),
             util(Icons.category_outlined, 'Figuras', Herramienta.figuras),
+            util(Icons.music_note, 'Signos musicales', Herramienta.sellos),
             util(Icons.title, 'Texto', Herramienta.texto),
             util(Icons.cleaning_services, 'Goma', Herramienta.goma),
             util(Icons.highlight_alt, 'Seleccionar y mover', Herramienta.seleccionar),
@@ -1623,7 +1652,8 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
               onPressed: tipo == null ? null : () => _alternarMenu(_Menu.opciones),
               padding: EdgeInsets.zero,
               visualDensity: VisualDensity.compact,
-              constraints: const BoxConstraints.tightFor(width: 44, height: 40),
+              constraints: BoxConstraints.tightFor(width: _estrecha ? ancho : 44, height: 40),
+              style: _estrecha ? IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap) : null,
               icon: Row(mainAxisSize: MainAxisSize.min, children: [
                 Container(
                   width: 22,
@@ -1634,11 +1664,11 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
                     border: Border.all(color: Theme.of(context).colorScheme.outline),
                   ),
                 ),
-                const Icon(Icons.arrow_drop_down, size: 18),
+                if (!_estrecha) const Icon(Icons.arrow_drop_down, size: 18),
               ]),
             ),
-            _boton(Icons.undo, 'Deshacer', anotaciones.puedeDeshacer ? _deshacer : null),
-            _boton(Icons.redo, 'Rehacer', anotaciones.puedeRehacer ? _rehacer : null),
+            _boton(Icons.undo, 'Deshacer', anotaciones.puedeDeshacer ? _deshacer : null, ancho: ancho),
+            _boton(Icons.redo, 'Rehacer', anotaciones.puedeRehacer ? _rehacer : null, ancho: ancho),
             if (!_estrecha) ...[
               _boton(Icons.delete_outline, 'Borrar la página', _borrarPagina),
               TextButton.icon(
@@ -1671,6 +1701,8 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     if (_enPanel case final t?) {
       return t.texto != null
           ? TipoPanel.texto
+          : t.sello != null
+              ? TipoPanel.sello
           : t.forma != null
               ? TipoPanel.figura
               : t.marcador
@@ -1681,6 +1713,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       Herramienta.lapiz => TipoPanel.lapiz,
       Herramienta.marcador => TipoPanel.marcador,
       Herramienta.figuras => TipoPanel.figura,
+      Herramienta.sellos => TipoPanel.sello,
       Herramienta.texto => TipoPanel.texto,
       _ => null,
     };
@@ -1692,6 +1725,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
         TipoPanel.lapiz => utiles.lapiz,
         TipoPanel.marcador => utiles.marcador,
         TipoPanel.figura => utiles.figura,
+        TipoPanel.sello => utiles.colorSello,
         TipoPanel.texto => utiles.letra,
       };
 
@@ -1715,6 +1749,8 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
               u.marcador = c;
             case TipoPanel.figura:
               u.figura = c;
+            case TipoPanel.sello:
+              u.colorSello = c;
             case TipoPanel.texto:
               u.letra = c;
           }
@@ -1729,6 +1765,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
         TipoPanel.lapiz => 'Lápiz',
         TipoPanel.marcador => 'Fosforito',
         TipoPanel.figura => (x?.forma ?? u.forma).nombre,
+        TipoPanel.sello => sellos[x?.sello ?? u.sello]!.nombre,
         TipoPanel.texto => 'Texto',
       },
       tipo: tipo,
@@ -1745,6 +1782,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
               TipoPanel.lapiz => u.grosorLapiz,
               TipoPanel.marcador => u.grosorMarcador,
               TipoPanel.figura => u.grosorFigura,
+              TipoPanel.sello => u.tamanoSello,
               TipoPanel.texto => u.tamano,
             },
       alGrosor: (v) => poner(() {
@@ -1755,10 +1793,15 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
             u.grosorMarcador = v;
           case TipoPanel.figura:
             u.grosorFigura = v;
+          case TipoPanel.sello:
+            u.tamanoSello = v;
           case TipoPanel.texto:
             u.tamano = v;
         }
-      }, (t) => t.copia(grosor: v * cuanto)),
+      }, (t) => t.sello != null ? t.conSello(grosor: v * cuanto) : t.copia(grosor: v * cuanto)),
+      sello: tipo == TipoPanel.sello ? x?.sello ?? u.sello : null,
+      sellosUsados: u.sellosUsados,
+      alSello: (s) => poner(() => u.sello = s, (t) => t.conSello(sello: s)),
       recto: tipo == TipoPanel.marcador && x == null ? u.recto : null,
       alRecto: (v) => poner(() => u.recto = v, (t) => t),
       forma: tipo == TipoPanel.figura ? x?.forma ?? u.forma : null,

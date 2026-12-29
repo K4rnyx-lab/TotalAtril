@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'figuras.dart';
+import 'sellos.dart';
 
 /// Una anotación (a mano, figura o texto), en puntos de la página: así no se descoloca al cambiar de vista, zoom o deformación.
 class Trazo {
@@ -12,6 +13,7 @@ class Trazo {
     this.marcador = false,
     this.forma,
     this.relleno,
+    this.sello,
     this.texto,
     this.fuente = 'normal',
     this.negrita = false,
@@ -37,6 +39,9 @@ class Trazo {
   final Forma? forma;
   final Color? relleno;
 
+  /// Si es un signo musical ([forma] es sello). El grosor es entonces el espacio del pentagrama.
+  final String? sello;
+
   /// Si es una caja de texto. Entonces hay un solo punto: su esquina de arriba a la izquierda.
   final String? texto;
   final String fuente;
@@ -54,6 +59,7 @@ class Trazo {
     Forma? forma,
     Color? relleno,
     bool sinRelleno = false,
+    String? sello,
     String? texto,
     String? fuente,
     bool? negrita,
@@ -70,6 +76,7 @@ class Trazo {
       marcador: marcador,
       forma: forma ?? this.forma,
       relleno: sinRelleno ? null : relleno ?? this.relleno,
+      sello: sello ?? this.sello,
       texto: texto ?? this.texto,
       fuente: fuente ?? this.fuente,
       negrita: negrita ?? this.negrita,
@@ -97,7 +104,19 @@ class Trazo {
     return r;
   }
 
-  List<Camino> get contornos => contorno(forma!, puntos.first, puntos.last, grosor);
+  List<Camino> get contornos => sello != null
+      ? sellos[sello]!.contornos(puntos.first, puntos.last)
+      : contorno(forma!, puntos.first, puntos.last, grosor);
+
+  /// Otro igual, con otro signo o tamaño en el mismo centro.
+  Trazo conSello({String? sello, double? grosor, String? id}) {
+    final s = sello ?? this.sello!, g = grosor ?? this.grosor, r = sellos[s]!.en(limites.center, g);
+    final t = copia(sello: s, grosor: g, id: id);
+    t.puntos
+      ..clear()
+      ..addAll([r.topLeft, r.bottomRight]);
+    return t;
+  }
 
   void anadir(Offset p, double presion) {
     puntos.add(p);
@@ -119,7 +138,7 @@ class Trazo {
       'c': color.toARGB32(),
       'g': (grosor * escala * 1000).round() / 1000,
       if (marcador) 'm': 1,
-      if (forma case final f?) 'f': f.name,
+      if (forma case final f?) 'f': sello == null ? f.name : 'sello.$sello',
       if (relleno case final r?) 'r': r.toARGB32(),
       if (texto case final t?) ...{
         't': t,
@@ -140,7 +159,10 @@ class Trazo {
     if (j case {'i': final String i, 'n': final int n, 'c': final int c, 'g': final num g, 'p': final List<dynamic> p}
         when p.length >= 3 && p.length % 3 == 0 && p.every((x) => x is num)) {
       // Una figura de una versión más nueva: no se toca.
-      final forma = j['f'] == null ? null : Forma.values.asNameMap()[j['f']];
+      final sello = switch (j['f']) { final String f when f.startsWith('sello.') => f.substring(6), _ => null };
+      if (sello != null && !sellos.containsKey(sello)) return null;
+      final forma = j['f'] == null ? null : sello != null ? Forma.sello : Forma.values.asNameMap()[j['f']];
+      if (forma == Forma.sello && sello == null) return null;
       if (j['f'] != null && (forma == null || p.length != 6)) return null;
       double num0(Object? x) => x is num ? x.toDouble() : 0;
       final t = Trazo(
@@ -150,6 +172,7 @@ class Trazo {
         marcador: j['m'] == 1,
         forma: forma,
         relleno: j['r'] is int ? Color(j['r'] as int) : null,
+        sello: sello,
         texto: j['t'] is String ? j['t'] as String : null,
         fuente: j['l'] is String ? j['l'] as String : 'normal',
         negrita: j['b'] == 1,

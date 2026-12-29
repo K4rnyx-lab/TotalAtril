@@ -208,6 +208,70 @@ void main() {
     expect(v.anotaciones.todos.length, 2);
   });
 
+  testWidgets('signos musicales: poner, mover, agrandar y cambiar', (t) async {
+    final a = Ajustes();
+    final v = await abrir(t, const Size(360, 780), a);
+    await t.tap(find.byTooltip('Anotar'));
+    await t.pump();
+    // Los diez botones caben en una fila.
+    expect(t.getTopLeft(find.byTooltip('Rehacer')).dy, t.getTopLeft(find.byTooltip('Lápiz')).dy);
+    await t.tap(find.byTooltip('Signos musicales'));
+    await t.pump();
+    await t.tap(find.byTooltip('Signos musicales'));
+    await t.pump();
+    await t.tap(find.text('Dedos y cuerdas'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Arco').last);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('sello arriba')));
+    await t.pump();
+    await foto(t, 'h-signos');
+    await t.tapAt(const Offset(20, 760));
+    await t.pump();
+    final sitio = t.getTopLeft(find.byWidgetPredicate((w) => w is Listener && w.onPointerHover != null));
+    // Un toque lo pone centrado; arrastrando se coloca antes de soltar.
+    await t.tapAt(const Offset(180, 500));
+    await t.pump();
+    var x = v.anotaciones.todos.single;
+    expect(x.sello, 'arriba');
+    expect(a.utiles.sellosUsados, ['arriba']);
+    expect((v.lienzo.aPantalla(x.limites.center) + sitio - const Offset(180, 500)).distance, lessThan(0.5));
+    await arrastrar(t, const Offset(100, 600), const Offset(260, 640));
+    x = v.anotaciones.todos.last;
+    expect((v.lienzo.aPantalla(x.limites.center) + sitio - const Offset(260, 640)).distance, lessThan(0.5));
+    // Seleccionar y agrandar: crece sin deformarse, y su tamaño lo sabe el panel.
+    await t.tap(find.byTooltip('Seleccionar y mover'));
+    await t.pump();
+    await t.tapAt(const Offset(260, 640));
+    await t.pump();
+    expect(v.seleccion, x);
+    final esquina = v.lienzo.aPantalla(x.limites.bottomRight) + sitio;
+    await arrastrar(t, esquina, esquina + const Offset(30, 10));
+    final y = v.anotaciones.todos.last;
+    expect(y.limites.width, greaterThan(x.limites.width * 1.5));
+    expect(y.limites.width / y.limites.height, closeTo(x.limites.width / x.limites.height, 0.001));
+    expect(y.grosor / x.grosor, closeTo(y.limites.width / x.limites.width, 0.001));
+    await t.tap(find.byTooltip('Cambiar color y grosor'));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('sello abajo')));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('color ff2e7d32')));
+    await t.pump();
+    final z = v.anotaciones.todos.last;
+    expect((z.sello, z.color), ('abajo', const Color(0xff2e7d32)));
+    expect((z.limites.center - y.limites.center).distance, lessThan(0.01));
+    await t.tapAt(const Offset(20, 760));
+    await t.pump();
+    await foto(t, 'h-signos2');
+    // La goma los borra.
+    await t.tap(find.byTooltip('Goma'));
+    await t.pump();
+    await t.tapAt(v.lienzo.aPantalla(z.limites.topCenter) + sitio);
+    await t.pump();
+    expect(v.anotaciones.todos.length, 1);
+    expect(Utiles.leer(a.utiles.json).json, a.utiles.json);
+  });
+
   testWidgets('texto con teclado: escribir, mover, cambiar letra y volver a editar', (t) async {
     final a = Ajustes();
     final v = await abrir(t, const Size(800, 1232), a);

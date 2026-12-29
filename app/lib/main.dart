@@ -26,6 +26,7 @@ Future<void> main() async {
       ('Courier Prime', 'CourierPrime-OFL'),
       ('Caveat', 'Caveat-OFL'),
       ('DejaVu Sans', 'DejaVu-LICENSE'),
+      ('Bravura', 'Bravura-OFL'),
     ]) {
       yield LicenseEntryWithLineBreaks(['$n (fuente)'], await rootBundle.loadString('assets/fuentes/$f.txt'));
     }

@@ -101,6 +101,10 @@ class PintorTrazos extends CustomPainter {
       for (final x in t.contornos) {
         x.pasar(e.aBase).enPath(r);
       }
+      if (t.sello != null) {
+        c.drawPath(r, Paint()..color = t.color);
+        return;
+      }
       if (t.relleno case final x? when t.forma!.cerrada) c.drawPath(r, Paint()..color = x);
       c.drawPath(r, p..strokeWidth = t.grosor * escala);
       return;

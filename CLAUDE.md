@@ -59,3 +59,7 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
 - En Dart: `sonido.dart` (enlace y clase para sustituirla en pruebas), `afinacion.dart` (notas, detección de altura y sonómetro), `metronomo.dart`, `panel_metronomo.dart` y `musica.dart` (pantalla).
 - El hilo de audio solo lee valores atómicos: nunca reservar memoria ni esperar en él.
 - Hay dos índices acústicos: internacional (La 4 = 440) y franco-belga (La 3 = 440, sin octava 0). El cifrado va siempre en el internacional.
+
+## Signos musicales
+
+- `sellos_datos.dart` sale de `herramientas/sellos.py` con la fuente Bravura (OFL). Son dibujos, no letras: usan el mismo camino que las figuras, en pantalla y en el PDF. En el archivo van como `"f":"sello.<id>"`; los id no se cambian.

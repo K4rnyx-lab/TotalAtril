@@ -24,13 +24,18 @@ enum Forma {
   corchete('Corchete'),
   ligadura('Ligadura'),
   crescendo('Regulador creciendo'),
-  diminuendo('Regulador disminuyendo');
+  diminuendo('Regulador disminuyendo'),
+
+  /// Un signo musical (ver sellos.dart). No sale entre las figuras.
+  sello('Signo musical');
 
   const Forma(this.nombre);
   final String nombre;
 
   /// Va de un punto a otro, no dentro de un recuadro.
   bool get esLinea => this == linea || this == flecha || this == flechaDoble;
+
+  static final dibujables = [...values]..remove(sello);
 
   /// Se puede rellenar.
   bool get cerrada => switch (this) {
@@ -122,6 +127,8 @@ List<Camino> contorno(Forma f, Offset a, Offset b, double grosor) {
 
   const k = 0.5523;
   switch (f) {
+    case Forma.sello:
+      throw StateError('Los signos tienen sus propios contornos.');
     case Forma.linea:
       return [Camino(a)..recta(b)];
     case Forma.flecha:

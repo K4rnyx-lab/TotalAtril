@@ -1,11 +1,14 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'figuras.dart';
 import 'letra.dart';
+import 'sellos.dart';
 import 'utiles.dart';
 
 /// Lo que se puede cambiar de una herramienta, o de lo que está seleccionado.
-enum TipoPanel { lapiz, marcador, figura, texto }
+enum TipoPanel { lapiz, marcador, figura, sello, texto }
 
 /// Cada valor a null no se enseña.
 class PanelUtiles extends StatelessWidget {
@@ -27,6 +30,9 @@ class PanelUtiles extends StatelessWidget {
     this.alRelleno,
     this.proporcion,
     this.alProporcion,
+    this.sello,
+    this.sellosUsados = const [],
+    this.alSello,
     this.fuente = 'normal',
     this.negrita = false,
     this.cursiva = false,
@@ -47,6 +53,9 @@ class PanelUtiles extends StatelessWidget {
   final Forma? forma;
   final ValueChanged<Forma>? alForma;
   final int? relleno;
+  final String? sello;
+  final List<String> sellosUsados;
+  final ValueChanged<String>? alSello;
   final ValueChanged<int>? alRelleno;
   final String fuente;
   final bool negrita, cursiva;
@@ -61,6 +70,7 @@ class PanelUtiles extends StatelessWidget {
     final (min, max) = switch (tipo) {
       TipoPanel.marcador => (4.0, 40.0),
       TipoPanel.texto => (6.0, 72.0),
+      TipoPanel.sello => (3.0, 24.0),
       _ => (0.4, 12.0),
     };
     return Card(
@@ -74,7 +84,7 @@ class PanelUtiles extends StatelessWidget {
             const SizedBox(height: 6),
             if (forma case final f?)
               Wrap(children: [
-                for (final x in Forma.values)
+                for (final x in Forma.dibujables)
                   Tooltip(
                     message: x.nombre,
                     child: InkWell(
@@ -93,6 +103,7 @@ class PanelUtiles extends StatelessWidget {
                     ),
                   ),
               ]),
+            if (sello case final s?) _Sellos(elegido: s, usados: sellosUsados, alElegir: alSello!),
             if (tipo == TipoPanel.texto) ...[
               Wrap(spacing: 6, runSpacing: 2, children: [
                 for (final (id, n) in fuentes)
@@ -175,7 +186,8 @@ class PanelUtiles extends StatelessWidget {
             ]),
             _Deslizador(
               key: ValueKey(tipo),
-              titulo: tipo == TipoPanel.texto ? 'Tamaño' : 'Grosor',
+              titulo: tipo == TipoPanel.texto || tipo == TipoPanel.sello ? 'Tamaño' : 'Grosor',
+              sello: sello,
               valor: grosor.clamp(min, max),
               min: min,
               max: max,
@@ -219,12 +231,14 @@ class _Deslizador extends StatefulWidget {
     required this.max,
     required this.color,
     required this.letra,
+    this.sello,
     required this.alSoltar,
   });
   final String titulo;
   final double valor, min, max;
   final Color color;
   final bool letra;
+  final String? sello;
   final ValueChanged<double> alSoltar;
 
   @override
@@ -252,7 +266,12 @@ class _DeslizadorState extends State<_Deslizador> {
             child: Container(
               height: 40,
               alignment: Alignment.centerLeft,
-              child: widget.letra
+              child: widget.sello != null
+                  ? SizedBox(
+                      width: math.min(120, sellos[widget.sello]!.ancho * _v),
+                      height: math.min(40, sellos[widget.sello]!.alto * _v),
+                      child: CustomPaint(painter: IconoSello(sellos[widget.sello]!, widget.color)))
+                  : widget.letra
                   ? ClipRect(child: Text('Aa', style: TextStyle(fontSize: _v.clamp(6, 34), color: widget.color, height: 1)))
                   : Container(
                       height: _v,
@@ -268,6 +287,83 @@ class _DeslizadorState extends State<_Deslizador> {
           onChangeEnd: (_) => widget.alSoltar(_v),
         ),
       ]);
+}
+
+/// Los signos por familias, con los últimos usados delante.
+class _Sellos extends StatefulWidget {
+  const _Sellos({required this.elegido, required this.usados, required this.alElegir});
+  final String elegido;
+  final List<String> usados;
+  final ValueChanged<String> alElegir;
+
+  @override
+  State<_Sellos> createState() => _SellosState();
+}
+
+class _SellosState extends State<_Sellos> {
+  late int _grupo = gruposSellos.indexWhere((g) => g.$2.any((s) => s.id == widget.elegido));
+
+  /// Los usados se quedan quietos mientras el panel está abierto.
+  late final _usados = List.of(widget.usados);
+
+  Widget _uno(Sello s, ColorScheme c) => Tooltip(
+        message: s.nombre,
+        child: InkWell(
+          key: ValueKey('sello ${s.id}'),
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => widget.alElegir(s.id),
+          child: Container(
+            width: 41,
+            height: 38,
+            padding: const EdgeInsets.all(6),
+            decoration: s.id == widget.elegido ? BoxDecoration(color: c.primaryContainer, borderRadius: BorderRadius.circular(8)) : null,
+            child: CustomPaint(painter: IconoSello(s, s.id == widget.elegido ? c.onPrimaryContainer : c.onSurface)),
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (_usados.isNotEmpty) ...[
+        Wrap(children: [for (final u in _usados) _uno(sellos[u]!, c)]),
+        const Divider(height: 8),
+      ],
+      DropdownButtonHideUnderline(
+        child: DropdownButton<int>(
+          value: _grupo,
+          isExpanded: true,
+          isDense: true,
+          items: [for (final (i, g) in gruposSellos.indexed) DropdownMenuItem(value: i, child: Text(g.$1))],
+          onChanged: (i) => setState(() => _grupo = i!),
+        ),
+      ),
+      const SizedBox(height: 4),
+      Wrap(children: [for (final s in gruposSellos[_grupo].$2) _uno(s, c)]),
+      const Divider(height: 8),
+    ]);
+  }
+}
+
+class IconoSello extends CustomPainter {
+  IconoSello(this.s, this.color);
+  final Sello s;
+  final Color color;
+
+  @override
+  void paint(Canvas c, Size z) {
+    // Los pequeños se ven más pequeños, pero no tanto como en la partitura.
+    final e = math.min(math.min(z.width / s.ancho, z.height / s.alto), z.shortestSide / 1.1);
+    final r = s.en(z.center(Offset.zero), e), p = Path();
+    for (final x in s.contornos(r.topLeft, r.bottomRight)) {
+      x.enPath(p);
+    }
+    c.drawPath(p, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(IconoSello o) => o.s != s || o.color != color;
 }
 
 class IconoForma extends CustomPainter {
