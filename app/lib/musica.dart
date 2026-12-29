@@ -28,7 +28,7 @@ part 'sonometro_ui.dart';
 enum Util {
   metronomo('Metrónomo'),
   afinador('Afinador'),
-  notas('Notas'),
+  notas('De oído'),
   decibelios('Decibelios');
 
   const Util(this.nombre);

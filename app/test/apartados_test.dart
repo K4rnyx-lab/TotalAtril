@@ -62,7 +62,7 @@ void main() {
       await esperar(t);
       expect(find.byType(PantallaMusica), findsOneWidget);
       await foto(t, 'ap-$n-musica');
-      for (final x in ['Notas', 'Decibelios', 'Afinador', 'Metrónomo']) {
+      for (final x in ['De oído: una nota para afinar o cantar', 'Decibelios', 'Afinador', 'Metrónomo']) {
         await t.tap(find.byTooltip(x));
         await esperar(t);
         expect(malCortados(t), isEmpty, reason: x);

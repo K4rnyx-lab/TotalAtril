@@ -403,7 +403,7 @@ void main() {
       await foto(t, 'm-afinador2-$n');
 
       // Notas
-      await t.tap(find.byTooltip('Notas'));
+      await t.tap(find.byTooltip('De oído: una nota para afinar o cantar'));
       await esperar(t);
       expect(s.oye, isFalse);
       quieta();
@@ -487,7 +487,7 @@ void main() {
       await aMusica(t);
       await esperar(t);
       final n = '${tam.width.round()}-$letra';
-      for (final (i, u) in ['Metrónomo', 'Afinador', 'Notas', 'Decibelios'].indexed) {
+      for (final (i, u) in ['Metrónomo', 'Afinador', 'De oído: una nota para afinar o cantar', 'Decibelios'].indexed) {
         await t.tap(find.byTooltip(u));
         await esperar(t);
         await foto(t, 'c$i-$n');

@@ -156,6 +156,9 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
   Cuadros y botones con sombra suave solo por fuera (`_Sombra`, el papel es translúcido) y borde claro.
 - **Barra de apartados**: a la izquierda si la pantalla es apaisada (también en la Chuwi); de pie, arriba en tabletas y abajo en el
   móvil, donde Ajustes y Ayuda van dentro de «Más».
+- **Nombres e iconos** (elegidos por el usuario): «Atril» (antes Lector), «Kit musical» (las herramientas, en el móvil) y «De oído»
+  (antes Notas: el piano que da una nota). Dibujos propios: `atril`, `diapason`, `de_oido`, `grabar`, `mas`.
+- **Audio**: un solo botón en el Kit musical con dos pestañas. La grabadora, en la 17; el reproductor, con libVLC (LGPL 2.1), en la 18.
 - **Pendiente, para la 17**: la grabadora (el botón Grabar solo avisa). Micro del aparato o externo; MP3, WAV, FLAC y Opus con los
   codificadores dentro de la app; MP3 variable V2 por defecto; preajustes «Para compartir», «Buena calidad», «Sin pérdida» y
   «Personalizar…» (constante o variable); graba sin comprimir y convierte al parar; nivel, pausa, carpeta, unirla a la partitura.

@@ -10,7 +10,7 @@ enum Apartado {
   lector('Atril', 'atril'),
   metronomo('Metrónomo', 'metronomo'),
   afinador('Afinador', 'afinador'),
-  notas('Notas', 'musical_keyboard'),
+  notas('De oído', 'de_oido'),
   decibelios('Decibelios', 'studio_microphone'),
 
   /// Los cuatro anteriores en un solo botón, donde no caben todos.
@@ -142,7 +142,7 @@ class _Boton extends StatelessWidget {
         button: true,
         selected: puesto,
         child: Tooltip(
-          message: a.nombre,
+          message: a == Apartado.notas ? 'De oído: una nota para afinar o cantar' : a.nombre,
           excludeFromSemantics: true,
           child: Material(
             type: MaterialType.transparency,
