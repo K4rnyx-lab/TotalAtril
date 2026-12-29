@@ -20,6 +20,8 @@ import 'sesion.dart';
 import 'fondos.dart';
 import 'mandos.dart';
 import 'movible.dart';
+import 'ficha_ui.dart';
+import 'renombrar.dart';
 
 /// Lo primero que se ve: abrir, recientes, ubicaciones y unidades conectadas.
 class Inicio extends StatefulWidget {
@@ -388,21 +390,18 @@ class _InicioState extends State<Inicio> {
           child: l.filas.isEmpty
               ? SingleChildScrollView(padding: const EdgeInsets.all(16), child: Text(l.vacio))
               : l.mover == null || l.filas.length < 2
-                  ? ListView(key: PageStorageKey(l.titulo), padding: EdgeInsets.zero, children: l.filas)
-                  : ReorderableListView(
+                  ? _ConBarra(key: ValueKey(l.titulo), (c) => ListView(key: PageStorageKey(l.titulo), controller: c, padding: EdgeInsets.zero, children: l.filas))
+                  : _ConBarra(key: ValueKey(l.titulo), (c) => ReorderableListView(
+                      scrollController: c,
                       key: PageStorageKey(l.titulo),
                       padding: EdgeInsets.zero,
                       buildDefaultDragHandles: false,
                       // ignore: deprecated_member_use
                       onReorder: (de, a) => l.mover!(de, a > de ? a - 1 : a),
                       children: [
-                        // Con el asa enseguida; por el resto de la fila, manteniendo pulsado.
+                        // Solo con el asa: al dejar pulsada la fila salen sus opciones.
                         for (final (i, f) in l.filas.indexed)
-                          ReorderableDelayedDragStartListener(
-                            key: f.key ?? ValueKey(i),
-                            index: i,
-                            enabled: !l.soloAsa,
-                            child: Row(children: [
+                          Row(key: f.key ?? ValueKey(i), children: [
                               Expanded(child: f),
                               ReorderableDragStartListener(
                                 index: i,
@@ -412,33 +411,98 @@ class _InicioState extends State<Inicio> {
                                 ),
                               ),
                             ]),
-                          ),
                       ],
-                    ),
+                    )),
         ),
       ]),
     );
   }
 
   Widget _fila(String dibujo, String titulo, String texto,
-      {Key? key, required bool falta, required VoidCallback abrir, required VoidCallback quitar, Widget? antes}) {
+      {Key? key, required bool falta, required VoidCallback abrir, required VoidCallback quitar, required _Opciones opciones, Widget? antes}) {
     final rojo = Theme.of(context).colorScheme.error;
-    return ListTile(
-      key: key,
+    return _conMenu(key, opciones, ListTile(
       dense: true,
+      visualDensity: VisualDensity.compact,
+      minVerticalPadding: 2,
       contentPadding: const EdgeInsets.only(left: 16, right: 4),
       leading: Dibujo(dibujo),
-      title: Text(titulo, maxLines: 2, overflow: TextOverflow.ellipsis,
+      title: Text(titulo, maxLines: 1, overflow: TextOverflow.ellipsis,
           style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: falta ? rojo : null)),
-      subtitle: Text([if (falta) 'No se encuentra', if (texto.isNotEmpty) texto].join(' · '), maxLines: 2, overflow: TextOverflow.ellipsis,
+      subtitle: Text([if (falta) 'No se encuentra', if (texto.isNotEmpty) texto].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis,
           style: falta ? TextStyle(color: rojo) : null),
       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
         ?antes,
         IconButton(tooltip: 'Quitar de la lista', icon: const Icon(Icons.close, size: 20), onPressed: quitar),
       ]),
       onTap: abrir,
-    );
+      onLongPress: () => _desplegar(opciones()),
+    ));
   }
+
+  /// Con el botón derecho, donde está el ratón. Con el dedo, dejándolo pulsado.
+  Widget _conMenu(Key? key, _Opciones opciones, Widget fila) =>
+      GestureDetector(key: key, onSecondaryTapUp: (_) => _desplegar(opciones()), child: fila);
+
+  Future<void> _desplegar(List<(String, String, VoidCallback)> l) async {
+    final f = await desplegar<VoidCallback>(context, _dedo & Size.zero, _entradas(l));
+    f?.call();
+  }
+
+  List<PopupMenuEntry<VoidCallback>> _entradas(List<(String, String, VoidCallback)> l) => [
+        for (final (d, x, f) in l)
+          PopupMenuItem(value: f, child: Row(children: [Dibujo(d), const SizedBox(width: 12), Flexible(child: Text(x))])),
+      ];
+
+  Future<void> _aColeccion(Reciente r) async {
+    final c = await elegirColeccion(context, _ajustes);
+    if (c == null || !mounted) return;
+    c.piezas.add(Pieza(Reciente(r.ids, r.nombre, sub: r.sub)));
+    _ajustes.coleccionesCambiadas();
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Añadida a «${c.nombre}».')));
+  }
+
+  Future<void> _compartirColeccion(Coleccion c) => widget.abridor.compartir(Navigator.of(context), [for (final p in c.piezas) p.partitura]);
+
+  void _abrirReciente(Reciente r) => unawaited(widget.abridor.abrir(Navigator.of(context), Reciente(r.ids, r.nombre, sub: r.sub)));
+
+  List<(String, String, VoidCallback)> _deReciente(Reciente r) {
+    final nav = Navigator.of(context), a = widget.abridor;
+    return [
+      if (!_falta(r)) ...[
+        ('open_book', 'Abrir', () => _abrirReciente(r)),
+        if (r.ids.length == 1) ('clipboard', 'Ficha…', () => unawaited(pedirFicha(context, _ajustes, [(r.ids.first, r.nombre)]))),
+        ('books', 'Añadir a una colección…', () => unawaited(_aColeccion(r))),
+        if (a.archivos.puedeCompartir) ('outbox_tray', 'Compartir…', () => unawaited(a.compartir(nav, [r]))),
+        ('printer', 'Imprimir o guardar en PDF…', () => unawaited(a.imprimir(nav, r))),
+        if (r.ids.length == 1) ('pencil', 'Cambiar el nombre…', () => unawaited(renombrarArchivo(nav, a, r.ids.first, r.nombre))),
+        ('round_pushpin', 'Mostrar ubicación', () => unawaited(a.mostrarUbicacion(nav, r))),
+      ],
+      ('wastebasket', 'Quitar de la lista…', () => unawaited(_quitar(r))),
+    ];
+  }
+
+  List<(String, String, VoidCallback)> _deUbicacion(Ubicacion u) => [
+        ('open_file_folder', 'Abrir', () => _irA(u)),
+        if (u.carpeta && !_ajustes.esTuya(u)) ('round_pushpin', 'Fijar en tus ubicaciones', () => _ajustes.fijarUbicacion(u)),
+        ('wastebasket', 'Quitar de la lista…', () => unawaited(_quitarUbicacion(u))),
+      ];
+
+  List<(String, String, VoidCallback)> _deTuya(Ubicacion u) {
+    final i = _ajustes.tuyas.indexOf(u);
+    return [
+      ('open_file_folder', 'Abrir', () => _irA(u)),
+      if (i > 0) ('up_arrow', 'Subir', () => _ajustes.moverTuya(i, i - 1)),
+      if (i < _ajustes.tuyas.length - 1) ('down_arrow', 'Bajar', () => _ajustes.moverTuya(i, i + 1)),
+      ('wastebasket', 'Quitar de tus ubicaciones…', () => unawaited(_quitarTuya(u))),
+    ];
+  }
+
+  List<(String, String, VoidCallback)> _deUnidad(Unidad u) => [
+        ('open_file_folder', 'Abrir', () => unawaited(_elegirCarpeta(unidad: u))),
+        ('counterclockwise_arrows_button', 'Actualizar la lista', () => unawaited(_mirar(todo: true))),
+        if (!u.principal) ('eject_button', 'Quitar con seguridad…', () => unawaited(_archivos.expulsar())),
+      ];
 
   bool _falta(Reciente r) => r.ids.any(_faltan.contains);
 
@@ -477,8 +541,9 @@ class _InicioState extends State<Inicio> {
               if (r.paginas > 0) 'página ${r.pagina + 1} de ${r.paginas}',
             ].join(' · '),
             falta: _falta(r),
-            abrir: () => widget.abridor.abrir(Navigator.of(context), Reciente(r.ids, r.nombre, sub: r.sub)),
+            abrir: () => _abrirReciente(r),
             quitar: () => _quitar(r),
+            opciones: () => _deReciente(r),
           ),
       ],
     );
@@ -487,25 +552,19 @@ class _InicioState extends State<Inicio> {
   void _verColeccion(Coleccion c) => Navigator.of(context)
       .push(MaterialPageRoute<void>(builder: (_) => PantallaColeccion(abridor: widget.abridor, coleccion: c)));
 
-  List<PopupMenuEntry<VoidCallback>> _menuColeccion(Coleccion c) => [
-        for (final (d, x, f) in [
-          ('books', 'Abrir', () => _verColeccion(c)),
-          if (c.piezas.isNotEmpty)
-            ('open_book', 'Tocar desde el principio', () => unawaited(widget.abridor.abrirColeccion(Navigator.of(context), EnColeccion(c, 0)))),
-          ('pencil', 'Cambiar el nombre…', () => unawaited(renombrarColeccion(context, _ajustes, c))),
-          ('dos_hojas', 'Duplicar', () => duplicarColeccion(context, _ajustes, c)),
-          ('wastebasket', 'Eliminar…', () => unawaited(eliminarColeccion(context, widget.abridor, c))),
-        ])
-          PopupMenuItem(value: f, child: Row(children: [Dibujo(d), const SizedBox(width: 12), Flexible(child: Text(x))])),
+  List<(String, String, VoidCallback)> _deColeccion(Coleccion c) => [
+        ('books', 'Abrir', () => _verColeccion(c)),
+        if (c.piezas.isNotEmpty) ...[
+          ('open_book', 'Tocar desde el principio', () => unawaited(widget.abridor.abrirColeccion(Navigator.of(context), EnColeccion(c, 0)))),
+          if (_archivos.puedeCompartir) ('outbox_tray', 'Compartir…', () => unawaited(_compartirColeccion(c))),
+        ],
+        ('pencil', 'Cambiar el nombre…', () => unawaited(renombrarColeccion(context, _ajustes, c))),
+        ('dos_hojas', 'Duplicar', () => duplicarColeccion(context, _ajustes, c)),
+        ('wastebasket', 'Eliminar…', () => unawaited(eliminarColeccion(context, widget.abridor, c))),
       ];
 
+  /// Donde se ha tocado: ahí sale el menú.
   Offset _dedo = Offset.zero;
-
-  /// Donde está el dedo.
-  Future<void> _verMenuColeccion(Coleccion c) async {
-    final f = await desplegar<VoidCallback>(context, _dedo & Size.zero, _menuColeccion(c));
-    f?.call();
-  }
 
   Future<void> _salir() async {
     final hechas = widget.abridor.sinGuardar;
@@ -528,20 +587,20 @@ class _InicioState extends State<Inicio> {
         vacio: 'Agrupa partituras en orden para un concierto, un ensayo o una clase.',
         menu: IconButton(tooltip: 'Nueva colección', icon: const Dibujo('plus', tamano: 20), onPressed: _nuevaColeccion),
         mover: _ajustes.moverColeccion,
-        soloAsa: true,
         [
           for (final c in _ajustes.colecciones)
-            ListTile(
-              key: ObjectKey(c),
+            _conMenu(ObjectKey(c), () => _deColeccion(c), ListTile(
               dense: true,
+              visualDensity: VisualDensity.compact,
+              minVerticalPadding: 2,
               leading: const Dibujo('books'),
-              title: Text(c.nombre, maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodyLarge),
+              title: Text(c.nombre, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodyLarge),
               subtitle: Text(cuantasYDuran(c, _ajustes)),
               contentPadding: const EdgeInsets.only(left: 16, right: 4),
-              trailing: BotonMenu<VoidCallback>(tooltip: 'Opciones de ${c.nombre}', onSelected: (f) => f(), itemBuilder: (_) => _menuColeccion(c)),
+              trailing: BotonMenu<VoidCallback>(tooltip: 'Opciones de ${c.nombre}', onSelected: (f) => f(), itemBuilder: (_) => _entradas(_deColeccion(c))),
               onTap: () => _verColeccion(c),
-              onLongPress: () => _verMenuColeccion(c),
-            ),
+              onLongPress: () => _desplegar(_deColeccion(c)),
+            )),
         ],
       );
 
@@ -576,6 +635,7 @@ class _InicioState extends State<Inicio> {
             falta: _faltan.contains(u.id),
             abrir: () => _irA(u),
             quitar: () => _quitarUbicacion(u),
+            opciones: () => _deUbicacion(u),
             antes: !u.carpeta
                 ? null
                 : IconButton(
@@ -606,6 +666,7 @@ class _InicioState extends State<Inicio> {
               falta: _faltan.contains(u.id),
               abrir: () => _irA(u),
               quitar: () => _quitarTuya(u),
+              opciones: () => _deTuya(u),
             ),
         ],
       );
@@ -617,8 +678,11 @@ class _InicioState extends State<Inicio> {
         vacio: 'No se ha encontrado ninguna.',
         [
           for (final u in _unidades)
-            ListTile(
+            _conMenu(null, () => _deUnidad(u), ListTile(
               dense: true,
+              visualDensity: VisualDensity.compact,
+              minVerticalPadding: 2,
+              onLongPress: () => _desplegar(_deUnidad(u)),
               contentPadding: const EdgeInsets.only(left: 16, right: 4),
               leading: Dibujo(u.principal ? 'disco_duro' : 'pendrive'),
               title: Text(u.nombre, style: Theme.of(context).textTheme.bodyLarge),
@@ -637,14 +701,39 @@ class _InicioState extends State<Inicio> {
                       onPressed: () => unawaited(_archivos.expulsar()),
                     ),
               onTap: () => _elegirCarpeta(unidad: u),
-            ),
+            )),
         ],
       );
 }
 
+/// Dibujo, texto y qué hace.
+typedef _Opciones = List<(String, String, VoidCallback)> Function();
+
+/// Con la barra a la vista en cuanto hay más de lo que cabe.
+class _ConBarra extends StatefulWidget {
+  const _ConBarra(this.lista, {super.key});
+  final Widget Function(ScrollController) lista;
+
+  @override
+  State<_ConBarra> createState() => _ConBarraState();
+}
+
+class _ConBarraState extends State<_ConBarra> {
+  final _c = ScrollController();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scrollbar(controller: _c, thumbVisibility: true, child: widget.lista(_c));
+}
+
 /// Lo que hay en cada cuadro de Inicio.
 class _Lista {
-  const _Lista(this.dibujo, this.corto, this.titulo, this.filas, {required this.vacio, this.menu, this.mover, this.soloAsa = false});
+  const _Lista(this.dibujo, this.corto, this.titulo, this.filas, {required this.vacio, this.menu, this.mover});
   final String dibujo;
 
   /// El de la pestaña y el del cuadro.
@@ -655,9 +744,6 @@ class _Lista {
 
   /// Si se pueden ordenar arrastrando: de dónde y a dónde.
   final void Function(int, int)? mover;
-
-  /// Solo con el asa: al dejar pulsada la fila salen sus opciones.
-  final bool soloAsa;
 }
 
 /// Todos los fondos a la vez, en pequeño. Al tocar uno se pone enseguida, y se ve detrás.

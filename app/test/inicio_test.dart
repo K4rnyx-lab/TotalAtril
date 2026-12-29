@@ -2,6 +2,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -348,5 +349,35 @@ void main() {
     await esperar(t);
     expect(find.textContaining('No se ha podido abrir «Mi vals.pdf»'), findsOneWidget);
     expect(find.byType(Visor), findsNothing);
+  });
+
+  testWidgets('cada elemento tiene su menú, con el dedo y con el botón derecho', (t) async {
+    final a = conDatos()..anotarUbicacion(const Ubicacion('$usb/x', 'Tarjeta o USB › Jotas', carpeta: true));
+    a.fijarUbicacion(a.ubicaciones.firstWhere((u) => u.id == '$usb/x'));
+    await poner(t, Falsos()..faltan.add('$usb/document/perdida'), a, const Size(1280, 800));
+    await esperar(t);
+    Future<void> cerrar() async {
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+    }
+
+    await t.longPress(find.text('Estudio de violín n.º 3.pdf'));
+    await t.pumpAndSettle();
+    expect(find.text('Añadir a una colección…'), findsOneWidget);
+    await cerrar();
+    // Del que no se encuentra, solo se puede quitar.
+    await t.tap(find.text('Nocturno perdido.pdf'), buttons: kSecondaryButton);
+    await t.pumpAndSettle();
+    expect(find.text('Abrir'), findsNothing);
+    await t.tap(find.text('Quitar de la lista…'));
+    await t.pumpAndSettle();
+    expect(find.text('¿Quitar de la lista?'), findsOneWidget);
+    await cerrar();
+    final primera = a.tuyas.first.id;
+    await t.tap(find.text('Jotas'), buttons: kSecondaryButton);
+    await t.pumpAndSettle();
+    await t.tap(find.text(primera == '$usb/x' ? 'Bajar' : 'Subir'));
+    await t.pumpAndSettle();
+    expect(a.tuyas.first.id, isNot(primera));
   });
 }
