@@ -2,7 +2,7 @@ import sys
 from fontTools.ttLib import TTFont
 from fontTools import subset
 from fontTools.varLib import instancer
-# Uso: fuentes.py <carpeta con las fuentes originales> <material_fonts de Flutter>
+# Uso: fuentes.py <carpeta con las fuentes originales> <material_fonts de Flutter> [--documentos: solo las de las letras en Word]
 F=sys.argv[1]+'/'; M=sys.argv[2]+'/'; A=__file__.rsplit('/',2)[0]+'/app/'; O=A+'assets/fuentes/'
 U=set(range(0x20,0x7f))|set(range(0xa0,0x180))|{0x2010,0x2011,0x2013,0x2014,0x2018,0x2019,0x201a,0x201c,0x201d,0x201e,0x2020,0x2022,0x2026,0x2030,0x2039,0x203a,0x20ac,0x2122,0x2212,0x2190,0x2191,0x2192,0x2193,0x2194,0x2195,0x2260,0x2264,0x2265,0x25a0,0x25cb,0x25cf,0x2605,0x2606,0x2669,0x266a,0x266b,0x266c,0x266d,0x266e,0x266f,0x2713,0x2717,0x2460,0x2461,0x2462,0x2463,0x2464,0x2465,0x2466,0x2467,0x2468}
 U-={0xad,0x149,0x17f}
@@ -11,6 +11,17 @@ fams={'normal':(M+'Roboto-%s.ttf','R B I BI'),'estrecha':(M+'RobotoCondensed-%s.
 def guarda(f,cs,n):
     o=subset.Options(); o.layout_features=[]; o.hinting=False; o.notdef_outline=True; o.name_IDs=[0,1,2,3,4,5,6,13,14]; o.drop_tables+=['FFTM','DSIG']
     s=subset.Subsetter(o); s.populate(unicodes=cs); s.subset(f); f.save(O+n+'.ttf')
+def documentos():
+    # Las de las letras en Word, con los mismos anchos que las suyas: Carlito (Calibri) y Arimo (Arial). Los acordes no se mueven.
+    tot={}
+    for e in E:
+        fs={'calibri':TTFont(F+'Carlito-%s.ttf'%E[e]),'arial':instancer.instantiateVariableFont(TTFont(F+('Arimo-I.ttf' if 'I' in e else 'Arimo.ttf')),{'wght':700 if 'B' in e else 400})}
+        for k,f in fs.items():
+            cs=U&set(f.getBestCmap()); tot[k]=U-cs; guarda(f,cs,k+'-'+e)
+    return tot
+if '--documentos' in sys.argv:
+    si=set(TTFont(O+'simbolos-R.ttf').getBestCmap())
+    print({k:[hex(c) for c in v-si] for k,v in documentos().items()}); sys.exit()
 faltan={}
 dj=set(TTFont(F+'DejaVuSans.ttf').getBestCmap())
 print('no en DejaVu',[hex(c) for c in U-dj])

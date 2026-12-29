@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -8,12 +9,14 @@ import 'abridor.dart';
 import 'ajustes.dart';
 import 'apartados.dart';
 import 'archivos.dart';
+import 'barras.dart';
 import 'carpeta.dart';
 import 'coleccion.dart';
 import 'colecciones.dart';
 import 'dibujo.dart';
 import 'guardar.dart';
 import 'sesion.dart';
+import 'fondos.dart';
 import 'movible.dart';
 
 /// Lo primero que se ve: abrir, recientes, ubicaciones y unidades conectadas.
@@ -167,7 +170,17 @@ class _InicioState extends State<Inicio> {
                     constraints: const BoxConstraints(maxWidth: 1200),
                     padding: EdgeInsets.symmetric(horizontal: ancho ? 20 : 12, vertical: bajo ? 6 : 12),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      _cabecera(bajo || !ancho),
+                      // El nombre se tiene que leer sobre cualquier fondo.
+                      Center(
+                        widthFactor: 1,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                              color: FondoElegido.de(context) == Fondo.ninguno ? null : _papel(0.8), borderRadius: BorderRadius.circular(12)),
+                          child: Padding(
+                              padding: FondoElegido.de(context) == Fondo.ninguno ? EdgeInsets.zero : const EdgeInsets.fromLTRB(8, 4, 16, 4),
+                              child: _cabecera(bajo || !ancho)),
+                        ),
+                      ),
                       SizedBox(height: bajo ? 6 : 12),
                       _tarjetas(ancho, bajo),
                       const SizedBox(height: 10),
@@ -227,6 +240,12 @@ class _InicioState extends State<Inicio> {
     return fila(l);
   }
 
+  /// El de los cuadros: deja ver un poco el fondo.
+  Color _papel(double tapa) {
+    final c = Theme.of(context).colorScheme;
+    return FondoElegido.de(context) == Fondo.ninguno ? c.surfaceContainerLow : c.surface.withValues(alpha: tapa);
+  }
+
   ShapeBorder get _borde => RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
@@ -235,6 +254,7 @@ class _InicioState extends State<Inicio> {
   Widget _tarjeta(String dibujo, String titulo, String texto, bool bajo, VoidCallback f) => Card(
         margin: EdgeInsets.zero,
         elevation: 0,
+        color: _papel(0.9),
         shape: _borde,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -269,6 +289,7 @@ class _InicioState extends State<Inicio> {
     return Card(
       margin: EdgeInsets.zero,
       elevation: 0,
+      color: _papel(0.8),
       shape: _borde,
       clipBehavior: Clip.antiAlias,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -502,6 +523,73 @@ class _Lista {
   final void Function(int, int)? mover;
 }
 
+/// Todos los fondos a la vez, en pequeño. Al tocar uno se pone enseguida, y se ve detrás.
+Future<void> elegirFondo(BuildContext context, Ajustes ajustes) => dialogo<void>(
+      context: context,
+      builder: (context) => ListenableBuilder(
+        listenable: ajustes,
+        builder: (context, _) {
+          final z = MediaQuery.sizeOf(context), tumbado = z.width > z.height, c = Theme.of(context).colorScheme;
+          final n = tumbado ? 5 : 3, filas = (Fondo.values.length / n).ceil();
+          final libre = z.height - 170, w = math.min((math.min(z.width, tumbado ? 720.0 : 520.0) - 60 - (n - 1) * 8) / n, 150.0);
+          final alto = math.min(w * (tumbado ? 0.66 : 1.05), (libre - filas * 26) / filas);
+          return Dialog(
+            insetPadding: const EdgeInsets.all(12),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Text('Fondo', style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 8),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: SizedBox(
+                      width: w * n + (n - 1) * 8,
+                      child: Wrap(spacing: 8, runSpacing: 6, children: [
+                        for (final f in Fondo.values)
+                          Semantics(
+                            button: true,
+                            selected: ajustes.fondo == f,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(10),
+                              onTap: () => ajustes.fondo = f,
+                              child: SizedBox(
+                                width: w,
+                                child: Column(children: [
+                                  Container(
+                                    width: w,
+                                    height: alto,
+                                    clipBehavior: Clip.antiAlias,
+                                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(10)),
+                                    foregroundDecoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(
+                                            width: ajustes.fondo == f ? 4 : 1, color: ajustes.fondo == f ? c.primary : c.outlineVariant)),
+                                    child: VistaFondo(f, miniatura: true),
+                                  ),
+                                  SizedBox(
+                                      height: 19,
+                                      child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: Text(f.nombre,
+                                              style: TextStyle(fontSize: 13, fontWeight: ajustes.fondo == f ? FontWeight.bold : null)))),
+                                ]),
+                              ),
+                            ),
+                          ),
+                      ]),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Hecho')),
+              ]),
+            ),
+          );
+        },
+      ),
+    );
+
 /// Tema claro, oscuro o del sistema, color principal y carpeta de las anotadas.
 class DialogoAjustes extends StatelessWidget {
   const DialogoAjustes({super.key, required this.archivos, required this.ajustes});
@@ -572,29 +660,73 @@ class DialogoAjustes extends StatelessWidget {
                   ),
                 ),
             ]),
-            titulo('Iconos'),
-            Row(children: [
-              for (final (v, x) in const [(true, 'De colores'), (false, 'Clásicos')]) ...[
-                if (!v) const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => ajustes.iconosColores = v,
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      backgroundColor: ajustes.iconosColores == v ? c.secondaryContainer : null,
-                      foregroundColor: ajustes.iconosColores == v ? c.onSecondaryContainer : c.onSurface,
-                    ),
-                    child: EstiloIconos(
-                      colores: v,
-                      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                        for (final d in const ['house', 'books']) Padding(padding: const EdgeInsets.only(right: 4), child: Dibujo(d, tamano: 20)),
-                        Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(x))),
-                      ]),
+            // El fondo y los iconos, en la misma fila.
+            Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  titulo('Fondo'),
+                  Tooltip(
+                    message: 'Elegir el fondo',
+                    child: Material(
+                      clipBehavior: Clip.antiAlias,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: c.outline)),
+                      child: InkWell(
+                        onTap: () => unawaited(elegirFondo(context, ajustes)),
+                        child: SizedBox(
+                          height: 40,
+                          child: Row(children: [
+                            SizedBox(width: 56, height: 40, child: VistaFondo(ajustes.fondo, miniatura: true)),
+                            const SizedBox(width: 8),
+                            Expanded(
+                                child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(ajustes.fondo.nombre))),
+                            const Icon(Icons.arrow_drop_down),
+                          ]),
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ]),
+              ),
+              const SizedBox(width: 12),
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                titulo('Iconos'),
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  for (final (v, x) in const [(true, 'Iconos de colores'), (false, 'Iconos clásicos')]) ...[
+                    if (!v) const SizedBox(width: 6),
+                    Semantics(
+                      selected: ajustes.iconosColores == v,
+                      child: Tooltip(
+                        message: x,
+                        child: Material(
+                          color: ajustes.iconosColores == v ? c.secondaryContainer : Colors.transparent,
+                          clipBehavior: Clip.antiAlias,
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              side: BorderSide(width: 2, color: ajustes.iconosColores == v ? c.primary : c.outlineVariant)),
+                          child: InkWell(
+                            onTap: () => ajustes.iconosColores = v,
+                            child: SizedBox(
+                              width: 62,
+                              height: 40,
+                              child: EstiloIconos(
+                                colores: v,
+                                child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                                  Dibujo('house', tamano: 22), SizedBox(width: 4), Dibujo('books', tamano: 22), //
+                                ]),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ]),
+              ]),
             ]),
+            if (defaultTargetPlatform == TargetPlatform.android) ...[
+              titulo('Barras de Android (hora, wifi, botones)'),
+              tira(ajustes.barras, [for (final b in BarrasSistema.values) (b, b.nombre)], (v) => ajustes.barras = v),
+            ],
             if (!dos) ...carpeta,
           ];
           final leer = [

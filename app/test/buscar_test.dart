@@ -262,6 +262,16 @@ void main() {
         await t.tap(find.byTooltip('Opciones').evaluate().isEmpty ? find.text('Opciones') : find.byTooltip('Opciones'));
         await esperar(t);
       }
+      if (find.widgetWithText(FilterChip, 'Nombre').hitTestable().evaluate().isNotEmpty) {
+        // Al marcar y desmarcar, nada cambia de tamaño ni de sitio.
+        List<Rect> sitios() => [for (final e in find.byType(FilterChip).evaluate()) t.getRect(find.byWidget(e.widget))];
+        final antes = sitios();
+        await t.tap(find.widgetWithText(FilterChip, 'Nombre').hitTestable());
+        await esperar(t);
+        expect(sitios(), antes);
+        await t.tap(find.widgetWithText(FilterChip, 'Nombre').hitTestable());
+        await esperar(t);
+      }
       await foto(t, 'b3-$n');
       final chip = find.widgetWithText(FilterChip, 'Solo duplicados');
       await t.scrollUntilVisible(chip, 120, scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first);

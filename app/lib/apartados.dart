@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'dibujo.dart';
+import 'fondos.dart';
 
 /// Los sitios de la aplicación a los que se va con un botón grande.
 enum Apartado {
@@ -45,7 +46,9 @@ class _ConApartadosState extends State<ConApartados> {
     final m = MediaQuery.of(context), z = m.size;
     final arriba = z.width >= 700 && z.height >= 560, lado = !arriba && z.width > z.height;
     final escribiendo = !arriba && m.viewInsets.bottom > 0;
-    final hijo = KeyedSubtree(key: _dentro, child: widget.child);
+    // En Inicio luce más; en las listas se tapa para que se lea bien.
+    final hijo = KeyedSubtree(
+        key: _dentro, child: SobreFondo(velo: widget.actual == Apartado.inicio && widget.enInicio ? 0.12 : 0.82, child: widget.child));
     if (escribiendo) return hijo;
     final sitio = arriba ? 72.0 : lado ? 72.0 : 64.0;
     final grupos = arriba
@@ -140,7 +143,7 @@ class _Boton extends StatelessWidget {
                           child: Column(mainAxisSize: MainAxisSize.min, children: [
                             IconTheme.merge(data: IconThemeData(color: frente), child: Dibujo(a.dibujo, tamano: 28)),
                             const SizedBox(height: 2),
-                            Text(a.nombre, softWrap: false, style: TextStyle(color: frente, fontSize: 12, fontWeight: puesto ? FontWeight.bold : null)),
+                            Text(a.nombre, softWrap: false, style: TextStyle(color: frente, fontSize: 12, fontWeight: FontWeight.w600)),
                           ]),
                         ),
                       ),

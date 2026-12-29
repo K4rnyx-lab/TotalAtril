@@ -9,6 +9,7 @@ import 'abridor.dart';
 import 'afinacion.dart';
 import 'aparatos.dart';
 import 'ajustes.dart';
+import 'barras.dart';
 import 'apartados.dart';
 import 'archivos.dart' show coincide;
 import 'dibujo.dart';
@@ -52,8 +53,7 @@ class _PantallaMusicaState extends State<PantallaMusica> {
   final _claves = {for (final u in Util.values) u: GlobalKey()};
 
   void _ponerEntera(bool si) {
-    unawaited(SystemChrome.setEnabledSystemUIMode(si ? SystemUiMode.immersiveSticky : SystemUiMode.manual,
-        overlays: si ? null : SystemUiOverlay.values));
+    pantallaLlena(si);
     if (!si) unawaited(SystemChrome.setPreferredOrientations(const []));
     setState(() => _entera = si);
   }
@@ -67,7 +67,7 @@ class _PantallaMusicaState extends State<PantallaMusica> {
   @override
   void dispose() {
     if (_entera) {
-      unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: SystemUiOverlay.values));
+      pantallaLlena(false);
       unawaited(SystemChrome.setPreferredOrientations(const []));
     }
     widget.abridor.mirando(false);
@@ -577,7 +577,7 @@ class _AfinadorState extends State<_Afinador> with _Escucha {
                       padding: const EdgeInsets.symmetric(vertical: 4),
                       child: Text([m.actual!.etiqueta(i), c.nota.castellano, '${c.nota.indice(m.indice)}'].where((x) => x.isNotEmpty).join(' '),
                           style: TextStyle(
-                              color: i == encendida ? Colors.white : Colors.white54, fontSize: 15, fontWeight: i == encendida ? FontWeight.bold : null)),
+                              color: i == encendida ? Colors.white : Colors.white54, fontSize: 15, fontWeight: FontWeight.w500)),
                     ),
                   ),
               ]),

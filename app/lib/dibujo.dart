@@ -15,6 +15,16 @@ class EstiloIconos extends InheritedWidget {
 }
 
 /// Icono de color, los mismos de TotalTeca (ver assets/emoji/LICENSE), o su clásico.
+/// La ✓ de un botón de marcar, siempre en su hueco: transparente si no está marcado.
+class Marca extends StatelessWidget {
+  const Marca(this.si, {super.key});
+  final bool si;
+
+  @override
+  Widget build(BuildContext context) =>
+      Icon(Icons.check, size: 18, color: si ? Theme.of(context).colorScheme.onSecondaryContainer : Colors.transparent);
+}
+
 class Dibujo extends StatelessWidget {
   const Dibujo(this.nombre, {super.key, this.tamano = 24});
   final String nombre;

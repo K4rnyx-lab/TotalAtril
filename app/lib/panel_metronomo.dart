@@ -396,8 +396,8 @@ class _EstudiarState extends State<_Estudiar> {
           final luces = [
             parte('Luces de los tiempos', 'También en el destello y en los números.',
                 fichas(e.luces, [for (final x in LucesTiempos.values) (x, x.nombre)], (v) => m.estudio = m.estudio.con(luces: v))),
-            if (e.luces == LucesTiempos.primero)
-              parte('Color del primero', 'Los demás, en azul.', Wrap(spacing: 6, runSpacing: 4, alignment: WrapAlignment.center, children: [
+            // Siempre en su sitio: si no, al elegir se mueve todo.
+            parte('Color del primero', 'Los demás, en azul.', Wrap(spacing: 6, runSpacing: 4, alignment: WrapAlignment.center, children: [
                 for (final (i, n, x) in Estudio.colores)
                   ChoiceChip(
                     avatar: DecoratedBox(
@@ -407,7 +407,7 @@ class _EstudiarState extends State<_Estudiar> {
                     selected: e.color == i,
                     showCheckmark: false,
                     visualDensity: VisualDensity.compact,
-                    onSelected: (_) => m.estudio = m.estudio.con(color: i),
+                    onSelected: e.luces == LucesTiempos.primero ? (_) => m.estudio = m.estudio.con(color: i) : null,
                   ),
               ])),
           ];

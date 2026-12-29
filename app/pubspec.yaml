@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 0.8.0+10
+version: 0.9.0+11
 
 environment:
   sdk: ^3.8.1
@@ -39,6 +39,7 @@ dependencies:
   path_provider: ^2.1.5
   ffi: ^2.1.4
   flutter_svg: ^2.0.17
+  xml: ^6.5.0
 
 dev_dependencies:
   flutter_test:
@@ -114,6 +115,26 @@ flutter:
         - asset: assets/fuentes/maquina-I.ttf
           style: italic
         - asset: assets/fuentes/maquina-BI.ttf
+          weight: 700
+          style: italic
+    - family: TA calibri
+      fonts:
+        - asset: assets/fuentes/calibri-R.ttf
+        - asset: assets/fuentes/calibri-B.ttf
+          weight: 700
+        - asset: assets/fuentes/calibri-I.ttf
+          style: italic
+        - asset: assets/fuentes/calibri-BI.ttf
+          weight: 700
+          style: italic
+    - family: TA arial
+      fonts:
+        - asset: assets/fuentes/arial-R.ttf
+        - asset: assets/fuentes/arial-B.ttf
+          weight: 700
+        - asset: assets/fuentes/arial-I.ttf
+          style: italic
+        - asset: assets/fuentes/arial-BI.ttf
           weight: 700
           style: italic
     - family: TA mano

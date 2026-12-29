@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:totalatril/ajustes.dart';
+import 'package:totalatril/barras.dart';
 import 'package:totalatril/figuras.dart';
 import 'package:totalatril/trazos.dart';
 import 'package:totalatril/utiles.dart';
@@ -158,7 +159,15 @@ void main() {
       await esperar(t, 3);
       expect(v.enConcierto, sigue);
     }
+    // Al salir vuelven las que se hayan elegido: por defecto, escondidas en toda la aplicación.
+    expect(barras.last, 'SystemUiMode.immersiveSticky');
+    ponerBarras(BarrasSistema.todas);
     expect(barras.last, isA<List<Object?>>());
+    pantallaLlena(true);
+    expect(barras.last, 'SystemUiMode.immersiveSticky');
+    pantallaLlena(false);
+    expect(barras.last, isA<List<Object?>>());
+    ponerBarras(BarrasSistema.escondidas);
     expect(find.byTooltip('Anotar'), findsOneWidget);
   });
 

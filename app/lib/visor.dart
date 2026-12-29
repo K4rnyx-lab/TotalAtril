@@ -12,6 +12,7 @@ import 'analisis.dart';
 import 'documento.dart';
 import 'dibujo.dart';
 import 'ajustes.dart';
+import 'barras.dart';
 import 'apartados.dart';
 import 'figuras.dart';
 import 'guardar.dart';
@@ -470,9 +471,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   void _comoSalir() => _avisoCorto('Para quitar el bloqueo, mantén el dedo en el centro.');
 
   /// Quita también las barras de Android.
-  static void _barrasDelSistema(bool si) => unawaited(si
-      ? SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: SystemUiOverlay.values)
-      : SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky));
+  static void _barrasDelSistema(bool si) => pantallaLlena(!si);
 
   bool get completa => !_barra && !anotar && !enConcierto;
 

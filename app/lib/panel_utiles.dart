@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'dibujo.dart';
 import 'figuras.dart';
 import 'letra.dart';
 import 'sellos.dart';
@@ -164,6 +165,7 @@ class PanelUtiles extends StatelessWidget {
             ],
             if (proporcion case final p? when !(forma?.esLinea ?? true))
               FilterChip(
+                  avatar: Marca(p),
                   label: const Text('Mismo ancho y alto'), selected: p, onSelected: (v) => alProporcion!(v)),
     ];
     final aspecto = <Widget>[

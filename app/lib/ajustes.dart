@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import 'afinacion.dart';
+import 'barras.dart';
+import 'fondos.dart';
 import 'busqueda.dart';
 import 'esfera.dart';
 import 'coleccion.dart';
@@ -459,6 +461,8 @@ class Ajustes extends ChangeNotifier {
       }
     }
     ubicacionesFijas = j['ubicacionesFijas'] == true;
+    _fondo = Fondo.values.asNameMap()[j['fondo']] ?? Fondo.pentagramas;
+    _barras = BarrasSistema.values.asNameMap()[j['barras']] ?? BarrasSistema.escondidas;
     if (j['ubicaciones'] case final List<dynamic> l) ubicaciones.addAll(l.map(Ubicacion.leer).nonNulls);
   }
 
@@ -481,6 +485,20 @@ class Ajustes extends ChangeNotifier {
 
   /// Ya las ha ordenado a su gusto: usarlas no las cambia de sitio.
   bool ubicacionesFijas = false;
+
+  Fondo _fondo = Fondo.pentagramas;
+  Fondo get fondo => _fondo;
+  set fondo(Fondo f) {
+    _fondo = f;
+    _cambio();
+  }
+
+  BarrasSistema _barras = BarrasSistema.escondidas;
+  BarrasSistema get barras => _barras;
+  set barras(BarrasSistema b) {
+    _barras = b;
+    _cambio();
+  }
 
   void moverUbicacion(int de, int a) {
     ubicaciones.insert(a, ubicaciones.removeAt(de));
@@ -570,6 +588,8 @@ class Ajustes extends ChangeNotifier {
       'recordarVista': _recordarVista,
       'iconosColores': _iconosColores,
       'ubicacionesFijas': ubicacionesFijas,
+      'barras': _barras.name,
+      'fondo': _fondo.name,
       'vistas': {for (final MapEntry(:key, :value) in _vistas.entries) key: value.json},
       'musica': _musica.json,
       'pulsos': {for (final MapEntry(:key, :value) in _pulsos.entries) key: value.json},

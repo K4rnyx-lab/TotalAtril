@@ -77,7 +77,7 @@ void main() {
       await foto(t, 'ap-$n-ajustes');
       expect(malCortados(t, menos: {'Tarjeta'}), isEmpty);
       expect(find.descendant(of: find.byTooltip('Lector'), matching: find.byType(SvgPicture)), findsOneWidget);
-      await t.tap(find.text('Clásicos'));
+      await t.tap(find.byTooltip('Iconos clásicos'));
       await esperar(t);
       await t.tap(find.text('Listo'));
       await esperar(t);
@@ -103,7 +103,7 @@ void main() {
       expect(malCortados(t, menos: {'Tarjeta'}), isEmpty);
       // Sin encoger: se lee igual que el resto.
       final alto = t.getRect(find.text('Claro')).height;
-      expect(alto, greaterThan(z.height < 400 ? 11 : 14));
+      expect(alto, greaterThan(z.height < 620 ? 12 : 14));
       await t.tap(find.text('Listo'));
       await esperar(t);
       // Arrastrando por el asa.

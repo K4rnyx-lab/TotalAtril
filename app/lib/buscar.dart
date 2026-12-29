@@ -635,6 +635,7 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
             Tooltip(
               message: ayuda(x),
               child: FilterChip(
+                avatar: Marca(si.contains(x)),
                 label: Text(nombre(x)),
                 visualDensity: VisualDensity.compact,
                 selected: si.contains(x),
@@ -701,7 +702,7 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
           ('En colecciones', _f.enColeccion, () => _f.enColeccion = !_f.enColeccion),
           ('Solo duplicados', _f.duplicados, () => _f.duplicados = !_f.duplicados),
         ])
-          FilterChip(label: Text(n), selected: si, visualDensity: VisualDensity.compact, onSelected: (_) => _cambiar(f)),
+          FilterChip(avatar: Marca(si), label: Text(n), selected: si, visualDensity: VisualDensity.compact, onSelected: (_) => _cambiar(f)),
       ]),
       if (_f.duplicados) ...[
         titulo('Son iguales si coinciden en'),

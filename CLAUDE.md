@@ -106,3 +106,18 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
   (español, inglés y francés; el texto en español hace de clave, como en TotalTeca).
 - De TotalTeca, para traer aquí: tamaño de la letra, esconder las barras del sistema, «Pulsa Atrás otra vez para salir»,
   abrir la última al arrancar, quitar de la lista las que ya no se encuentran, y copia de seguridad de colecciones, fichas y ajustes.
+- `fondos.dart`: los fondos son dibujos propios (`CustomPainter`), por defecto Pentagramas. En Inicio lucen; en las listas se tapan con un velo.
+- `barras.dart`: las barras de Android, escondidas por defecto en toda la aplicación, como en TotalTeca; a pantalla completa, siempre.
+- Los botones de marcar no cambian de tamaño ni de sitio al marcarlos: sin la ✓ de Flutter (`chipTheme`) o con `Marca`, que guarda el hueco. Los cuadros de Inicio, de tamaño fijo.
+
+## Pendiente, pedido por el usuario
+
+- **Letras** en Word, texto e imagen: a medias en `escrito.dart`, `docx.dart`, `ttf.dart`, `maqueta.dart` y `acordes.dart`, aún sin conectar.
+- **Pedal Bluetooth**: pantalla para configurarlo (qué hace cada pedal). Pasar página ya funciona, porque es un teclado.
+- **Imprimir** (wifi u otra conexión, o a PDF) con previsualización: color o blanco y negro, tamaño de hoja, ajustar, tamaño real o a medida,
+  doble cara automática y manual, y lo que admita la impresora. Siempre con los márgenes originales: los ajustados son solo para la pantalla.
+- **Escanear** desde la impresora a la carpeta que se elija.
+- **Notas al estilo Keep**, sincronizadas con una cuenta.
+- Girar páginas, capas, sellos propios.
+- **Bloqueo de concierto**: elegir en qué parte de la pantalla se toca para pasar hoja, ir a la primera o a la última y a una página concreta sin salir de él.
+- **Número de página**: si la hoja no lo lleva impreso, que lo ponga la aplicación encima; si lo lleva, que no cuente (a elegir) al ajustar los márgenes.

@@ -8,8 +8,10 @@ import 'package:pdfrx/pdfrx.dart';
 
 import 'abridor.dart';
 import 'ajustes.dart';
+import 'barras.dart';
 import 'archivos.dart';
 import 'dibujo.dart';
+import 'fondos.dart';
 import 'inicio.dart';
 
 Future<void> main() async {
@@ -22,6 +24,8 @@ Future<void> main() async {
   LicenseRegistry.addLicense(() async* {
     for (final (n, f) in const [
       ('Roboto y Roboto Condensed', 'Roboto-LICENSE'),
+      ('Carlito', 'Carlito-OFL'),
+      ('Arimo', 'Arimo-OFL'),
       ('Tinos', 'Tinos-OFL'),
       ('Comic Neue', 'ComicNeue-OFL'),
       ('Courier Prime', 'CourierPrime-OFL'),
@@ -42,6 +46,8 @@ Future<void> main() async {
 ThemeData temaDe(Color semilla, Brightness brillo) => ThemeData(
       // Los sostenidos y bemoles, que no todos los aparatos tienen.
       fontFamilyFallback: const ['TA simbolos'],
+      // Marcados o sin marcar, los botones ocupan lo mismo: la ✓ de Flutter los ensancha y empuja a los demás.
+      chipTheme: const ChipThemeData(showCheckmark: false),
       colorScheme: ColorScheme.fromSeed(
         seedColor: semilla,
         brightness: brillo,
@@ -62,7 +68,10 @@ class TotalAtril extends StatelessWidget {
           theme: temaDe(abridor.ajustes.semilla, Brightness.light),
           darkTheme: temaDe(abridor.ajustes.semilla, Brightness.dark),
           themeMode: abridor.ajustes.tema,
-          builder: (_, w) => EstiloIconos(colores: abridor.ajustes.iconosColores, child: w!),
+          builder: (_, w) {
+            ponerBarras(abridor.ajustes.barras);
+            return EstiloIconos(colores: abridor.ajustes.iconosColores, child: FondoElegido(fondo: abridor.ajustes.fondo, child: w!));
+          },
           home: inicio,
         ),
         child: Inicio(abridor: abridor),
