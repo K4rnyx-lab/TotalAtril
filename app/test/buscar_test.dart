@@ -14,7 +14,7 @@ import 'package:totalatril/main.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 import 'fuentes_de_prueba.dart';
-import 'inicio_test.dart' show Falsos, esperar, foto, lib, usb;
+import 'inicio_test.dart' show Falsos, esperar, foto, hastaVer, lib, usb;
 
 String doc(String x) => '$usb/document/1A2B-3C4D%3APartituras%2F${Uri.encodeComponent(x)}';
 final dia = DateTime(2026, 5, 10, 12);
@@ -33,7 +33,7 @@ class Arbol extends Falsos {
       f('Sonata en Do para piano.pdf', 300000),
       f('Vals 10.pdf', 210000),
       f('Vals 2.pdf', 200000),
-      f('leeme.docx', 900),
+      f('leeme.rtf', 900),
     ],
     doc('Beethoven'): [
       f('Beethoven/Claro de luna.pdf', 420000),
@@ -212,7 +212,7 @@ void main() {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(860, 411);
     addTearDown(t.view.reset);
-    final a = ajustes(), nada = Directory('${Directory.systemTemp.path}/atril-pruebas-nada');
+    final a = ajustes(), nada = Directory('${Directory.systemTemp.path}/atril-pruebas-nada-$pid');
     await t.pumpWidget(RepaintBoundary(key: const Key('foto'), child: TotalAtril(abridor: Abridor(Arbol(), a, nada))));
     await esperar(t);
     await t.tap(find.text('Buscar'));
@@ -241,13 +241,14 @@ void main() {
       t.view.physicalSize = s;
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);
-      final a = ajustes(), nada = Directory('${Directory.systemTemp.path}/atril-pruebas-nada');
+      final a = ajustes(), nada = Directory('${Directory.systemTemp.path}/atril-pruebas-nada-$pid');
       await t.pumpWidget(RepaintBoundary(key: const Key('foto'), child: TotalAtril(abridor: Abridor(Arbol(), a, nada))));
       await esperar(t);
       await t.ensureVisible(find.text('Buscar'));
       await foto(t, 'b0-$n');
       await t.tap(find.text('Buscar'));
       await esperar(t);
+      await hastaVer(t, find.text('11'));
       expect(find.text('11'), findsWidgets);
       await foto(t, 'b1-$n');
       await t.enterText(caja, 'vals');

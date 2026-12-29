@@ -8,6 +8,7 @@ import 'afinacion.dart';
 import 'barras.dart';
 import 'fondos.dart';
 import 'busqueda.dart';
+import 'columnas.dart';
 import 'esfera.dart';
 import 'coleccion.dart';
 import 'instrumentos.dart';
@@ -15,6 +16,8 @@ import 'mandos.dart';
 import 'metronomo.dart';
 import 'utiles.dart';
 import 'vista.dart';
+
+export 'columnas.dart' show Columna;
 
 /// Colores principales que se pueden elegir. El primero es el de fábrica.
 const coloresTema = <(String, String, Color)>[
@@ -76,8 +79,6 @@ class Ubicacion {
       };
   Map<String, Object?> get json => {'id': id, 'nombre': nombre, 'carpeta': carpeta};
 }
-
-enum Columna { nombre, lugar, tipo, tamano, fecha }
 
 /// El color de la página al leer. No cambia el archivo.
 enum Papel {
@@ -244,6 +245,13 @@ class Ajustes extends ChangeNotifier {
   bool _alReves = false;
   Columna get orden => _orden;
   bool get alReves => _alReves;
+
+  final Map<String, Disposicion> _columnas = {};
+  Disposicion columnas(String lista) => _columnas[lista] ??= Disposicion.normal(lista);
+  void ponerColumnas(String lista, Disposicion d) {
+    _columnas[lista] = d;
+    _cambio();
+  }
 
   /// Pedir la misma columna otra vez le da la vuelta.
   void ordenarPor(Columna c) {
@@ -454,6 +462,11 @@ class Ajustes extends ChangeNotifier {
     if (j['colecciones'] case final List<dynamic> l) colecciones.addAll(l.map(Coleccion.leer).nonNulls);
     _orden = Columna.values.asNameMap()[j['orden']] ?? Columna.nombre;
     _alReves = j['alReves'] == true;
+    if (j['columnas'] case final Map<dynamic, dynamic> m) {
+      for (final l in columnasDe.keys) {
+        _columnas[l] = Disposicion.leer(l, m[l]);
+      }
+    }
     _papel = Papel.values.asNameMap()[j['papel']] ?? Papel.blanco;
     _zoomLibre = j['zoomLibre'] == true;
     _dosToques = DosToques.values.asNameMap()[j['dosToques']] ?? DosToques.ancho;
@@ -616,6 +629,7 @@ class Ajustes extends ChangeNotifier {
       'carpetaOfrecida': _carpetaOfrecida,
       'colecciones': [for (final c in colecciones) c.json],
       'orden': _orden.name,
+      'columnas': {for (final MapEntry(:key, :value) in _columnas.entries) key: value.json},
       'alReves': _alReves,
       'papel': _papel.name,
       'zoomLibre': _zoomLibre,

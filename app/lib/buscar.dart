@@ -10,6 +10,7 @@ import 'archivos.dart';
 import 'busqueda.dart';
 import 'carpeta.dart';
 import 'coleccion.dart';
+import 'columnas.dart';
 import 'colecciones.dart';
 import 'dibujo.dart';
 import 'indice.dart';
@@ -52,11 +53,15 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
   void initState() {
     super.initState();
     _indice.addListener(_buscarLuego);
+    _ajustes.addListener(_alAjustar);
     if (_indice.haciendo == null) unawaited(_indice.actualizar());
   }
 
+  void _alAjustar() => mounted ? setState(() {}) : null;
+
   @override
   void dispose() {
+    _ajustes.removeListener(_alAjustar);
     _indice.removeListener(_buscarLuego);
     // Las carpetas se terminan de mirar aunque se salga. Leer por dentro, no: frenaría a la partitura que se abra.
     if (_indice.leyendo) scheduleMicrotask(_indice.parar);
@@ -132,8 +137,29 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
       Columna.tipo => a.extension.compareTo(b.extension),
       Columna.tamano => a.e.tamano.compareTo(b.e.tamano),
       Columna.fecha => (a.e.fecha ?? sin).compareTo(b.e.fecha ?? sin),
+      Columna.compositor || Columna.instrumento || Columna.genero => _porFicha(_dato(a, _orden), _dato(b, _orden)),
     };
     return _signo(n != 0 ? n : a.orden != b.orden ? a.orden.compareTo(b.orden) : a.clave.compareTo(b.clave));
+  }
+
+  /// Las que no lo tienen puesto, al final siempre.
+  int _porFicha(String a, String b) =>
+      a.isEmpty != b.isEmpty ? _signo(a.isEmpty ? 1 : -1) : sinAcentos(a).compareTo(sinAcentos(b));
+
+  String _dato(Hallado h, Columna c) {
+    final e = h.e;
+    return switch (c) {
+      Columna.nombre => e.nombre,
+      Columna.lugar => _donde(h),
+      Columna.tipo => e.carpeta ? 'Carpeta' : h.extension.toUpperCase(),
+      Columna.tamano => e.tamano > 0 && !e.carpeta ? tamanoTexto(e.tamano) : '',
+      Columna.fecha => e.fecha == null || e.carpeta
+          ? ''
+          : '${'${e.fecha!.day}'.padLeft(2, '0')}/${'${e.fecha!.month}'.padLeft(2, '0')}/${e.fecha!.year}',
+      Columna.compositor => _indice.ficha(h)?.compositor ?? '',
+      Columna.instrumento => _indice.ficha(h)?.instrumento ?? '',
+      Columna.genero => _indice.ficha(h)?.genero ?? '',
+    };
   }
 
   void _ordenarPor(Columna c) => _cambiar(() {
@@ -476,23 +502,25 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
     final toque = [
       titulo('Ver de un toque'),
       LayoutBuilder(builder: (context, k) {
-        final n = k.maxWidth >= 640 ? 8 : 4;
+        final n = k.maxWidth >= 760 ? 9 : MediaQuery.sizeOf(context).width >= 600 ? 5 : 3;
         return Column(children: [
           for (var i = 0; i < rapidas.length; i += n)
             Padding(
               padding: EdgeInsets.only(top: i == 0 ? 0 : 8),
               child: Row(children: [
-                for (final (j, (d, x, y, f)) in rapidas.sublist(i, i + n).indexed) ...[
+                for (final (j, (d, x, y, f)) in rapidas.skip(i).take(n).indexed) ...[
                   if (j > 0) const SizedBox(width: 8),
                   Expanded(child: BotonGrande(d, x, f, tooltip: y)),
                 ],
+                // La última fila, con los botones del mismo tamaño.
+                for (var j = rapidas.length; j < i + n; j++) ...const [SizedBox(width: 8), Expanded(child: SizedBox())],
               ]),
             ),
         ]);
       }),
     ], donde = [
       Row(children: [
-        Expanded(child: titulo('Dónde se busca')),
+        Expanded(child: titulo('Dónde buscar')),
         TextButton.icon(onPressed: _otraCarpeta, icon: const Dibujo('plus', tamano: 18), label: const Text('Añadir carpeta')),
       ]),
       for (final u in sitios)
@@ -537,9 +565,9 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
       // Con el móvil tumbado, a los lados: todo a la vista.
       if (z.maxHeight < 330 && z.maxWidth >= 600)
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: toque)),
+          Expanded(flex: 3, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: toque)),
           const SizedBox(width: 20),
-          Expanded(child: Column(children: donde)),
+          Expanded(flex: 2, child: Column(children: donde)),
         ])
       else ...[...toque, ...donde],
       if (_ajustes.busquedas.isNotEmpty) ...[
@@ -743,14 +771,6 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
 
   // ---- Resultados -----------------------------------------------------------
 
-  static const _columnas = [
-    (Columna.nombre, 'Nombre', 0.0),
-    (Columna.lugar, 'Carpeta', 0.0),
-    (Columna.tipo, 'Tipo', 64.0),
-    (Columna.tamano, 'Tamaño', 84.0),
-    (Columna.fecha, 'Fecha', 96.0),
-  ];
-
   /// Con un solo sitio, no se repite su nombre en cada fila: solo la subcarpeta.
   String _donde(Hallado h) {
     final s = _indice.sitios;
@@ -758,7 +778,15 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
   }
 
   Widget _resultados(ThemeData t, double ancho, bool rendija) {
-    final tabla = ancho >= 700;
+    final tabla = ancho >= 700, disposicion = _ajustes.columnas('buscar');
+    final columnas = tabla ? disposicion.reparto(ancho - 48 - 40) : [for (final c in disposicion.visibles) (c, 0.0)];
+    Iterable<String> textos(Columna c) => _lista.map((h) => _dato(h, c));
+    final boton = IconButton(
+        tooltip: 'Columnas',
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+        onPressed: () => elegirColumnas(context, _ajustes, 'buscar', textos: tabla ? textos : null),
+        icon: const Icon(Icons.view_column_outlined));
     if (_comparando) {
       return const Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -793,7 +821,10 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
             ),
           ),
           if (tabla && _grupos == null)
-            for (final (c, n, w) in _columnas) w == 0 ? Expanded(flex: c == Columna.nombre ? 5 : 4, child: _titulo(t, c, n)) : SizedBox(width: w, child: _titulo(t, c, n))
+            Expanded(
+              child: Titulos(
+                  lista: 'buscar', ajustes: _ajustes, columnas: columnas, orden: _orden, alReves: _alReves, alOrdenar: _ordenarPor, textos: textos),
+            )
           else ...[
             Expanded(child: Text(_cuenta(), style: t.textTheme.labelLarge)),
             if (_grupos == null)
@@ -801,19 +832,19 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
                 tooltip: 'Ordenar',
                 onSelected: _ordenarPor,
                 itemBuilder: (_) => [
-                  for (final (c, n, _) in _columnas) CheckedPopupMenuItem(value: c, checked: c == _orden, child: Text(n)),
+                  for (final c in [Columna.nombre, ...disposicion.orden]) CheckedPopupMenuItem(value: c, checked: c == _orden, child: Text(c.titulo)),
                 ],
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     Icon(_alReves ? Icons.arrow_downward : Icons.arrow_upward, size: 16),
                     const SizedBox(width: 4),
-                    Text(_columnas.firstWhere((c) => c.$1 == _orden).$2, style: t.textTheme.labelLarge),
+                    Text(_orden.titulo, style: t.textTheme.labelLarge),
                   ]),
                 ),
               ),
           ],
-          if (tabla && _grupos == null) const SizedBox(width: 40),
+          if (_grupos == null) boton,
         ]),
       ),
       Expanded(
@@ -834,7 +865,7 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
                 itemCount: filas.length,
                 itemBuilder: (_, i) => switch (filas[i]) {
                   final _Grupo g => _cabezaGrupo(t, g),
-                  final Hallado h => _fila(t, h, i, tabla, consulta),
+                  final Hallado h => _fila(t, h, i, tabla, consulta, columnas),
                   _ => const SizedBox(),
                 },
               ),
@@ -843,27 +874,6 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
         Padding(padding: const EdgeInsets.all(4), child: Text(_cuenta(), style: t.textTheme.bodySmall)),
     ]);
   }
-
-  Widget _titulo(ThemeData t, Columna c, String n) => InkWell(
-        onTap: () => _ordenarPor(c),
-        child: Tooltip(
-          message: 'Ordenar por ${n.toLowerCase()}',
-          child: Container(
-            height: 40,
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            alignment: Alignment.centerLeft,
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Flexible(
-                child: Text(n,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: t.textTheme.labelLarge?.copyWith(color: c == _orden ? t.colorScheme.primary : null)),
-              ),
-              if (c == _orden) Icon(_alReves ? Icons.arrow_downward : Icons.arrow_upward, size: 15, color: t.colorScheme.primary),
-            ]),
-          ),
-        ),
-      );
 
   Widget _cabezaGrupo(ThemeData t, _Grupo g) => Container(
         color: t.colorScheme.surfaceContainerHighest,
@@ -874,20 +884,13 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
         ]),
       );
 
-  Widget _fila(ThemeData t, Hallado h, int i, bool tabla, Consulta q) {
+  Widget _fila(ThemeData t, Hallado h, int i, bool tabla, Consulta q, List<(Columna, double)> visibles) {
     final e = h.e, si = _elegidas.containsKey(h.clave), menor = t.textTheme.bodySmall;
     final f = _indice.ficha(h);
-    final tipo = e.carpeta ? 'Carpeta' : h.extension.toUpperCase();
-    final tam = e.tamano > 0 && !e.carpeta ? tamanoTexto(e.tamano) : '';
-    final fecha = e.fecha == null || e.carpeta
-        ? ''
-        : '${'${e.fecha!.day}'.padLeft(2, '0')}/${'${e.fecha!.month}'.padLeft(2, '0')}/${e.fecha!.year}';
     // Si no es por el nombre, por qué sale.
     final motivo = _f.campos.contains(Campo.anotaciones) ? q.trozo(h.nombre, _indice.escrito(h)) : null;
     final dentro = motivo == null && _f.campos.contains(Campo.dentro) ? q.trozo(h.nombre, _indice.dentro(h)) : null;
     final g = _grupos?.where((g) => identical(g.guardar.$1, h)).firstOrNull;
-    Widget dato(String x, double w) =>
-        SizedBox(width: w, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Text(x, style: menor)));
     final columnas = tabla && _grupos == null;
     return Material(
       color: si ? t.colorScheme.secondaryContainer : i.isOdd ? t.colorScheme.surfaceContainerLow : t.colorScheme.surface,
@@ -900,7 +903,6 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
           child: Row(children: [
             if (e.carpeta) const SizedBox(width: 48) else Checkbox(value: si, onChanged: (_) => _casilla(h)),
             Expanded(
-              flex: 5,
               child: Row(children: [
                 Dibujo(e.carpeta ? 'file_folder' : h.anotada ? 'memo' : dibujoDe(e.nombre)),
                 const SizedBox(width: 10),
@@ -914,8 +916,15 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
                           const WidgetSpan(
                               alignment: PlaceholderAlignment.middle, child: Icon(Icons.star, size: 17, color: Color(0xfff59e0b))),
                       ]), style: t.textTheme.bodyLarge),
-                      if (!columnas && _donde(h).isNotEmpty) Text(_donde(h), style: menor),
-                      if (!columnas && !e.carpeta) Text([tipo, if (tam.isNotEmpty) tam, if (fecha.isNotEmpty) fecha].join(' · '), style: menor),
+                      if (!columnas && (_grupos != null || visibles.any((c) => c.$1 == Columna.lugar)) && _donde(h).isNotEmpty) Text(_donde(h), style: menor),
+                      if (!columnas && !e.carpeta)
+                        // La carpeta ya va encima y la ficha, debajo.
+                        if ([
+                          for (final (c, _) in visibles)
+                            if (const [Columna.tipo, Columna.tamano, Columna.fecha].contains(c))
+                              if (_dato(h, c) case final x when x.isNotEmpty) x,
+                        ].join(' · ') case final x when x.isNotEmpty)
+                          Text(x, style: menor),
                       if (f != null)
                         if ([f.compositor, f.instrumento, f.genero, f.etiquetas].where((x) => x.isNotEmpty).join(' · ') case final x
                             when x.isNotEmpty)
@@ -930,12 +939,14 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
                 ),
               ]),
             ),
-            if (columnas) ...[
-              Expanded(flex: 4, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Text(_donde(h), style: menor))),
-              dato(tipo, 64),
-              dato(tam, 84),
-              dato(fecha, 96),
-            ],
+            if (columnas)
+              for (final (c, w) in visibles)
+                SizedBox(
+                  width: w,
+                  child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Text(_dato(h, c), textAlign: c.derecha ? TextAlign.right : TextAlign.left, style: menor)),
+                ),
             SizedBox(
               width: 40,
               child: BotonMenu<VoidCallback>(

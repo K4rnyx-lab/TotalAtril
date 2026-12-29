@@ -117,7 +117,14 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
 
 ## Pendiente, pedido por el usuario
 
-- **Letras** en Word, texto e imagen: a medias en `escrito.dart`, `docx.dart`, `ttf.dart`, `maqueta.dart` y `acordes.dart`, aún sin conectar.
+- **Letras** (docx, doc, txt, ChordPro): `letras.dart` las lee y hace un PDF de trabajo para la vista «En su hoja», donde se anota;
+  `modo_letra.dart` las enseña «A lo ancho», con acordes, tono y bajada sola. El archivo no se cambia nunca: «Cambiarla en Word»
+  lo abre en su programa y al volver se lee otra vez. odt y rtf, sin hacer: se avisa.
+- **Columnas** (`columnas.dart`): las de Carpeta y Buscar, adaptadas de TotalTeca. Nombre va siempre la primera. Una lista nueva
+  se añade en `columnasDe`.
+- Antes de hacer algo nuevo, mirar si ya está en TotalTeca y funciona bien, y adaptarlo.
+- Las pruebas a mano van en listas numeradas: primero el móvil (A55) y, cerrada esa, la tableta (P605).
+- En las pruebas, las carpetas temporales llevan `$pid`: dos tandas a la vez se estorban (sale el aviso de recuperar).
 - **Imprimir** (wifi u otra conexión, o a PDF) con previsualización: color o blanco y negro, tamaño de hoja, ajustar, tamaño real o a medida,
   doble cara automática y manual, y lo que admita la impresora. Siempre con los márgenes originales: los ajustados son solo para la pantalla.
 - **Escanear** desde la impresora a la carpeta que se elija.

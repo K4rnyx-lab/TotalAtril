@@ -41,7 +41,7 @@ class Falsos extends Archivos {
       ? const [
           Elemento('$usb/document/v10', 'Vals 10.pdf', tamano: 200000),
           Elemento('$usb/document/v2', 'Vals 2.pdf', tamano: 90000),
-          Elemento('$usb/document/n', 'notas.txt'),
+          Elemento('$usb/document/n', 'notas.xls'),
           Elemento('$usb/document/c', 'Canción de cuna.pdf'),
           Elemento('$usb/document/s', 'Sonatas', carpeta: true),
         ]
@@ -97,7 +97,7 @@ Future<void> poner(WidgetTester t, Falsos f, Ajustes a, Size s) async {
   t.view.physicalSize = s;
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
-  await t.pumpWidget(RepaintBoundary(key: const Key('foto'), child: TotalAtril(abridor: Abridor(f, a, Directory('${Directory.systemTemp.path}/atril-pruebas-nada')))));
+  await t.pumpWidget(RepaintBoundary(key: const Key('foto'), child: TotalAtril(abridor: Abridor(f, a, Directory('${Directory.systemTemp.path}/atril-pruebas-nada-$pid')))));
   await esperar(t);
 }
 
@@ -232,7 +232,7 @@ void main() {
     await poner(t, Falsos(), Ajustes(), const Size(800, 1232));
     await t.tap(find.text('Pendrive'));
     await esperar(t);
-    expect(find.text('notas.txt'), findsNothing);
+    expect(find.text('notas.xls'), findsNothing);
     expect(t.getTopLeft(find.text('Sonatas')).dy, lessThan(t.getTopLeft(find.text('Vals 2.pdf')).dy));
     expect(t.getTopLeft(find.text('Vals 2.pdf')).dy, lessThan(t.getTopLeft(find.text('Vals 10.pdf')).dy));
     await foto(t, 'carpeta');

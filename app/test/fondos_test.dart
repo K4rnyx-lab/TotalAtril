@@ -6,7 +6,7 @@ import 'package:totalatril/fondos.dart';
 import 'cabe.dart';
 import 'colecciones_test.dart' show CarpetaConPdf;
 import 'fuentes_de_prueba.dart';
-import 'inicio_test.dart' show esperar, foto, poner, usb;
+import 'inicio_test.dart' show esperar, foto, hastaVer, poner, usb;
 
 void main() {
   setUpAll(cargarFuentes);
@@ -18,9 +18,11 @@ void main() {
         ..anotar(Reciente(['$usb/document/v2'], 'Vals 2.pdf'));
       await poner(t, CarpetaConPdf(), a, z);
       await foto(t, 'fo-$n-inicio');
+      await hastaVer(t, find.byTooltip('Ajustes'));
       await t.tap(find.byTooltip('Ajustes'));
       await esperar(t);
       expect(malCortados(t, menos: {'Tarjeta'}), isEmpty);
+      await hastaVer(t, find.byTooltip('Elegir el fondo'));
       await t.tap(find.byTooltip('Elegir el fondo'));
       await esperar(t);
       await foto(t, 'fo-$n-elegir');

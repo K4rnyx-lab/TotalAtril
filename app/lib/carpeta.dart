@@ -8,6 +8,7 @@ import 'ajustes.dart';
 import 'apartados.dart';
 import 'archivos.dart';
 import 'coleccion.dart';
+import 'columnas.dart';
 import 'colecciones.dart';
 import 'dibujo.dart';
 import 'movible.dart';
@@ -49,10 +50,10 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
     if (a.carpeta != b.carpeta) return a.carpeta ? -1 : 1;
     final sin = DateTime(0);
     final n = switch (_ajustes.orden) {
-      Columna.nombre || Columna.lugar => 0,
       Columna.tipo => _tipo(a).compareTo(_tipo(b)),
       Columna.tamano => a.tamano.compareTo(b.tamano),
       Columna.fecha => (a.fecha ?? sin).compareTo(b.fecha ?? sin),
+      _ => 0,
     };
     final r = n != 0 ? n : compararNombres(a.nombre, b.nombre);
     return _ajustes.alReves ? -r : r;
@@ -98,11 +99,15 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
   @override
   void initState() {
     super.initState();
+    _ajustes.addListener(_alAjustar);
     _cargar();
   }
 
+  void _alAjustar() => mounted ? setState(() {}) : null;
+
   @override
   void dispose() {
+    _ajustes.removeListener(_alAjustar);
     _filtro.dispose();
     super.dispose();
   }
@@ -140,7 +145,6 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
   Widget build(BuildContext context) {
     final l = _lista?.where((e) => coincide(e.nombre, _filtro.text) && (e.carpeta || _clase.vale(e.nombre))).toList()
       ?..sort(_comparar);
-    final ancha = MediaQuery.sizeOf(context).width >= 620;
     final esquema = Theme.of(context).colorScheme;
     return PopScope(
       canPop: _camino.length == 1,
@@ -164,7 +168,12 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
           ]),
         ),
         bottomNavigationBar: _elegidas.isEmpty ? null : _pie(esquema),
-        body: SafeArea(child: Column(children: [
+        body: SafeArea(child: LayoutBuilder(builder: (context, caja) {
+          final ancha = caja.maxWidth >= 620;
+          final columnas = ancha
+              ? _ajustes.columnas('carpeta').reparto(caja.maxWidth - 48 - _anchoMenu)
+              : [for (final c in _ajustes.columnas('carpeta').visibles) (c, c.justo)];
+          return Column(children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
             child: TextField(
@@ -201,10 +210,15 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
                 ]),
               ),
               if (l != null) Text(cuantas(l.where((e) => !e.carpeta).length), style: Theme.of(context).textTheme.bodySmall),
+              IconButton(
+                  tooltip: 'Columnas',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => elegirColumnas(context, _ajustes, 'carpeta', textos: ancha && l != null ? (c) => _textos(l, c) : null),
+                  icon: const Icon(Icons.view_column_outlined)),
             ]),
           ),
           const SizedBox(height: 6),
-          if (l != null && l.isNotEmpty) _cabecera(l, ancha),
+          if (l != null && l.isNotEmpty) _cabecera(l, ancha, columnas),
           Expanded(
             child: _error != null
                 ? _mensaje('No se puede leer esta carpeta. Si está en un pendrive o una tarjeta, comprueba que está '
@@ -218,50 +232,33 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
                         : ListView.builder(
                             itemCount: l.length,
                             itemBuilder: (_, i) {
-                              return _fila(l, i, ancha);
+                              return _fila(l, i, ancha, columnas);
                             },
                           ),
           ),
-        ])),
+        ]);
+        })),
       )),
     );
   }
 
-  static const _anchoTipo = 84.0, _anchoTamano = 92.0, _anchoFecha = 104.0, _anchoMenu = 40.0;
+  static const _anchoMenu = 40.0;
+
+  static String _dato(Elemento e, Columna c) => switch (c) {
+        Columna.tipo => _tipo(e),
+        Columna.tamano => e.tamano > 0 && !e.carpeta ? tamanoTexto(e.tamano) : '',
+        Columna.fecha => _fecha(e.fecha),
+        _ => '',
+      };
+  static Iterable<String> _textos(List<Elemento> l, Columna c) => l.map((e) => _dato(e, c));
 
   static String _fecha(DateTime? f) =>
       f == null ? '' : '${'${f.day}'.padLeft(2, '0')}/${'${f.month}'.padLeft(2, '0')}/${f.year}';
 
-  /// Tocar una columna ordena por ella; otra vez, al revés.
-  Widget _cabecera(List<Elemento> l, bool ancha) {
+  Widget _cabecera(List<Elemento> l, bool ancha, List<(Columna, double)> columnas) {
     final t = Theme.of(context);
     final archivos = l.where((e) => !e.carpeta).toList();
     final marcados = archivos.where((e) => _elegidas.containsKey(e.id)).length;
-    Widget columna(Columna c, String nombre, {double? ancho, bool derecha = false}) {
-      final si = _ajustes.orden == c;
-      final w = InkWell(
-        onTap: () => setState(() => _ajustes.ordenarPor(c)),
-        child: Tooltip(
-          message: 'Ordenar por ${nombre.toLowerCase()}',
-          child: Container(
-            height: 40,
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            alignment: derecha ? Alignment.centerRight : Alignment.centerLeft,
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Flexible(
-                child: Text(nombre,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: t.textTheme.labelLarge?.copyWith(color: si ? t.colorScheme.primary : null)),
-              ),
-              if (si) Icon(_ajustes.alReves ? Icons.arrow_drop_down : Icons.arrow_drop_up, size: 20, color: t.colorScheme.primary),
-            ]),
-          ),
-        ),
-      );
-      return ancho == null ? Expanded(child: w) : SizedBox(width: ancho, child: w);
-    }
-
     return Material(
       color: t.colorScheme.surfaceContainerHigh,
       child: Row(children: [
@@ -279,10 +276,17 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
                     }),
           ),
         ),
-        columna(Columna.nombre, 'Nombre'),
-        columna(Columna.tipo, 'Tipo', ancho: ancha ? _anchoTipo : 54),
-        columna(Columna.tamano, 'Tamaño', ancho: ancha ? _anchoTamano : 90, derecha: ancha),
-        columna(Columna.fecha, 'Fecha', ancho: ancha ? _anchoFecha : 68, derecha: ancha),
+        Expanded(
+          child: Titulos(
+            lista: 'carpeta',
+            ajustes: _ajustes,
+            columnas: columnas,
+            orden: _ajustes.orden,
+            alReves: _ajustes.alReves,
+            alOrdenar: (c) => setState(() => _ajustes.ordenarPor(c)),
+            textos: ancha ? (c) => _textos(l, c) : null,
+          ),
+        ),
         if (ancha) const SizedBox(width: _anchoMenu),
       ]),
     );
@@ -319,13 +323,10 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
     f?.call();
   }
 
-  Widget _fila(List<Elemento> l, int i, bool ancha) {
+  Widget _fila(List<Elemento> l, int i, bool ancha, List<(Columna, double)> columnas) {
     final e = l[i], t = Theme.of(context);
     final si = _elegidas.containsKey(e.id);
-    final tam = e.tamano > 0 && !e.carpeta ? tamanoTexto(e.tamano) : '';
     final menor = t.textTheme.bodySmall;
-    Widget dato(String x, double ancho) => SizedBox(
-        width: ancho, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Text(x, textAlign: TextAlign.right, style: menor)));
     return Material(
       color: si
           ? t.colorScheme.secondaryContainer
@@ -347,16 +348,19 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(e.nombre, style: t.textTheme.bodyLarge),
-                  if (!ancha && !e.carpeta)
-                    Text([_tipo(e), if (tam.isNotEmpty) tam, if (e.fecha != null) _fecha(e.fecha)].join(' · '), style: menor),
+                  if (!ancha && !e.carpeta && columnas.isNotEmpty)
+                    Text([for (final (c, _) in columnas) if (_dato(e, c) case final x when x.isNotEmpty) x].join(' · '), style: menor),
                 ]),
               ),
             ),
-            if (ancha) ...[
-              SizedBox(width: _anchoTipo, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Text(_tipo(e), style: menor))),
-              dato(tam, _anchoTamano),
-              dato(_fecha(e.fecha), _anchoFecha),
-            ],
+            if (ancha)
+              for (final (c, w) in columnas)
+                SizedBox(
+                  width: w,
+                  child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Text(_dato(e, c), textAlign: c.derecha ? TextAlign.right : TextAlign.left, style: menor)),
+                ),
             SizedBox(
               width: _anchoMenu,
               child: BotonMenu<VoidCallback>(
