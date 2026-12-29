@@ -14,6 +14,9 @@ class MainActivity : FlutterActivity() {
         archivos = Archivos(this)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "totalatril/archivos")
             .setMethodCallHandler { llamada, resultado -> archivos.manejar(llamada, resultado) }
+        val imprimir = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "totalatril/imprimir")
+        val impresora = Impresora(this, imprimir)
+        imprimir.setMethodCallHandler { llamada, resultado -> impresora.manejar(llamada, resultado) }
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {

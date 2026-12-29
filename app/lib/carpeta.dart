@@ -298,6 +298,7 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
       for (final (d, x, f) in [
         if (e.carpeta) ('open_file_folder', 'Abrir', () => _tocar(e)) else ('open_book', 'Abrir', () => _tocar(e)),
         if (!e.carpeta && a.archivos.puedeCompartir) ('outbox_tray', 'Compartir…', () => unawaited(a.compartir(nav, [_reciente(e)]))),
+        if (!e.carpeta) ('printer', 'Imprimir o guardar en PDF…', () => unawaited(a.imprimir(nav, _reciente(e)))),
         ('round_pushpin', 'Mostrar ubicación', () => unawaited(a.mostrarUbicacion(nav, _reciente(e)))),
         if (!e.carpeta)
           (

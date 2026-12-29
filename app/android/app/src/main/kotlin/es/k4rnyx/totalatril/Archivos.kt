@@ -320,7 +320,13 @@ class Archivos(private val actividad: Activity) {
     // ---- Compartir y ver dónde está -------------------------------------------
 
     /** El menú de compartir de Android: Bluetooth, correo, WhatsApp, Drive… Se envían copias de la caché. */
-    private fun enviar(archivos: List<File>) {
+    private fun enviar(lista: List<File>) {
+        // Solo se puede compartir lo de esta carpeta de la caché: lo demás se copia a ella.
+        val base = File(actividad.cacheDir, "abiertos")
+        val archivos = lista.map { f ->
+            if (f.path.startsWith(base.path + File.separator)) f
+            else f.copyTo(File(File(base, "salida").apply { mkdirs() }, f.name), overwrite = true)
+        }
         val uris = archivos.map { FileProvider.getUriForFile(actividad, "${actividad.packageName}.compartir", it) }
         val tipos = archivos.map { f ->
             when (f.extension.lowercase()) {

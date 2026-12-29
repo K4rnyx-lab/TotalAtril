@@ -10,6 +10,7 @@ import 'archivos.dart';
 import 'buscar.dart';
 import 'coleccion.dart';
 import 'exportar.dart';
+import 'imprimir.dart';
 import 'indice.dart';
 import 'inicio.dart' show DialogoAjustes;
 import 'notas_pdf.dart';
@@ -242,6 +243,65 @@ class Abridor {
     } finally {
       _ocupado = false;
       if (tmp case final d?) unawaited(colaPdf.hacer(() => d.delete(recursive: true)).then((_) {}, onError: (_) {}));
+    }
+  }
+
+  Future<void> _pantallaImprimir(NavigatorState nav, ParaImprimir que) =>
+      nav.push(MaterialPageRoute<void>(builder: (_) => PantallaImprimir(que: que, archivos: archivos, ajustes: ajustes)));
+
+  /// La vista previa para imprimir una partitura o guardarla en PDF. Con [sesion], la que está abierta, por [pagina].
+  Future<void> imprimir(NavigatorState nav, Reciente r, {Sesion? sesion, int pagina = 0}) async {
+    if (_ocupado) return;
+    _ocupado = true;
+    Sesion? s = sesion;
+    try {
+      if (s == null) {
+        final c = ajustes.copiaDe(r);
+        final copia = c != null && c.id != r.ids.first && await archivos.existe(c.id) ? c : null;
+        if (!nav.mounted) return;
+        s = await _conEspera(nav, 'Preparando…', () => Sesion.abrir(archivos, ajustes, r, recuperacion, copia: copia));
+      }
+      final x = s;
+      if (x == null || !nav.mounted) return;
+      _ocupado = false;
+      await _pantallaImprimir(
+          nav,
+          ParaImprimir(nombreObra(r.nombre), x.pdf,
+              hayNotas: !x.anotaciones.vacia, foto: x.deFotos, pagina: pagina, originales: {...r.ids, ?x.copia?.id}));
+    } catch (e) {
+      _aviso(nav, 'No se ha podido preparar «${r.nombre}»', e);
+    } finally {
+      _ocupado = false;
+      if (sesion == null) s?.cerrar();
+    }
+  }
+
+  /// Una colección entera, con su índice delante.
+  Future<void> imprimirColeccion(NavigatorState nav, Coleccion c) async {
+    if (_ocupado || c.piezas.isEmpty) return;
+    _ocupado = true;
+    final tmp = await Directory.systemTemp.createTemp('atril');
+    try {
+      final copias = <Reciente, Copia>{};
+      for (final p in c.piezas) {
+        final x = ajustes.copiaDe(p.partitura);
+        if (x != null && x.id != p.partitura.ids.first && await archivos.existe(x.id)) copias[p.partitura] = x;
+      }
+      if (!nav.mounted) return;
+      _ocupado = false;
+      await _pantallaImprimir(
+          nav,
+          ParaImprimir(c.nombre, (notas) async {
+            final d = await Directory('${tmp.path}${Platform.pathSeparator}$notas').create();
+            return exportarColeccion(archivos, c, notas ? copias : const {}, d, conNotas: notas);
+          }, hayNotas: copias.isNotEmpty, originales: {
+            for (final p in c.piezas) ...[...p.partitura.ids, ?copias[p.partitura]?.id],
+          }));
+    } catch (e) {
+      _aviso(nav, 'No se ha podido preparar «${c.nombre}»', e);
+    } finally {
+      _ocupado = false;
+      unawaited(colaPdf.hacer(() => tmp.delete(recursive: true)).then((_) {}, onError: (_) {}));
     }
   }
 
@@ -479,6 +539,7 @@ class Abridor {
         vista: ajustes.vistaDe(r),
         alCambiarVista: r == null ? null : (v) => ajustes.ponerVista(r, v),
         alCambiarPagina: r == null ? null : (p, n) => ajustes.pagina(r, p, n),
+        imprimir: sesion == null ? null : (p) => imprimir(nav, r!, sesion: sesion, pagina: p),
         abrirOtra: () => elegir(nav, cambiar: true),
         metronomo: metronomo,
         concierto: concierto,

@@ -315,6 +315,7 @@ class Anotaciones {
   void Function(List<Trazo> puestos, List<Trazo> quitados)? alCambiar;
 
   List<Trazo> get todos => List.of(_trazos);
+  bool get vacia => _trazos.isEmpty;
   bool get sinGuardar => !identical(_hechas.lastOrNull, _guardada);
   void guardadas() => _guardada = _hechas.lastOrNull;
 

@@ -58,6 +58,7 @@ class Dibujo extends StatelessWidget {
     'page_facing_up': Icons.article_outlined,
     'pencil': Icons.edit_outlined,
     'pendrive': Icons.usb,
+    'printer': Icons.print_outlined,
     'plus': Icons.add,
     'round_pushpin': Icons.place_outlined,
     'star': Icons.star_outline,

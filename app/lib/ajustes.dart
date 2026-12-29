@@ -11,6 +11,7 @@ import 'busqueda.dart';
 import 'columnas.dart';
 import 'esfera.dart';
 import 'coleccion.dart';
+import 'hojas.dart' show Impresion;
 import 'instrumentos.dart';
 import 'mandos.dart';
 import 'metronomo.dart';
@@ -312,6 +313,14 @@ class Ajustes extends ChangeNotifier {
     _cambio();
   }
 
+  /// Cómo se imprimió la última vez.
+  Impresion _impresion = const Impresion();
+  Impresion get impresion => _impresion;
+  set impresion(Impresion v) {
+    _impresion = v;
+    _cambio();
+  }
+
   VerNumero _verNumero = VerNumero.siFalta;
   VerNumero get verNumero => _verNumero;
   set verNumero(VerNumero v) {
@@ -472,6 +481,7 @@ class Ajustes extends ChangeNotifier {
     _dosToques = DosToques.values.asNameMap()[j['dosToques']] ?? DosToques.ancho;
     _pedales = Pedales.leer(j['pedales']);
     _zonas = Zonas.leer(j['zonas']);
+    _impresion = Impresion.leer(j['impresion']);
     _verNumero = VerNumero.values.asNameMap()[j['verNumero']] ?? VerNumero.siFalta;
     _numeroCuenta = j['numeroCuenta'] == true;
     _seguir = j['seguir'] == true;
@@ -636,6 +646,7 @@ class Ajustes extends ChangeNotifier {
       'dosToques': _dosToques.name,
       'pedales': _pedales.json,
       'zonas': _zonas.json,
+      'impresion': _impresion.json,
       'verNumero': _verNumero.name,
       'numeroCuenta': _numeroCuenta,
       'seguir': _seguir,

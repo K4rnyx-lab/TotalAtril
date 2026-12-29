@@ -28,6 +28,15 @@ String _extension(String nombre) => nombre.split('.').last.toLowerCase();
 bool esPartitura(String nombre) => extensionesPartitura.contains(_extension(nombre));
 bool esLetra(String nombre) => extensionesLetra.contains(_extension(nombre));
 
+/// Unas hojas listas para la impresora. [hoja], en puntos y ya de pie o tumbada; [papel], el nombre de [TipoPapel].
+class Trabajo {
+  const Trabajo(this.ruta, this.nombre, {required this.caras, required this.papel, required this.hoja, this.color = true, this.doble = false});
+  final String ruta, nombre, papel;
+  final int caras;
+  final Size hoja;
+  final bool color, doble;
+}
+
 /// Acceso a los archivos del aparato. Nunca escribe en los originales.
 abstract class Archivos {
   factory Archivos() => Platform.isAndroid ? ArchivosAndroid() : ArchivosDisco();
@@ -48,6 +57,11 @@ abstract class Archivos {
   /// El menú de compartir del sistema (Bluetooth, correo…) con estos archivos, ya preparados.
   bool get puedeCompartir => false;
   Future<void> enviar(List<String> rutas) async {}
+
+  /// La ventana de imprimir del sistema, con las hojas ya compuestas en [t]. Si ahí se elige otro papel, llama a
+  /// [componer] con su medida en puntos. false si se cancela.
+  bool get puedeImprimir => false;
+  Future<bool> imprimir(Trabajo t, Future<(String ruta, int caras)> Function(Size papel) componer) async => false;
 
   /// Abre en el explorador del sistema la carpeta en la que está.
   bool puedeVerCarpeta(String id) => false;
@@ -136,6 +150,33 @@ class ArchivosAndroid extends Archivos {
   bool get puedeCompartir => true;
   @override
   Future<void> enviar(List<String> rutas) => _canal.invokeMethod('enviar', {'rutas': rutas});
+
+  static const _impresora = MethodChannel('totalatril/imprimir');
+  @override
+  bool get puedeImprimir => true;
+  @override
+  Future<bool> imprimir(Trabajo t, Future<(String, int)> Function(Size) componer) async {
+    _impresora.setMethodCallHandler((l) async {
+      if (l.method != 'componer') throw MissingPluginException();
+      final (ruta, caras) = await componer(Size((l.arguments as Map)['ancho'] as double, (l.arguments as Map)['alto'] as double));
+      return {'ruta': ruta, 'caras': caras};
+    });
+    try {
+      return await _impresora.invokeMethod<bool>('imprimir', {
+            'ruta': t.ruta,
+            'nombre': t.nombre,
+            'caras': t.caras,
+            'papel': t.papel,
+            'ancho': t.hoja.width,
+            'alto': t.hoja.height,
+            'color': t.color,
+            'doble': t.doble,
+          }) ??
+          false;
+    } finally {
+      _impresora.setMethodCallHandler(null);
+    }
+  }
 
   @override
   bool get puedeEditar => true;

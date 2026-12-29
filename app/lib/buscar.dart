@@ -269,6 +269,7 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
           ('star', fav ? 'Quitar de favoritas' : 'Poner en favoritas', () => _favorita(h)),
           ('books', 'Añadir a una colección…', () => unawaited(_aColeccion([h]))),
           if (a.archivos.puedeCompartir) ('outbox_tray', 'Compartir…', () => unawaited(a.compartir(nav, [_reciente(h)]))),
+          ('printer', 'Imprimir o guardar en PDF…', () => unawaited(a.imprimir(nav, _reciente(h)))),
         ],
         ('round_pushpin', 'Mostrar ubicación', () => unawaited(a.mostrarUbicacion(nav, _reciente(h)))),
       ])

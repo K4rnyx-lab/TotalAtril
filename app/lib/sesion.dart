@@ -146,16 +146,29 @@ class Sesion {
   String get nombreAlGuardar => _deHoy?.nombre ?? nombreHoy;
   bool get necesitaCarpeta => _deHoy == null && ajustes.anotadas == null;
 
+  /// Hecha con fotos: no tiene una medida en papel.
+  bool get deFotos => _imagenes.isNotEmpty;
+
+  /// Para imprimirla: con sus hojas y márgenes originales, y lo anotado hasta ahora, esté guardado o no.
+  Future<String> pdf(bool notas) async {
+    if (notas && !anotaciones.vacia) return (await File(await _escribir()).copy(_ruta('imprimir.pdf'))).path;
+    await _hacerBase();
+    return _base!;
+  }
+
   Future<String> _escribir() async {
-    if (_base == null) {
-      final b = _ruta('base.pdf');
-      await imagenesAPdf(_imagenes, b);
-      await prepararPdfium(b);
-      _base = b;
-    }
+    await _hacerBase();
     final s = _ruta('salida.pdf');
     await escribirNotas(_base!, s, anotaciones.todos, [for (var i = 0; i < documento.paginas; i++) documento.tamano(i)]);
     return s;
+  }
+
+  Future<void> _hacerBase() async {
+    if (_base != null) return;
+    final b = _ruta('base.pdf');
+    await imagenesAPdf(_imagenes, b);
+    await prepararPdfium(b);
+    _base = b;
   }
 
   /// Guarda en la copia de hoy o, si no la hay, crea una nueva en la carpeta de anotadas.

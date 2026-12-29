@@ -12,8 +12,11 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdfrx/pdfrx.dart';
 
 import 'figuras.dart';
+import 'hojas.dart';
 import 'letra.dart';
 import 'trazos.dart';
+
+part 'hojas_pdf.dart';
 
 /// Cola para PDFium, que no admite dos tareas a la vez: ni al dibujar, ni al abrir, ni al guardar.
 class Cola {

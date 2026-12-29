@@ -38,7 +38,7 @@ import 'movible.dart';
 enum Dedo { automatico, escribe, mueve }
 
 class Visor extends StatefulWidget {
-  const Visor({super.key, required this.inicial, this.sesion, this.ajustes, this.pagina = 0, this.vista = const VistaPartitura(), this.alCambiarPagina, this.alCambiarVista, this.abrirOtra, this.porElFinal = false, this.titulo, this.otraPieza, this.metronomo, this.afinar, this.concierto, this.ir, this.versos, this.editar, this.recargar});
+  const Visor({super.key, required this.inicial, this.sesion, this.ajustes, this.pagina = 0, this.vista = const VistaPartitura(), this.alCambiarPagina, this.alCambiarVista, this.abrirOtra, this.porElFinal = false, this.titulo, this.otraPieza, this.metronomo, this.afinar, this.concierto, this.ir, this.versos, this.editar, this.recargar, this.imprimir});
 
   /// A otro apartado, sin cerrar la partitura.
   final ValueChanged<Apartado>? ir;
@@ -70,6 +70,9 @@ class Visor extends StatefulWidget {
 
   /// Elegir otra partitura sin volver a Inicio (cambia este visor por otro).
   final Future<void> Function()? abrirOtra;
+
+  /// La vista previa para imprimir, por la página que se está viendo.
+  final Future<void> Function(int pagina)? imprimir;
 
   /// Se llega desde la pieza siguiente: se empieza por la última página.
   final bool porElFinal;
@@ -315,6 +318,12 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   Future<void> _abrir() async {
     final otra = widget.abrirOtra;
     if (otra != null && await _puedeSalir('Abrir otra')) await otra();
+  }
+
+  /// Lo que se está escribiendo también cuenta.
+  Future<void> _imprimir() async {
+    _terminarTexto();
+    await widget.imprimir?.call(pagina);
   }
 
   void _avisoCorto(String t) => ScaffoldMessenger.of(context)
@@ -1692,6 +1701,8 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
         _guardar(como: HardwareKeyboard.instance.isShiftPressed);
       } else if (k == LogicalKeyboardKey.keyO) {
         _abrir();
+      } else if (k == LogicalKeyboardKey.keyP) {
+        _imprimir();
       } else {
         return KeyEventResult.ignored;
       }
@@ -2234,6 +2245,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
             if (widget.sesion != null) ...[
               _boton(Icons.save, 'Guardar (Ctrl+S)', anotaciones.sinGuardar || _edicion != null ? _guardar : null),
               if (!estrecha) _boton(Icons.save_as, 'Guardar como… (Ctrl+Mayús+S)', () => _guardar(como: true)),
+              if (!estrecha && widget.imprimir != null) _boton(Icons.print_outlined, 'Imprimir o guardar en PDF (Ctrl+P)', _imprimir),
             ],
             if (estrecha) _masOpciones() else _boton(Icons.info_outline, 'Datos del lápiz', _alternarDatos, activo: _verPanel),
           ],
@@ -2253,6 +2265,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
           for (final (i, t, f, si) in <(IconData, String, VoidCallback, bool)>[
             if (widget.abrirOtra != null) (Icons.folder_open, 'Abrir otra', _abrir, false),
             if (widget.sesion != null) (Icons.save_as, 'Guardar como…', () => _guardar(como: true), false),
+            if (widget.imprimir != null) (Icons.print_outlined, 'Imprimir o guardar en PDF…', _imprimir, false),
             if (widget.metronomo != null) (Icons.av_timer, 'Metrónomo', () => _alternarMenu(_Menu.metronomo), false),
             if (widget.afinar != null) (Icons.speed, 'Afinador', widget.afinar!, false),
             if (!anotar) (Icons.fullscreen, 'Pantalla completa', () => _pantallaCompleta(true), false),

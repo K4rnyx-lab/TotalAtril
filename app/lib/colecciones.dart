@@ -27,7 +27,7 @@ Future<String?> pedirTexto(BuildContext context, String titulo,
             autofocus: true,
             maxLength: 120,
             textCapitalization: TextCapitalization.sentences,
-            decoration: InputDecoration(border: const OutlineInputBorder(), hintText: ayuda, counterText: ''),
+            decoration: InputDecoration(border: const OutlineInputBorder(), hintText: ayuda, helperText: inicial.isEmpty || ayuda.isEmpty ? null : ayuda, counterText: ''),
             onSubmitted: (_) => aceptar(),
           ),
           actions: [
@@ -246,6 +246,7 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
                 ('dos_hojas', 'Duplicar la colección', _copiar),
                 if (c.piezas.isNotEmpty)
                   ('closed_book', 'Exportar a un PDF…', () => widget.abridor.exportar(Navigator.of(context), c)),
+                if (c.piezas.isNotEmpty) ('printer', 'Imprimir…', () => widget.abridor.imprimirColeccion(Navigator.of(context), c)),
                 ('card_index_dividers', 'Ordenar por nombre', _ordenar),
                 ('wastebasket', 'Eliminar la colección', _eliminar),
               ])
@@ -364,6 +365,7 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
                 ('memo', p.nota.isEmpty ? 'Poner una nota' : 'Cambiar la nota', () => _nota(p)),
                 if (widget.abridor.archivos.puedeCompartir)
                   ('outbox_tray', 'Compartir…', () => widget.abridor.compartir(Navigator.of(context), [p.partitura])),
+                ('printer', 'Imprimir…', () => widget.abridor.imprimir(Navigator.of(context), p.partitura)),
                 ('round_pushpin', 'Mostrar ubicación', () => widget.abridor.mostrarUbicacion(Navigator.of(context), p.partitura)),
                 ('wastebasket', 'Quitar de la colección', () => _quitar([p])),
               ])
