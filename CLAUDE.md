@@ -63,3 +63,14 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
 ## Signos musicales
 
 - `sellos_datos.dart` sale de `herramientas/sellos.py` con la fuente Bravura (OFL). Son dibujos, no letras: usan el mismo camino que las figuras, en pantalla y en el PDF. En el archivo van como `"f":"sello.<id>"`; los id no se cambian.
+
+## Saltos, bloqueo de concierto y exportar
+
+- Un salto es una figura (`Forma.saltoAtras/saltoAdelante`) con `destino` (página y punto). Solo salta cuando no se está anotando.
+- El bloqueo (`Abridor.concierto`) sigue puesto de una pieza a otra; se quita con un segundo de dedo quieto en el centro.
+- `exportar.dart`: PDF base hecho a mano con índice, enlaces y marcas (destinos por número de página), al que PDFium añade las hojas. Las anotaciones se vuelven a escribir, para que se puedan cambiar y los saltos apunten a la página nueva.
+
+## Afinador
+
+- `Oido`: McLeod para encontrar la nota y, después, fase de los cuatro primeros armónicos para afinar la medida (como un estroboscopio). Con sonidos de prueba, 0,1 cents o menos en viento; en cuerda grave la inarmonía añade unas décimas.
+- `esfera.dart`: pantalla oscura con tres vistas. Verde hasta el margen elegido (1, 3 o 5 cents), ámbar hasta 15 y rojo desde ahí.

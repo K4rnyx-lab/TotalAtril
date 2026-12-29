@@ -54,6 +54,7 @@ void main() {
     test('oye todas las notas de viento y de cuerda a $hz', () {
       final o = Oido(hz), reloj = Stopwatch();
       var peor = 0.0, veces = 0;
+      final porTimbre = <String, double>{};
       for (final MapEntry(key: n, value: arm) in timbres.entries) {
         final (de, a) = switch (n) { 'cuerda grave' => (28, 64), 'flauta' => (60, 108), 'clarinete' => (50, 94), _ => (52, 84) };
         for (var m = de; m <= a; m++) {
@@ -66,12 +67,14 @@ void main() {
           expect(r, isNotNull, reason: '$n $m');
           final e = cents(r!.hz, f).abs();
           peor = math.max(peor, e);
-          expect(e, lessThan(2.5), reason: '$n $m: ${r.hz} y es $f');
+          porTimbre[n] = math.max(porTimbre[n] ?? 0, e);
+          // La inarmonía de una cuerda gruesa sube de verdad la nota unas décimas.
+          expect(e, lessThan(n == 'cuerda grave' ? 1 : 0.15), reason: '$n $m: ${r.hz} y es $f');
         }
       }
       printOnFailure('peor $peor');
       // ignore: avoid_print
-      print('$hz: peor error ${peor.toStringAsFixed(2)} cents, ${(reloj.elapsedMicroseconds / veces / 1000).toStringAsFixed(1)} ms');
+      print('$hz: $porTimbre peor error ${peor.toStringAsFixed(2)} cents, ${(reloj.elapsedMicroseconds / veces / 1000).toStringAsFixed(1)} ms');
     });
   }
 

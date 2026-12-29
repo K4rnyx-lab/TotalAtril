@@ -165,7 +165,49 @@ class Oido {
     }
     final f = hz / periodo;
     if (f < minimo || f > maximo) return null;
-    return (hz: f, claridad: _nsdf[k].clamp(0, 1).toDouble());
+    return (hz: _afinar(x, media, f), claridad: _nsdf[k].clamp(0, 1).toDouble());
+  }
+
+  /// Afina la medida hasta centésimas de cent, como un estroboscopio: compara la fase de los primeros armónicos en dos
+  /// momentos. Lo que ha girado de más o de menos es el error.
+  double _afinar(Float32List x, double media, double f) {
+    final paso = _n ~/ 4, largo = _n - paso;
+    var mejor = f;
+    for (var vuelta = 0; vuelta < 2; vuelta++) {
+      var suma = 0.0, peso = 0.0;
+      for (var k = 1; k <= 4 && k * mejor < hz * 0.45; k++) {
+        final w = 2 * math.pi * k * mejor / hz;
+        final (r1, i1) = _componente(x, media, 0, largo, w);
+        final (r2, i2) = _componente(x, media, paso, largo, w);
+        // Medidas desde el mismo origen, una nota justa da la misma fase en las dos.
+        final giro = math.atan2(i2 * r1 - r2 * i1, r2 * r1 + i2 * i1);
+        final p = math.sqrt((r1 * r1 + i1 * i1) * (r2 * r2 + i2 * i2));
+        suma += p * giro * hz / (2 * math.pi * paso) / k;
+        peso += p;
+      }
+      if (peso <= 0) return f;
+      mejor += suma / peso;
+    }
+    // Si se va lejos es que no era una nota limpia: vale la primera medida.
+    return (1200 * math.log(mejor / f) / math.ln2).abs() < 8 ? mejor : f;
+  }
+
+  /// La parte de [x] que vibra a [w] radianes por muestra, con una ventana de Hann desde [de].
+  (double, double) _componente(Float32List x, double media, int de, int largo, double w) {
+    final cw = math.cos(w), sw = math.sin(w), v = 2 * math.pi / largo, cv = math.cos(v), sv = math.sin(v);
+    var c = math.cos(w * de), s = -math.sin(w * de), a = 1.0, b = 0.0, re = 0.0, im = 0.0;
+    for (var i = 0; i < largo; i++) {
+      final y = (x[de + i] - media) * (1 - a);
+      re += y * c;
+      im += y * s;
+      final t = c * cw + s * sw;
+      s = s * cw - c * sw;
+      c = t;
+      final u = a * cv - b * sv;
+      b = b * cv + a * sv;
+      a = u;
+    }
+    return (re, im);
   }
 
   /// La cima entre muestras, con una parábola.

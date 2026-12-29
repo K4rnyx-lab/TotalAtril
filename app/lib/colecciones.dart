@@ -242,6 +242,8 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
               for (final (d, x, f) in [
                 ('pencil', 'Cambiar el nombre', _renombrar),
                 ('dos_hojas', 'Duplicar la colección', _copiar),
+                if (c.piezas.isNotEmpty)
+                  ('closed_book', 'Exportar a un PDF…', () => widget.abridor.exportar(Navigator.of(context), c)),
                 ('card_index_dividers', 'Ordenar por nombre', _ordenar),
                 ('wastebasket', 'Eliminar la colección', _eliminar),
               ])

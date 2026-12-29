@@ -27,7 +27,11 @@ enum Forma {
   diminuendo('Regulador disminuyendo'),
 
   /// Un signo musical (ver sellos.dart). No sale entre las figuras.
-  sello('Signo musical');
+  sello('Signo musical'),
+
+  /// Botones que llevan a otro sitio de la partitura. Tampoco salen entre las figuras.
+  saltoAtras('Salto atrás'),
+  saltoAdelante('Salto adelante');
 
   const Forma(this.nombre);
   final String nombre;
@@ -35,7 +39,9 @@ enum Forma {
   /// Va de un punto a otro, no dentro de un recuadro.
   bool get esLinea => this == linea || this == flecha || this == flechaDoble;
 
-  static final dibujables = [...values]..remove(sello);
+  static final dibujables = [for (final f in values) if (!f.esSalto && f != sello) f];
+
+  bool get esSalto => this == saltoAtras || this == saltoAdelante;
 
   /// Se puede rellenar.
   bool get cerrada => switch (this) {
@@ -129,6 +135,16 @@ List<Camino> contorno(Forma f, Offset a, Offset b, double grosor) {
   switch (f) {
     case Forma.sello:
       throw StateError('Los signos tienen sus propios contornos.');
+    case Forma.saltoAtras:
+    case Forma.saltoAdelante:
+      double x(double u) => f == Forma.saltoAtras ? u : 1 - u;
+      return [
+        ...contorno(Forma.elipse, a, b, grosor),
+        // Una flecha que da la vuelta.
+        Camino(p(x(0.72), 0.7))
+          ..curva(p(x(0.86), 0.42), p(x(0.62), 0.3), p(x(0.3), 0.4)),
+        poligono([(x(0.46), 0.24), (x(0.27), 0.41), (x(0.48), 0.56)], cerrado: false),
+      ];
     case Forma.linea:
       return [Camino(a)..recta(b)];
     case Forma.flecha:

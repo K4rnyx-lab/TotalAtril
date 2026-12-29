@@ -55,6 +55,20 @@ Future<List<Trazo>?> leerNotas(String ruta, String limpio) async {
   return [for (final (n, s) in l) ?Trazo.leer(jsonDecode(s), pagina: n)];
 }
 
+/// Añade a [base] todas las hojas de [otros], en orden, y escribe [textos] (página, renglones y tamaño) en las que ya tenía.
+/// [hojasVacias]: las primeras de [base] que sobran.
+Future<void> unirPdf(String base, List<String> otros, String salida, List<(int, List<Renglon>, double)> textos,
+    {int hojasVacias = 0}) async {
+  final lib = Pdfrx.pdfiumModulePath;
+  final letras = <String, Uint8List>{};
+  for (final (_, l, _) in textos) {
+    for (final r in l) {
+      letras[r.$2] ??= Uint8List.sublistView(await rootBundle.load(r.$2));
+    }
+  }
+  await colaPdf.hacer(() => Isolate.run(() => _Pdfium(lib).unir(base, otros, salida, textos, letras, hojasVacias)));
+}
+
 /// Texto, archivo de la fuente y sitio, en puntos de la página desde la esquina de la caja.
 typedef Renglon = (String, String, double, double);
 
@@ -185,6 +199,12 @@ class _Pdfium {
       _l.lookupFunction<Int Function(_P, Pointer<Utf16>), int Function(_P, Pointer<Utf16>)>('FPDFText_SetText');
   late final _colocar = _l.lookupFunction<Void Function(_P, Double, Double, Double, Double, Double, Double),
       void Function(_P, double, double, double, double, double, double)>('FPDFPageObj_Transform');
+  late final _importar = _l.lookupFunction<Int Function(_P, _P, Pointer<Utf8>, Int), int Function(_P, _P, Pointer<Utf8>, int)>(
+      'FPDF_ImportPages');
+  late final _quitarPagina = _l.lookupFunction<Void Function(_P, Int), void Function(_P, int)>('FPDFPage_Delete');
+  late final _alto = _l.lookupFunction<Float Function(_P), double Function(_P)>('FPDF_GetPageHeightF');
+  late final _enPagina = _l.lookupFunction<Void Function(_P, _P), void Function(_P, _P)>('FPDFPage_InsertObject');
+  late final _generar = _l.lookupFunction<Int Function(_P), int Function(_P)>('FPDFPage_GenerateContent');
   late final _guardar = _l.lookupFunction<Int Function(_P, Pointer<_Escritor>, UnsignedLong),
       int Function(_P, Pointer<_Escritor>, int)>('FPDF_SaveAsCopy');
 
@@ -222,15 +242,7 @@ class _Pdfium {
     if (r == 0) throw StateError('No se ha podido guardar una anotación ($que).');
   }
 
-  void escribir(String base, String salida, List<(String, List<Renglon>)> datos, List<(double, double)> tamanos,
-      Map<String, Uint8List> letras) {
-    final porPagina = <int, List<(Trazo, List<Renglon>)>>{};
-    for (final (s, r) in datos) {
-      final t = Trazo.leer(jsonDecode(s))!;
-      (porPagina[t.pagina] ??= []).add((t, r));
-    }
-    final hojas = _conDocumento(base, (doc) {
-      final cargadas = {
+  Map<String, _P> _cargar(_P doc, Map<String, Uint8List> letras) => {
         for (final MapEntry(:key, :value) in letras.entries)
           key: using((a) {
             final m = a<Uint8>(value.length)..asTypedList(value.length).setAll(0, value);
@@ -239,6 +251,56 @@ class _Pdfium {
             return f;
           }),
       };
+
+  void unir(String base, List<String> otros, String salida, List<(int, List<Renglon>, double)> textos,
+      Map<String, Uint8List> letras, int hojasVacias) {
+    final hojas = _conDocumento(base, (doc) {
+      final cargadas = _cargar(doc, letras);
+      final deEsta = <int, List<(List<Renglon>, double)>>{};
+      for (final (n, l, tam) in textos) {
+        (deEsta[n] ??= []).add((l, tam));
+      }
+      for (final MapEntry(key: n, value: l) in deEsta.entries) {
+        _conPagina(doc, n, (p) => using((a) {
+              final alto = _alto(p);
+              for (final (renglones, tam) in l) {
+                for (final (s, f, x, y) in renglones) {
+                  final o = _objetoTexto(doc, cargadas[f]!, tam);
+                  _bien(_ponerTexto(o, s.toNativeUtf16(allocator: a)), 'índice');
+                  _colocar(o, 1, 0, 0, 1, x, alto - y);
+                  _enPagina(p, o);
+                }
+              }
+              _bien(_generar(p), 'índice');
+            }));
+      }
+      cargadas.values.forEach(_soltarLetra);
+      var cuantas = _paginas(doc);
+      for (final r in otros) {
+        cuantas += _conDocumento(r, (otro) {
+          if (_importar(doc, otro, nullptr, _paginas(doc)) == 0) throw const FormatException('No se han podido copiar las hojas de una partitura.');
+          return _paginas(otro);
+        });
+      }
+      for (var i = 0; i < hojasVacias; i++) {
+        _quitarPagina(doc, 0);
+      }
+      _grabar(doc, salida);
+      return cuantas - hojasVacias;
+    });
+    final n = _conDocumento(salida, _paginas);
+    if (n != hojas) throw StateError('El PDF no ha quedado completo ($n/$hojas hojas).');
+  }
+
+  void escribir(String base, String salida, List<(String, List<Renglon>)> datos, List<(double, double)> tamanos,
+      Map<String, Uint8List> letras) {
+    final porPagina = <int, List<(Trazo, List<Renglon>)>>{};
+    for (final (s, r) in datos) {
+      final t = Trazo.leer(jsonDecode(s))!;
+      (porPagina[t.pagina] ??= []).add((t, r));
+    }
+    final hojas = _conDocumento(base, (doc) {
+      final cargadas = _cargar(doc, letras);
       for (final MapEntry(key: n, value: l) in porPagina.entries) {
         _conPagina(doc, n, (p) => using((a) {
               // Del tamaño en que se midieron los trazos al sistema del PDF, con su giro y su recorte.
@@ -400,8 +462,8 @@ class _Pdfium {
     }
     // Un signo va lleno y sin borde, como la letra.
     final sello = t.sello != null;
-    final dentro = sello ? t.color.toARGB32() : t.forma!.cerrada ? t.relleno?.toARGB32() : null;
-    _modo(o, dentro == null ? 0 : sello ? 2 : 1, sello ? 0 : 1);
+    final dentro = sello ? t.color.toARGB32() : t.dentro?.toARGB32();
+    _modo(o, dentro == null ? 0 : sello || t.destino != null ? 2 : 1, sello ? 0 : 1);
     if (dentro != null) _colorDentro(o, dentro >> 16 & 255, dentro >> 8 & 255, dentro & 255, dentro >> 24 & 255);
     _colorLinea(o, r, g, b, al);
     _grosor(o, gordo);

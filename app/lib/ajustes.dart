@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import 'afinacion.dart';
+import 'esfera.dart';
 import 'coleccion.dart';
 import 'metronomo.dart';
 import 'utiles.dart';
@@ -115,6 +116,10 @@ class AjustesMusica {
   /// Las cuerdas que se enseñan (el nombre de [cuerdas]). null: ninguna.
   String? instrumento;
 
+  /// Cómo se ve el afinador, y hasta cuántos cents da por afinada una nota.
+  VistaAfinador vista = VistaAfinador.aguja;
+  double margen = 3;
+
   int timbreNota = 1, octava = 4;
   double volumenNota = 0.6;
   double correccionDb = 0;
@@ -131,6 +136,8 @@ class AjustesMusica {
       ..indice = IndiceAcustico.values.asNameMap()[j['indice']] ?? IndiceAcustico.internacional
       ..transpositor = Transpositor.values.asNameMap()[j['transpositor']] ?? Transpositor.enDo
       ..instrumento = cuerdas.any((c) => c.$1 == j['instrumento']) ? j['instrumento'] as String : null
+      ..vista = VistaAfinador.values.asNameMap()[j['vista']] ?? VistaAfinador.aguja
+      ..margen = const [1.0, 3.0, 5.0].contains(n('margen', 3, 1, 5)) ? n('margen', 3, 1, 5) : 3
       ..timbreNota = n('timbreNota', 1, 0, 2).round()
       ..octava = n('octava', 4, 0, 8).round()
       ..volumenNota = n('volumenNota', 0.6, 0, 1)
@@ -145,6 +152,8 @@ class AjustesMusica {
         'indice': indice.name,
         'transpositor': transpositor.name,
         'instrumento': ?instrumento,
+        'vista': vista.name,
+        'margen': margen,
         'timbreNota': timbreNota,
         'octava': octava,
         'volumenNota': volumenNota,

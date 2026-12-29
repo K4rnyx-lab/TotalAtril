@@ -33,6 +33,7 @@ class PanelUtiles extends StatelessWidget {
     this.sello,
     this.sellosUsados = const [],
     this.alSello,
+    this.alSalto,
     this.fuente = 'normal',
     this.negrita = false,
     this.cursiva = false,
@@ -56,6 +57,7 @@ class PanelUtiles extends StatelessWidget {
   final String? sello;
   final List<String> sellosUsados;
   final ValueChanged<String>? alSello;
+  final VoidCallback? alSalto;
   final ValueChanged<int>? alRelleno;
   final String fuente;
   final bool negrita, cursiva;
@@ -104,6 +106,9 @@ class PanelUtiles extends StatelessWidget {
                   ),
               ]),
             if (sello case final s?) _Sellos(elegido: s, usados: sellosUsados, alElegir: alSello!),
+            if (alSalto case final f?)
+              TextButton.icon(
+                  onPressed: f, icon: const Icon(Icons.repeat), label: const Text('Crear un salto (repetición, coda…)')),
             if (tipo == TipoPanel.texto) ...[
               Wrap(spacing: 6, runSpacing: 2, children: [
                 for (final (id, n) in fuentes)

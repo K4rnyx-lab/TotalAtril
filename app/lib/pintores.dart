@@ -105,7 +105,7 @@ class PintorTrazos extends CustomPainter {
         c.drawPath(r, Paint()..color = t.color);
         return;
       }
-      if (t.relleno case final x? when t.forma!.cerrada) c.drawPath(r, Paint()..color = x);
+      if (t.dentro case final x?) c.drawPath(r, Paint()..color = x);
       c.drawPath(r, p..strokeWidth = t.grosor * escala);
       return;
     }
@@ -176,4 +176,28 @@ class PintorSeleccion extends CustomPainter {
 
   @override
   bool shouldRepaint(PintorSeleccion old) => true;
+}
+
+/// El aro que enseña dónde se ha saltado.
+class PintorAro extends CustomPainter {
+  PintorAro(this.l, this.punto, this.v, this.color) : super(repaint: l);
+  final Lienzo l;
+  final Offset punto;
+
+  /// De 0 a 1.
+  final double v;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (l.encaje == null) return;
+    final p = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 5
+      ..color = color.withValues(alpha: (1 - v) * 0.9);
+    canvas.drawCircle(l.aPantalla(punto), 60 - 34 * Curves.easeOut.transform((v * 2).clamp(0, 1)), p);
+  }
+
+  @override
+  bool shouldRepaint(PintorAro o) => o.v != v || o.punto != punto;
 }

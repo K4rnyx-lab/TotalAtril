@@ -40,6 +40,13 @@ class Carpeta extends Falsos {
 class CarpetaConPdf extends Carpeta {
   @override
   Future<String> preparar(String id) async => File('assets/ejemplo.pdf').absolute.path;
+
+  (String, String, int)? exportado;
+  Elemento? destino;
+  @override
+  Future<Elemento?> elegirDestino(String nombre, {String? desde}) async => destino ?? Elemento('$usb/document/$nombre', nombre);
+  @override
+  Future<void> sobrescribir(String ruta, String id) async => exportado = (ruta, id, File(ruta).lengthSync());
 }
 
 Finder casilla(String nombre) =>
@@ -57,6 +64,50 @@ void main() {
       }
     }
   });
+
+  testWidgets('exportar desde el menú', (t) async {
+    final a = Ajustes()
+      ..colecciones.add(Coleccion('Fin: ¿sí?', [
+        for (final n in ['Uno', 'Dos']) Pieza(Reciente(['$usb/document/$n'], '$n.pdf')),
+      ]));
+    final f = CarpetaConPdf();
+    await poner(t, f, a, const Size(360, 780));
+    await t.ensureVisible(find.text('Fin: ¿sí?'));
+    await t.pump();
+    await t.tap(find.text('Fin: ¿sí?'));
+    await esperar(t);
+    Future<void> exportar() async {
+      await t.tap(find.byTooltip('Más opciones'));
+      await esperar(t);
+      await t.tap(find.text('Exportar a un PDF…'));
+      await esperar(t);
+    }
+
+    await exportar();
+    await foto(t, 'c-exportar');
+    await t.tap(find.text('Exportar'));
+    await hastaVer(t, find.textContaining('Guardada como'));
+    final (ruta, id, bytes) = f.exportado!;
+    expect(id, '$usb/document/Fin- ¿sí-.pdf');
+    expect(bytes, greaterThan(20000));
+    await esperar(t);
+    expect(File(ruta).existsSync(), isFalse); // no deja restos
+    // El aviso se va solo. Y nunca encima de una partitura de la colección.
+    await t.pumpAndSettle(const Duration(seconds: 7));
+    expect(find.text('Abrir'), findsNothing);
+    f
+      ..exportado = null
+      ..destino = const Elemento('$usb/document/Uno', 'Uno.pdf');
+    await exportar();
+    await t.tap(find.text('Exportar'));
+    await hastaVer(t, find.textContaining('es una de las partituras'));
+    expect(f.exportado, isNull);
+    // Si falta una, se dice cuál antes de empezar.
+    await t.pumpAndSettle(const Duration(seconds: 5));
+    f.faltan.add('$usb/document/Dos');
+    await exportar();
+    expect(find.textContaining('No se encuentra «Dos.pdf»'), findsOneWidget);
+  }, skip: lib == null);
 
   List<String> orden(WidgetTester t) {
     final l = [

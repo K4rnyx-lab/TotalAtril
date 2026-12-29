@@ -11,6 +11,12 @@ Future<void> cargarFuentes() async {
     final n = f.uri.pathSegments.last.split('-').first;
     (l[n] ??= FontLoader('TA $n')).addFont(Future.value(ByteData.sublistView(Uint8List.fromList(f.readAsBytesSync()))));
   }
+  // Las de las pantallas.
+  if (Platform.environment['FUENTES'] case final f?) {
+    for (final (n, a) in [('Roboto', 'Roboto-Regular.ttf'), ('MaterialIcons', 'MaterialIcons-Regular.otf')]) {
+      l[n] = FontLoader(n)..addFont(Future.value(ByteData.sublistView(File('$f/$a').readAsBytesSync())));
+    }
+  }
   for (final x in l.values) {
     await x.load();
   }

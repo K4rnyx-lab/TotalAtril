@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'ajustes.dart';
 import 'archivos.dart';
 import 'coleccion.dart';
+import 'exportar.dart';
+import 'notas_pdf.dart';
 import 'dibujo.dart';
 import 'documento.dart';
 import 'recuperacion.dart';
@@ -39,6 +41,9 @@ class Abridor {
     m.pulso = metronomo.pulso;
     ajustes.musicaCambiada();
   }
+
+  /// Bloqueo de concierto: sigue puesto al pasar de una pieza a otra, hasta salir de la partitura.
+  final concierto = ValueNotifier(false);
 
   /// La pantalla no se apaga mientras se lee o se afina.
   void mirando(bool si) {
@@ -128,6 +133,94 @@ class Abridor {
     } finally {
       _ocupado = false;
     }
+  }
+
+  /// Una colección entera en un solo PDF, para guardarlo donde se quiera.
+  Future<void> exportar(NavigatorState nav, Coleccion c) async {
+    if (_ocupado || c.piezas.isEmpty) return;
+    _ocupado = true;
+    Directory? tmp;
+    try {
+      final copias = <Reciente, Copia>{}, faltan = <String>{};
+      for (final p in c.piezas) {
+        final r = p.partitura, x = ajustes.copiaDe(r);
+        if (x != null && x.id != r.ids.first && await archivos.existe(x.id)) copias[r] = x;
+        for (final id in r.ids) {
+          if (copias[r] == null && !await archivos.existe(id)) faltan.add(r.nombre);
+        }
+      }
+      if (!nav.mounted) return;
+      if (faltan.isNotEmpty) {
+        return _aviso(nav, 'No se puede exportar', FormatException('No se encuentra ${faltan.map((n) => '«$n»').join(', ')}.'));
+      }
+      final v = await _comoExportar(nav, c);
+      if (v == null) return;
+      final (indice, notas) = v;
+      final sale = await _conEspera(nav, 'Preparando el PDF…', () async {
+        final d = tmp = await Directory.systemTemp.createTemp('atril');
+        return exportarColeccion(archivos, c, notas ? copias : const {}, d, conIndice: indice, conNotas: notas);
+      });
+      if (sale == null || !nav.mounted) return;
+      final e = await archivos.elegirDestino('${c.nombre.replaceAll(RegExp(r'[/\\:*?"<>|]'), '-')}.pdf', desde: ajustes.anotadas?.id);
+      if (e == null) return;
+      if (c.piezas.any((p) => p.partitura.ids.any((x) => mismoArchivo(x, e.id)) || copias[p.partitura]?.id == e.id)) {
+        throw const FormatException('Ese archivo es una de las partituras de la colección. Elige otro nombre.');
+      }
+      await archivos.sobrescribir(sale, e.id);
+      if (!nav.mounted) return;
+      final avisos = ScaffoldMessenger.of(nav.context)..clearSnackBars();
+      avisos.showSnackBar(SnackBar(
+        duration: const Duration(seconds: 6),
+        // Con SnackBarAction, el Flutter de Windows no lo quita nunca.
+        content: Row(children: [
+          Expanded(child: Text('Guardada como «${e.nombre}»')),
+          FilledButton(
+              onPressed: () {
+                avisos.hideCurrentSnackBar();
+                unawaited(abrir(nav, Reciente([e.id], e.nombre)));
+              },
+              child: const Text('Abrir')),
+        ]),
+      ));
+    } catch (e) {
+      _aviso(nav, 'No se ha podido exportar', e);
+    } finally {
+      _ocupado = false;
+      if (tmp case final d?) unawaited(colaPdf.hacer(() => d.delete(recursive: true)).then((_) {}, onError: (_) {}));
+    }
+  }
+
+  /// (con índice, con anotaciones), o null si se cancela.
+  Future<(bool, bool)?> _comoExportar(NavigatorState nav, Coleccion c) {
+    var indice = true, notas = true;
+    return showDialog<(bool, bool)>(
+      context: nav.context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, pon) => AlertDialog(
+          title: const Text('Exportar a un PDF'),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Las partituras de «${c.nombre}», en su orden, en un solo archivo. Las tuyas no cambian.'),
+            const SizedBox(height: 8),
+            for (final (x, s, v, f) in [
+              ('Índice al principio', 'Tocando un título se va a la pieza.', indice, (bool v) => indice = v),
+              ('Con mis anotaciones', 'Las guardadas en las copias anotadas.', notas, (bool v) => notas = v),
+            ])
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: Text(x),
+                subtitle: Text(s),
+                value: v,
+                onChanged: (v) => pon(() => f(v!)),
+              ),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancelar')),
+            FilledButton(onPressed: () => Navigator.pop(d, (indice, notas)), child: const Text('Exportar')),
+          ],
+        ),
+      ),
+    );
   }
 
   /// Dónde está un archivo o una carpeta, y su copia anotada si la tiene.
@@ -313,6 +406,7 @@ class Abridor {
         alCambiarPagina: r == null ? null : (p, n) => ajustes.pagina(r, p, n),
         abrirOtra: () => elegir(nav, cambiar: true),
         metronomo: metronomo,
+        concierto: concierto,
         afinar: () => musica(nav, Util.afinador),
       ),
     );
@@ -322,7 +416,10 @@ class Abridor {
     // Al cambiar de partitura, el visor nuevo se abre antes de cerrar el otro.
     unawaited(ruta.popped.then((_) {
       mirando(false);
-      if (--_lectores == 0) metronomo.ponerDe(null, ajustes.musica.pulso);
+      if (--_lectores == 0) {
+        metronomo.ponerDe(null, ajustes.musica.pulso);
+        concierto.value = false;
+      }
     }));
     unawaited(cambiar ? nav.pushReplacement(ruta) : nav.push(ruta));
   }
@@ -380,5 +477,7 @@ String motivo(Object e) => switch (e) {
 void avisar(NavigatorState nav, String que, Object e) {
   debugPrint('$que: $e');
   if (!nav.mounted) return;
-  ScaffoldMessenger.of(nav.context).showSnackBar(SnackBar(content: Text('$que. ${motivo(e)}')));
+  ScaffoldMessenger.of(nav.context)
+    ..clearSnackBars()
+    ..showSnackBar(SnackBar(content: Text('$que. ${motivo(e)}')));
 }

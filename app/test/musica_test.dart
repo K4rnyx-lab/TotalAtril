@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:totalatril/afinacion.dart';
 import 'package:totalatril/ajustes.dart';
+import 'package:totalatril/esfera.dart';
 import 'package:totalatril/metronomo.dart';
 import 'package:totalatril/sonido.dart';
 import 'package:totalatril/visor.dart';
@@ -65,6 +66,7 @@ void main() {
         ('Roboto', '$f/Roboto-Regular.ttf'),
         ('MaterialIcons', '$f/MaterialIcons-Regular.otf'),
         ('TA simbolos', 'assets/fuentes/simbolos-R.ttf'),
+        ('TA normal', 'assets/fuentes/normal-R.ttf'),
       ]) {
         await (FontLoader(n)..addFont(Future.value(ByteData.sublistView(File(a).readAsBytesSync())))).load();
       }
@@ -170,10 +172,32 @@ void main() {
       await t.tap(find.byIcon(Icons.speed));
       await esperar(t);
       expect(s.oye, isTrue);
-      expect(find.textContaining('está alta'), findsOneWidget);
-      expect(find.textContaining('+20 centésimas'), findsOneWidget);
+      await t.pump(const Duration(milliseconds: 600));
+      expect(find.textContaining('Está alta'), findsOneWidget);
+      expect(find.text('+19,6 cents'), findsOneWidget);
       expect(find.text('A4'), findsOneWidget);
       await foto(t, 'm-afinador-$n');
+      s.tono = 440 * 1.0046; // 8 cents
+      await esperar(t);
+      await t.pump(const Duration(milliseconds: 600));
+      await tocar(find.text('Luces'));
+      await esperar(t);
+      await foto(t, 'm-luces-$n');
+      s.tono = 440.1;
+      await esperar(t);
+      await esperar(t);
+      expect(find.text('Afinada'), findsOneWidget);
+      await foto(t, 'm-luces2-$n');
+      await tocar(find.text('Estrobo'));
+      await esperar(t);
+      await foto(t, 'm-estrobo-$n');
+      expect(a.musica.vista, VistaAfinador.estrobo);
+      await tocar(find.text('Aguja'));
+      await esperar(t);
+      await foto(t, 'm-aguja2-$n');
+      s.tono = 445;
+      await esperar(t);
+      await esperar(t);
       await tocar(find.text('Usar lo que suena'));
       expect(a.musica.la, closeTo(445, 0.1));
       await esperar(t);

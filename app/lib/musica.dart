@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'abridor.dart';
 import 'afinacion.dart';
 import 'ajustes.dart';
+import 'esfera.dart';
 import 'panel_metronomo.dart';
 import 'sonido.dart';
 
@@ -358,41 +359,61 @@ class _AfinadorState extends State<_Afinador> with _Escucha {
   @override
   Widget build(BuildContext context) {
     if (aviso() case final w?) return w;
-    final m = widget.ajustes.musica, t = Theme.of(context), c = t.colorScheme;
+    final m = widget.ajustes.musica;
     return ListenableBuilder(
       listenable: widget.ajustes,
       builder: (context, _) {
         final f = _hz;
         final r = f == null ? null : notaDe(f, m.la);
         final cents = r?.cents ?? 0;
-        final justa = r != null && cents.abs() <= 5;
-        final verde = t.brightness == Brightness.dark ? const Color(0xff6fd08c) : const Color(0xff1b7f3b);
         // El La que habría que poner para que esta nota estuviera justa.
         final suLa = f == null ? null : f / r!.nota.hz(1);
         final escrita = r == null || m.transpositor == Transpositor.enDo ? null : NotaMusical(r.nota.midi + m.transpositor.semitonos);
-        return SizedBox(
-          width: 520,
+        final pantalla = PantallaAfinador(
+              nota: r?.nota,
+              cents: r?.cents,
+              margen: m.margen,
+              vista: m.vista,
+              indice: m.indice,
+              pie: switch (zonaDe(r?.cents, m.margen)) {
+                Zona.nada => 'Toca una nota',
+                Zona.justa => 'Afinada',
+                _ => cents > 0 ? 'Está alta: bájala' : 'Está baja: súbela',
+              },
+            );
+        // Con el móvil tumbado, la pantalla a un lado y lo demás al otro.
+        final z = MediaQuery.sizeOf(context), tumbado = z.height < 560 && z.width > 640;
+        final mandos = SizedBox(
+          width: 620,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            _NombreNota(r?.nota, m.indice, color: justa ? verde : null),
-            const SizedBox(height: 8),
-            SizedBox(
-              height: 130,
-              width: 340,
-              child: CustomPaint(
-                painter: _Esfera(r == null ? null : cents, letra: t.textTheme.bodySmall!, linea: c.onSurface, tenue: c.outline, justa: verde, aguja: justa ? verde : c.primary),
+            if (!tumbado) ...[
+              pantalla,
+              const SizedBox(height: 10),
+            ],
+            Wrap(spacing: 16, runSpacing: 8, alignment: WrapAlignment.center, children: [
+              SegmentedButton<VistaAfinador>(
+                showSelectedIcon: false,
+                segments: [for (final v in VistaAfinador.values) ButtonSegment(value: v, label: Text(v.nombre))],
+                selected: {m.vista},
+                onSelectionChanged: (v) {
+                  m.vista = v.single;
+                  widget.ajustes.musicaCambiada();
+                },
               ),
-            ),
-            Text(
-              r == null
-                  ? 'Toca una nota'
-                  : justa
-                      ? 'Afinada (${_signo(cents)})'
-                      : '${_signo(cents)}: ${cents > 0 ? 'está alta, bájala' : 'está baja, súbela'}',
-              style: t.textTheme.titleMedium?.copyWith(color: justa ? verde : null),
-              textAlign: TextAlign.center,
-            ),
+              SizedBox(
+                width: 250,
+                child: listaConTitulo<double>('Verde hasta', m.margen, const [
+                  (1.0, '±1 cent (muy exacto)'),
+                  (3.0, '±3 cents (normal)'),
+                  (5.0, '±5 cents (fácil)'),
+                ], (v) {
+                  m.margen = v;
+                  widget.ajustes.musicaCambiada();
+                }),
+              ),
+            ]),
             const SizedBox(height: 4),
-            Text(r == null ? ' ' : '${numero(f!)} Hz. Con el La a ${numero(suLa!)} estaría justa.', textAlign: TextAlign.center),
+            Text(r == null ? ' ' : '${numero(f!, 2)} Hz. Con el La a ${numero(suLa!)} estaría justa.', textAlign: TextAlign.center),
             if (escrita != null) Text('En tu partitura se lee ${escrita.castellano} (${escrita.cifrado}).'),
             const Divider(height: 24),
             Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, alignment: WrapAlignment.center, children: [
@@ -422,61 +443,20 @@ class _AfinadorState extends State<_Afinador> with _Escucha {
             _Indice(widget.ajustes),
           ]),
         );
+        if (!tumbado) return mandos;
+        return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(
+            flex: 6,
+            child: SizedBox(
+              height: math.max(160, z.height - MediaQuery.paddingOf(context).vertical - 80),
+              child: FittedBox(child: SizedBox(width: 400, child: Padding(padding: const EdgeInsets.all(8), child: pantalla))),
+            ),
+          ),
+          Expanded(flex: 5, child: mandos),
+        ]);
       },
     );
   }
-
-  static String _signo(double c) {
-    final n = c.round();
-    return '${n > 0 ? '+' : n < 0 ? '−' : ''}${n.abs()} ${n.abs() == 1 ? 'centésima' : 'centésimas'}';
-  }
-}
-
-/// La esfera, de -50 a +50 centésimas de semitono.
-class _Esfera extends CustomPainter {
-  _Esfera(this.cents, {required this.letra, required this.linea, required this.tenue, required this.justa, required this.aguja});
-  final double? cents;
-  final TextStyle letra;
-  final Color linea, tenue, justa, aguja;
-
-  @override
-  void paint(Canvas canvas, Size s) {
-    final centro = Offset(s.width / 2, s.height + 34), radio = s.height + 14;
-    Offset en(double c, double r) {
-      final a = -math.pi / 2 + c / 50 * 0.92;
-      return centro + Offset(math.cos(a), math.sin(a)) * r;
-    }
-
-    canvas.drawArc(Rect.fromCircle(center: centro, radius: radio - 7), -math.pi / 2 - 0.092, 0.184, false,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 14
-          ..color = justa.withValues(alpha: 0.35));
-    for (var c = -50; c <= 50; c += 5) {
-      final grande = c % 10 == 0;
-      canvas.drawLine(en(c.toDouble(), radio), en(c.toDouble(), radio - (grande ? 14 : 8)),
-          Paint()
-            ..strokeWidth = grande ? 2 : 1.2
-            ..color = grande ? linea : tenue);
-      if (c % 25 == 0 || c == 0) {
-        final t = TextPainter(
-            text: TextSpan(text: c > 0 ? '+$c' : '$c'.replaceAll('-', '−'), style: letra),
-            textDirection: TextDirection.ltr)
-          ..layout();
-        t.paint(canvas, en(c.toDouble(), radio - 27) - Offset(t.width / 2, t.height / 2));
-      }
-    }
-    if (cents case final c?) {
-      canvas.drawLine(en(c, 46), en(c, radio - 2),
-          Paint()
-            ..strokeWidth = 4
-            ..strokeCap = StrokeCap.round
-            ..color = aguja);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_Esfera o) => o.cents != cents || o.aguja != aguja || o.linea != linea;
 }
 
 // ---- Notas de referencia ----------------------------------------------------

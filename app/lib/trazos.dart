@@ -14,6 +14,7 @@ class Trazo {
     this.forma,
     this.relleno,
     this.sello,
+    this.destino,
     this.texto,
     this.fuente = 'normal',
     this.negrita = false,
@@ -41,6 +42,12 @@ class Trazo {
 
   /// Si es un signo musical ([forma] es sello). El grosor es entonces el espacio del pentagrama.
   final String? sello;
+
+  /// Si es un salto: la página a la que lleva y el punto de ella.
+  final (int, Offset)? destino;
+
+  /// El relleno con el que se dibuja. Los saltos van sobre blanco, para que se vean encima de la música.
+  Color? get dentro => destino != null ? const Color(0xe6ffffff) : (forma?.cerrada ?? false) ? relleno : null;
 
   /// Si es una caja de texto. Entonces hay un solo punto: su esquina de arriba a la izquierda.
   final String? texto;
@@ -77,6 +84,7 @@ class Trazo {
       forma: forma ?? this.forma,
       relleno: sinRelleno ? null : relleno ?? this.relleno,
       sello: sello ?? this.sello,
+      destino: destino,
       texto: texto ?? this.texto,
       fuente: fuente ?? this.fuente,
       negrita: negrita ?? this.negrita,
@@ -118,6 +126,15 @@ class Trazo {
     return t;
   }
 
+  /// El mismo en otra página de otro PDF, donde su documento ocupa [paginas] páginas a partir de [desde].
+  Trazo enPagina(int n, int desde, int paginas) {
+    final j = json();
+    if (destino case final d?) j['d'] = [d.$1.clamp(0, paginas - 1) + desde, d.$2.dx, d.$2.dy];
+    // Con identidad propia: la misma pieza puede estar dos veces.
+    j['i'] = Trazo(pagina: 0, color: color, grosor: 1).id;
+    return Trazo.leer(j, pagina: n)!;
+  }
+
   void anadir(Offset p, double presion) {
     puntos.add(p);
     presiones.add(presion);
@@ -139,6 +156,7 @@ class Trazo {
       'g': (grosor * escala * 1000).round() / 1000,
       if (marcador) 'm': 1,
       if (forma case final f?) 'f': sello == null ? f.name : 'sello.$sello',
+      if (destino case final d?) 'd': [d.$1, r(d.$2.dx * escala), r(d.$2.dy * escala)],
       if (relleno case final r?) 'r': r.toARGB32(),
       if (texto case final t?) ...{
         't': t,
@@ -164,6 +182,11 @@ class Trazo {
       final forma = j['f'] == null ? null : sello != null ? Forma.sello : Forma.values.asNameMap()[j['f']];
       if (forma == Forma.sello && sello == null) return null;
       if (j['f'] != null && (forma == null || p.length != 6)) return null;
+      final destino = switch (j['d']) {
+        [final int n, final num x, final num y] => (n, Offset(x.toDouble(), y.toDouble())),
+        _ => null,
+      };
+      if ((forma?.esSalto ?? false) != (destino != null)) return null;
       double num0(Object? x) => x is num ? x.toDouble() : 0;
       final t = Trazo(
         pagina: pagina ?? n,
@@ -173,6 +196,7 @@ class Trazo {
         forma: forma,
         relleno: j['r'] is int ? Color(j['r'] as int) : null,
         sello: sello,
+        destino: destino,
         texto: j['t'] is String ? j['t'] as String : null,
         fuente: j['l'] is String ? j['l'] as String : 'normal',
         negrita: j['b'] == 1,
@@ -198,7 +222,7 @@ class Trazo {
     if (forma != null) {
       for (final c in contornos) {
         final l = c.puntos;
-        if (relleno != null && c.cerrado && (Path()..addPolygon(l, true)).contains(p)) return true;
+        if ((dentro != null || sello != null) && c.cerrado && (Path()..addPolygon(l, true)).contains(p)) return true;
         if (_cerca(l, e, q, radio)) return true;
       }
       return false;
