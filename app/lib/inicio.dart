@@ -216,6 +216,7 @@ class _InicioState extends State<Inicio> {
       _tarjeta('open_book', 'Abrir partitura', 'Un PDF, o varias fotos que formen una partitura.',
           () => widget.abridor.elegir(nav)),
       _tarjeta('open_file_folder', 'Abrir carpeta', 'Recorre una carpeta, una tarjeta o un pendrive.', _elegirCarpeta),
+      _tarjeta('mantelpiece_clock', 'Para tocar', 'Metrónomo, afinador, notas y decibelios.', () => widget.abridor.musica(nav)),
       _tarjeta('musical_notes', 'Ejemplo', 'Una partitura inventada para probar.', () => widget.abridor.ejemplo(nav)),
     ];
     return ancho

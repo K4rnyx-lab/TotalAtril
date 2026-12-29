@@ -11,18 +11,44 @@ import 'dibujo.dart';
 import 'documento.dart';
 import 'recuperacion.dart';
 import 'sesion.dart';
+import 'metronomo.dart';
+import 'musica.dart';
 import 'visor.dart';
 
 /// Abre partituras desde Inicio, desde una carpeta o desde el propio visor, y las anota en los recientes.
 class Abridor {
-  Abridor(this.archivos, this.ajustes, this.recuperacion);
+  Abridor(this.archivos, this.ajustes, this.recuperacion) {
+    metronomo.alCambiar = _pulsoCambiado;
+  }
 
   /// Donde se apuntan los cambios sin guardar.
   final Directory recuperacion;
   final Archivos archivos;
   final Ajustes ajustes;
   bool _ocupado = false;
-  int _abiertos = 0;
+
+  /// El metrónomo de toda la app. Cada partitura guarda su tempo.
+  late final metronomo = Metronomo(
+      pulso: ajustes.musica.pulso, timbre: ajustes.musica.timbreMetronomo, volumen: ajustes.musica.volumenMetronomo);
+
+  void _pulsoCambiado() {
+    final m = ajustes.musica
+      ..timbreMetronomo = metronomo.timbre
+      ..volumenMetronomo = metronomo.volumen;
+    if (metronomo.de case final r?) return ajustes.ponerPulso(r, metronomo.pulso);
+    m.pulso = metronomo.pulso;
+    ajustes.musicaCambiada();
+  }
+
+  /// La pantalla no se apaga mientras se lee o se afina.
+  void mirando(bool si) {
+    _abiertos += si ? 1 : -1;
+    if (_abiertos == (si ? 1 : 0)) unawaited(archivos.pantallaEncendida(si));
+  }
+
+  Future<void> musica(NavigatorState nav, [Util inicial = Util.metronomo]) =>
+      nav.push(MaterialPageRoute<void>(builder: (_) => PantallaMusica(abridor: this, inicial: inicial)));
+  int _abiertos = 0, _lectores = 0;
 
   Future<void> elegir(NavigatorState nav, {String? desde, bool cambiar = false}) async {
     try {
@@ -286,13 +312,17 @@ class Abridor {
         alCambiarVista: r == null ? null : (v) => ajustes.ponerVista(r, v),
         alCambiarPagina: r == null ? null : (p, n) => ajustes.pagina(r, p, n),
         abrirOtra: () => elegir(nav, cambiar: true),
+        metronomo: metronomo,
+        afinar: () => musica(nav, Util.afinador),
       ),
     );
-    unawaited(archivos.pantallaEncendida(true));
-    _abiertos++;
+    mirando(true);
+    _lectores++;
+    metronomo.ponerDe(r?.clave, ajustes.pulsoDe(r));
     // Al cambiar de partitura, el visor nuevo se abre antes de cerrar el otro.
     unawaited(ruta.popped.then((_) {
-      if (--_abiertos == 0) unawaited(archivos.pantallaEncendida(false));
+      mirando(false);
+      if (--_lectores == 0) metronomo.ponerDe(null, ajustes.musica.pulso);
     }));
     unawaited(cambiar ? nav.pushReplacement(ruta) : nav.push(ruta));
   }
@@ -341,13 +371,14 @@ class Abridor {
 }
 
 /// El motivo en palabras normales, sin la clase del error.
+String motivo(Object e) => switch (e) {
+      PlatformException(:final message?) => message,
+      FormatException(:final message) => message,
+      _ => '$e',
+    };
+
 void avisar(NavigatorState nav, String que, Object e) {
   debugPrint('$que: $e');
   if (!nav.mounted) return;
-  final motivo = switch (e) {
-    PlatformException(:final message?) => message,
-    FormatException(:final message) => message,
-    _ => '$e',
-  };
-  ScaffoldMessenger.of(nav.context).showSnackBar(SnackBar(content: Text('$que. $motivo')));
+  ScaffoldMessenger.of(nav.context).showSnackBar(SnackBar(content: Text('$que. ${motivo(e)}')));
 }

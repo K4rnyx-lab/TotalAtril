@@ -286,7 +286,7 @@ void main() {
     await t.tap(casilla('Vals 2.pdf'));
     await t.pump();
     await foto(t, 'c-grande');
-    await t.ensureVisible(find.byTooltip('Opciones de Vals 2.pdf'));
+    await t.scrollUntilVisible(find.byTooltip('Opciones de Vals 2.pdf'), 80, scrollable: find.byType(Scrollable).last);
     await t.pump();
     await t.tap(find.byTooltip('Opciones de Vals 2.pdf'));
     await esperar(t);

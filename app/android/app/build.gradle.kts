@@ -33,6 +33,13 @@ android {
         }
     }
 
+    // El motor de sonido.
+    externalNativeBuild {
+        cmake {
+            path = file("../../nativo/CMakeLists.txt")
+        }
+    }
+
     buildTypes {
         release {
             // Firma de depuración: solo para las APK de prueba.

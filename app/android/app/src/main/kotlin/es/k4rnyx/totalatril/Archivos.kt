@@ -1,9 +1,11 @@
 package es.k4rnyx.totalatril
 
+import android.Manifest
 import android.app.Activity
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -83,6 +85,7 @@ class Archivos(private val actividad: Activity) {
             "existe" -> enSegundoPlano(resultado) { existe(Uri.parse(id)) }
             "soltar" -> resultado.success(soltar(Uri.parse(id)))
             "unidades" -> enSegundoPlano(resultado) { unidades() }
+            "microfono" -> pedirMicro(resultado)
             "expulsar" -> resultado.success(abrirAjustes())
             "pantallaEncendida" -> {
                 val f = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
@@ -260,6 +263,30 @@ class Archivos(private val actividad: Activity) {
         }
     }
 
+    // ---- Micrófono ------------------------------------------------------------
+
+    private var pideMicro: MethodChannel.Result? = null
+
+    /** true si se puede usar: hasta Android 5 se concede al instalar; después se pregunta. */
+    private fun pedirMicro(resultado: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < 23 ||
+            actividad.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        ) {
+            resultado.success(true)
+            return
+        }
+        pideMicro?.success(false)
+        pideMicro = resultado
+        actividad.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), PEDIR_MICRO)
+    }
+
+    fun alPermiso(codigo: Int, dados: IntArray): Boolean {
+        if (codigo != PEDIR_MICRO) return false
+        pideMicro?.success(dados.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+        pideMicro = null
+        return true
+    }
+
     // ---- Compartir y ver dónde está -------------------------------------------
 
     /** El menú de compartir de Android: Bluetooth, correo, WhatsApp, Drive… Se envían copias de la caché. */
@@ -428,6 +455,7 @@ class Archivos(private val actividad: Activity) {
         const val PEDIR_ARCHIVOS = 4101
         const val PEDIR_CARPETA = 4102
         const val PEDIR_DESTINO = 4103
+        const val PEDIR_MICRO = 7104
         const val PDF = "application/pdf"
         const val LEER_Y_ESCRIBIR = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
     }

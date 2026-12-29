@@ -52,3 +52,10 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
 ## Compartir
 
 - Se comparte con el menú de Android (`enviar` en `Archivos.kt`) una copia de la caché, por `FileProvider`: nunca la dirección del original. En Windows aún no está.
+
+## Sonido (metrónomo, afinador, notas, decibelios)
+
+- El motor es `app/nativo/sonido.cpp` con miniaudio (dominio público, copia en `app/nativo/miniaudio.h`): el mismo para Android y Windows. Se compila solo con Gradle y CMake. En Windows aún no se ha probado.
+- En Dart: `sonido.dart` (enlace y clase para sustituirla en pruebas), `afinacion.dart` (notas, detección de altura y sonómetro), `metronomo.dart`, `panel_metronomo.dart` y `musica.dart` (pantalla).
+- El hilo de audio solo lee valores atómicos: nunca reservar memoria ni esperar en él.
+- Hay dos índices acústicos: internacional (La 4 = 440) y franco-belga (La 3 = 440, sin octava 0). El cifrado va siempre en el internacional.

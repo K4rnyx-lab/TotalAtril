@@ -4,7 +4,9 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import 'afinacion.dart';
 import 'coleccion.dart';
+import 'metronomo.dart';
 import 'utiles.dart';
 import 'vista.dart';
 
@@ -98,6 +100,58 @@ enum Papel {
       };
 }
 
+/// Lo elegido en el metrónomo, el afinador, las notas y los decibelios.
+class AjustesMusica {
+  Pulso pulso = const Pulso();
+  int timbreMetronomo = 0;
+  double volumenMetronomo = 1;
+
+  /// El La de referencia, en hercios.
+  static const laMinimo = 390.0, laMaximo = 470.0;
+  double la = 440;
+  IndiceAcustico indice = IndiceAcustico.internacional;
+  Transpositor transpositor = Transpositor.enDo;
+
+  /// Las cuerdas que se enseñan (el nombre de [cuerdas]). null: ninguna.
+  String? instrumento;
+
+  int timbreNota = 1, octava = 4;
+  double volumenNota = 0.6;
+  double correccionDb = 0;
+
+  static AjustesMusica leer(Object? j) {
+    final m = AjustesMusica();
+    if (j is! Map) return m;
+    double n(String k, double x, double a, double b) => j[k] is num ? (j[k] as num).toDouble().clamp(a, b) : x;
+    return m
+      ..pulso = Pulso.leer(j['pulso']) ?? const Pulso()
+      ..timbreMetronomo = n('timbreMetronomo', 0, 0, 2).round()
+      ..volumenMetronomo = n('volumenMetronomo', 1, 0, 1)
+      ..la = n('la', 440, laMinimo, laMaximo)
+      ..indice = IndiceAcustico.values.asNameMap()[j['indice']] ?? IndiceAcustico.internacional
+      ..transpositor = Transpositor.values.asNameMap()[j['transpositor']] ?? Transpositor.enDo
+      ..instrumento = cuerdas.any((c) => c.$1 == j['instrumento']) ? j['instrumento'] as String : null
+      ..timbreNota = n('timbreNota', 1, 0, 2).round()
+      ..octava = n('octava', 4, 0, 8).round()
+      ..volumenNota = n('volumenNota', 0.6, 0, 1)
+      ..correccionDb = n('correccionDb', 0, -30, 30);
+  }
+
+  Map<String, Object?> get json => {
+        'pulso': pulso.json,
+        'timbreMetronomo': timbreMetronomo,
+        'volumenMetronomo': volumenMetronomo,
+        'la': la,
+        'indice': indice.name,
+        'transpositor': transpositor.name,
+        'instrumento': ?instrumento,
+        'timbreNota': timbreNota,
+        'octava': octava,
+        'volumenNota': volumenNota,
+        'correccionDb': correccionDb,
+      };
+}
+
 /// Tema, color y recientes. Se guardan solos en ajustes.json.
 class Ajustes extends ChangeNotifier {
   Ajustes([this._archivo]);
@@ -145,6 +199,20 @@ class Ajustes extends ChangeNotifier {
   void ordenarPor(Columna c) {
     _alReves = c == _orden && !_alReves;
     _orden = c;
+    _cambio();
+  }
+
+  AjustesMusica _musica = AjustesMusica();
+  AjustesMusica get musica => _musica;
+  void musicaCambiada() => _cambio();
+
+  /// El tempo de cada partitura.
+  final Map<String, Pulso> _pulsos = {};
+  Pulso pulsoDe(Reciente? r) => _pulsos[r?.clave] ?? _musica.pulso;
+  void ponerPulso(String clave, Pulso p) {
+    _pulsos.remove(clave);
+    _pulsos[clave] = p;
+    if (_pulsos.length > 3000) _pulsos.remove(_pulsos.keys.first);
     _cambio();
   }
 
@@ -245,6 +313,12 @@ class Ajustes extends ChangeNotifier {
         _vistas['$key'] = VistaPartitura.leer(value);
       }
     }
+    _musica = AjustesMusica.leer(j['musica']);
+    if (j['pulsos'] case final Map<dynamic, dynamic> m) {
+      for (final MapEntry(:key, :value) in m.entries) {
+        if (Pulso.leer(value) case final p?) _pulsos['$key'] = p;
+      }
+    }
     if (j['copias'] case final Map<dynamic, dynamic> m) {
       for (final MapEntry(:key, :value) in m.entries) {
         if (Copia.leer(value) case final c?) _copias['$key'] = c;
@@ -338,6 +412,8 @@ class Ajustes extends ChangeNotifier {
       'seguir': _seguir,
       'recordarVista': _recordarVista,
       'vistas': {for (final MapEntry(:key, :value) in _vistas.entries) key: value.json},
+      'musica': _musica.json,
+      'pulsos': {for (final MapEntry(:key, :value) in _pulsos.entries) key: value.json},
       'copias': {for (final MapEntry(:key, :value) in _copias.entries) key: value.json},
       'recientes': [for (final r in recientes) r.json],
       'ubicaciones': [for (final u in ubicaciones) u.json],

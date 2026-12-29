@@ -26,6 +26,12 @@ class MainActivity : FlutterActivity() {
         if (!archivos.alResultado(requestCode, resultCode, data)) super.onActivityResult(requestCode, resultCode, data)
     }
 
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        if (!archivos.alPermiso(requestCode, grantResults)) {
+            super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        }
+    }
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         val arreglado = arreglarSPen(ev) ?: return super.dispatchTouchEvent(ev)
         try {

@@ -38,6 +38,8 @@ Future<void> main() async {
 }
 
 ThemeData temaDe(Color semilla, Brightness brillo) => ThemeData(
+      // Los sostenidos y bemoles, que no todos los aparatos tienen.
+      fontFamilyFallback: const ['TA simbolos'],
       colorScheme: ColorScheme.fromSeed(
         seedColor: semilla,
         brightness: brillo,

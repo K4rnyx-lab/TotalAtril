@@ -15,6 +15,8 @@ import 'ajustes.dart';
 import 'figuras.dart';
 import 'guardar.dart';
 import 'letra.dart';
+import 'metronomo.dart';
+import 'panel_metronomo.dart';
 import 'panel_utiles.dart';
 import 'pasar_hoja.dart';
 import 'pintores.dart';
@@ -27,7 +29,7 @@ import 'vista.dart';
 enum Dedo { automatico, escribe, mueve }
 
 class Visor extends StatefulWidget {
-  const Visor({super.key, required this.inicial, this.sesion, this.ajustes, this.pagina = 0, this.vista = const VistaPartitura(), this.alCambiarPagina, this.alCambiarVista, this.abrirOtra, this.porElFinal = false, this.titulo, this.otraPieza});
+  const Visor({super.key, required this.inicial, this.sesion, this.ajustes, this.pagina = 0, this.vista = const VistaPartitura(), this.alCambiarPagina, this.alCambiarVista, this.abrirOtra, this.porElFinal = false, this.titulo, this.otraPieza, this.metronomo, this.afinar});
 
   /// Documento ya abierto. El visor lo cierra al salir.
   final Documento inicial;
@@ -57,6 +59,9 @@ class Visor extends StatefulWidget {
   /// En una colección: el puesto y el nombre, y cómo ir a la pieza de al lado (null si no hay).
   final String? titulo;
   final Future<void> Function()? Function(int d)? otraPieza;
+
+  final Metronomo? metronomo;
+  final Future<void> Function()? afinar;
 
   @override
   State<Visor> createState() => VisorState();
@@ -97,7 +102,7 @@ class _Edicion {
   Trazo get trazo => medir(borrador.copia(texto: control.text, id: borrador.id));
 }
 
-enum _Menu { vista, opciones }
+enum _Menu { vista, opciones, metronomo }
 
 class VisorState extends State<Visor> with TickerProviderStateMixin {
   final lienzo = Lienzo();
@@ -1142,6 +1147,10 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       _eliminarSeleccion();
       return KeyEventResult.handled;
     }
+    if (k == LogicalKeyboardKey.keyM && !HardwareKeyboard.instance.isControlPressed) {
+      _alternarMetronomo();
+      return KeyEventResult.handled;
+    }
     if (HardwareKeyboard.instance.isControlPressed) {
       if (k == LogicalKeyboardKey.keyZ) {
         _deshacer();
@@ -1257,6 +1266,8 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
                   Positioned.fill(child: _hoja()),
                   if (seleccion != null && _edicion == null && _menu == null)
                     Positioned(top: 6, left: 0, right: 0, child: Center(child: _barraSeleccion())),
+                  if (widget.metronomo case final m? when _menu != _Menu.metronomo)
+                    Positioned(top: 6, right: 6, child: _pastilla(m)),
                   if (_verPanel)
                     Positioned(
                       left: 8,
@@ -1280,7 +1291,11 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
                       bottom: 8 + MediaQuery.viewInsetsOf(context).bottom,
                       child: Align(
                         alignment: _menu == _Menu.vista ? Alignment.topRight : Alignment.topCenter,
-                        child: _menu == _Menu.vista ? _panelVista() : _panelOpciones(),
+                        child: switch (_menu!) {
+                          _Menu.vista => _panelVista(),
+                          _Menu.opciones => _panelOpciones(),
+                          _Menu.metronomo => _panelMetronomo(),
+                        },
                       ),
                     ),
                   ],
@@ -1511,6 +1526,12 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
               _boton(Icons.crop, 'Quitar márgenes', _alternarMargenes, activo: margenes != Margenes.hoja),
             ],
             _boton(Icons.tune, 'Vista', () => _alternarMenu(_Menu.vista), activo: _menu == _Menu.vista, menu: _Menu.vista),
+            if (!estrecha) ...[
+              if (widget.metronomo != null)
+                _boton(Icons.av_timer, 'Metrónomo', () => _alternarMenu(_Menu.metronomo),
+                    activo: _menu == _Menu.metronomo, menu: _Menu.metronomo),
+              if (widget.afinar != null) _boton(Icons.speed, 'Afinador', widget.afinar),
+            ],
             _boton(Icons.edit, anotar ? 'Dejar de anotar' : 'Anotar', _alternarAnotar, activo: anotar),
             if (widget.sesion != null) ...[
               _boton(Icons.save, 'Guardar (Ctrl+S)', anotaciones.sinGuardar || _edicion != null ? _guardar : null),
@@ -1535,6 +1556,8 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
           for (final (i, t, f, si) in <(IconData, String, VoidCallback, bool)>[
             if (widget.abrirOtra != null) (Icons.folder_open, 'Abrir otra', _abrir, false),
             if (widget.sesion != null) (Icons.save_as, 'Guardar como…', () => _guardar(como: true), false),
+            if (widget.metronomo != null) (Icons.av_timer, 'Metrónomo', () => _alternarMenu(_Menu.metronomo), false),
+            if (widget.afinar != null) (Icons.speed, 'Afinador', widget.afinar!, false),
             (Icons.fit_screen, 'Ajustar a la pantalla', ajustarZoom, false),
             (Icons.zoom_in, 'Ampliar', () => _zoomCentro(1.25), false),
             (Icons.zoom_out, 'Reducir', () => _zoomCentro(0.8), false),
@@ -1763,6 +1786,51 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       alNegrita: (v) => poner(() => u.negrita = v, (t) => t.copia(negrita: v)),
       alCursiva: (v) => poner(() => u.cursiva = v, (t) => t.copia(cursiva: v)),
     );
+  }
+
+  Widget _panelMetronomo() {
+    final dos = MediaQuery.sizeOf(context).width >= 680 && MediaQuery.sizeOf(context).height < 900;
+    return Card(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(12),
+        child: PanelMetronomo(widget.metronomo!, columnas: dos ? 2 : 1),
+      ),
+    );
+  }
+
+  /// Con el metrónomo en marcha: los tiempos, sin tapar la música. Tocándola se para.
+  Widget _pastilla(Metronomo m) => ListenableBuilder(
+        listenable: m,
+        builder: (context, _) => !m.suena
+            ? const SizedBox()
+            : Card(
+                elevation: 3,
+                clipBehavior: Clip.antiAlias,
+                child: Tooltip(
+                  message: 'Parar el metrónomo',
+                  child: InkWell(
+                    onTap: m.parar,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Tiempos(m, tocable: false, tamano: 16),
+                        const SizedBox(width: 8),
+                        Text('${m.pulso.bpm}'),
+                        const SizedBox(width: 4),
+                        const Icon(Icons.stop, size: 18),
+                      ]),
+                    ),
+                  ),
+                ),
+              ),
+      );
+
+  void _alternarMetronomo() {
+    try {
+      widget.metronomo?.alternar();
+    } catch (e) {
+      _error('No se oye el metrónomo', e);
+    }
   }
 
   Widget _panelVista() {
