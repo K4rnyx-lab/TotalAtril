@@ -12,6 +12,7 @@ import 'columnas.dart';
 import 'colecciones.dart';
 import 'dibujo.dart';
 import 'movible.dart';
+import 'renombrar.dart';
 
 /// Las partituras y subcarpetas de una carpeta.
 class PantallaCarpeta extends StatefulWidget {
@@ -299,6 +300,7 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
         if (e.carpeta) ('open_file_folder', 'Abrir', () => _tocar(e)) else ('open_book', 'Abrir', () => _tocar(e)),
         if (!e.carpeta && a.archivos.puedeCompartir) ('outbox_tray', 'Compartir…', () => unawaited(a.compartir(nav, [_reciente(e)]))),
         if (!e.carpeta) ('printer', 'Imprimir o guardar en PDF…', () => unawaited(a.imprimir(nav, _reciente(e)))),
+        if (!e.carpeta) ('pencil', 'Cambiar el nombre…', () => unawaited(_renombrar(e))),
         ('round_pushpin', 'Mostrar ubicación', () => unawaited(a.mostrarUbicacion(nav, _reciente(e)))),
         if (!e.carpeta)
           (
@@ -316,6 +318,13 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
       ])
         PopupMenuItem(value: f, child: Row(children: [Dibujo(d), const SizedBox(width: 12), Flexible(child: Text(x))])),
     ];
+  }
+
+  Future<void> _renombrar(Elemento e) async {
+    if (!await renombrarArchivo(Navigator.of(context), widget.abridor, e.id, e.nombre) || !mounted) return;
+    // Lo elegido con el nombre de antes ya no está.
+    setState(() => _elegidas.remove(e.id));
+    await _cargar();
   }
 
   /// Con el botón derecho del ratón, el mismo menú donde está el puntero.

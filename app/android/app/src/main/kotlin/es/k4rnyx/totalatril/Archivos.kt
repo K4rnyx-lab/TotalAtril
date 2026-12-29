@@ -71,6 +71,7 @@ class Archivos(private val actividad: Activity) {
                 escribir(File(llamada.argument<String>("ruta")!!), Uri.parse(id))
                 null
             }
+            "renombrar" -> enSegundoPlano(resultado) { renombrar(Uri.parse(id), llamada.argument<String>("nombre")!!) }
             "listar" -> enSegundoPlano(resultado) { listar(Uri.parse(id)) }
             "preparar" -> enSegundoPlano(resultado) { preparar(Uri.parse(id)) }
             // Sin aligerar la caché hasta el final: hacen falta todos a la vez.
@@ -389,6 +390,44 @@ class Archivos(private val actividad: Activity) {
     }
 
     // ---- Guardar (solo copias anotadas) ---------------------------------------
+
+    /** Solo el nombre. Android le pondría un número si ya hay otro igual: entonces se deja como estaba y se avisa. */
+    private fun renombrar(uri: Uri, nombre: String): Map<String, String> {
+        val antes = datosDe(uri).nombre
+        val puede = resolver.query(uri, arrayOf(Document.COLUMN_FLAGS), null, null, null)?.use {
+            it.moveToFirst() && it.getInt(0) and Document.FLAG_SUPPORTS_RENAME != 0
+        } ?: false
+        if (!puede) throw IllegalStateException("Ese sitio no deja cambiar nombres. Prueba entrando desde su carpeta.")
+        var u = uri
+        fun poner(n: String) {
+            // null: la dirección no ha cambiado.
+            val nueva = DocumentsContract.renameDocument(resolver, u, n) ?: return
+            if (nueva != u) {
+                try {
+                    resolver.takePersistableUriPermission(nueva, LEER_Y_ESCRIBIR)
+                } catch (_: Exception) {
+                    // El permiso es el de su carpeta.
+                }
+            }
+            u = nueva
+        }
+        try {
+            // «vals» y «Vals» son el mismo para la memoria: hay que pasar por otro nombre.
+            if (antes != nombre && antes.equals(nombre, ignoreCase = true)) poner("~$nombre")
+            poner(nombre)
+        } catch (e: SecurityException) {
+            throw IllegalStateException("Android no da permiso para cambiarlo. Vuelve a elegir su carpeta en Inicio y prueba desde ella.")
+        } catch (e: Exception) {
+            if (u != uri) try { poner(antes) } catch (_: Exception) {}
+            throw IllegalStateException("Android no ha podido cambiarle el nombre.")
+        }
+        val queda = datosDe(u).nombre
+        if (queda != nombre) {
+            poner(antes)
+            throw IllegalStateException("Ya hay un archivo «$nombre» en esa carpeta.")
+        }
+        return mapOf("id" to u.toString(), "nombre" to queda)
+    }
 
     private fun crearCarpeta(donde: Uri, nombre: String): String {
         listar(donde).firstOrNull { it["carpeta"] == true && (it["nombre"] as String).equals(nombre, ignoreCase = true) }

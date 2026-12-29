@@ -65,6 +65,12 @@ class Abridor {
   Route<void>? _lector;
   GlobalKey<VisorState>? _visor;
 
+  Sesion? _sesion;
+
+  /// Si este archivo es el que está abierto en el lector, o su copia anotada.
+  bool enLector(String id) =>
+      _lector != null && [...?_sesion?.reciente.ids, ?_sesion?.copia?.id].any((x) => mismoArchivo(x, id));
+
   static const _enBuscar = RouteSettings(name: 'buscar'), _enMusica = RouteSettings(name: 'musica');
 
   /// La última de las útiles musicales que se ha usado.
@@ -553,7 +559,7 @@ class Abridor {
     // Al cambiar de partitura, el visor nuevo se abre antes de cerrar el otro.
     unawaited(ruta.popped.then((_) {
       mirando(false);
-      if (_lector == ruta) _lector = null;
+      if (_lector == ruta) _lector = _sesion = null;
       if (--_lectores == 0) {
         metronomo.ponerDe(null, ajustes.musica.pulso);
         concierto.value = false;
@@ -562,6 +568,7 @@ class Abridor {
     unawaited(cambiar ? nav.pushReplacement(ruta) : nav.push(ruta));
     if (otro != null) nav.removeRoute(otro);
     _lector = ruta;
+    _sesion = sesion;
     _visor = clave;
   }
 

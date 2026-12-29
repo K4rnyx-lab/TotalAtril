@@ -8,6 +8,7 @@ import 'carpeta.dart';
 import 'coleccion.dart';
 import 'dibujo.dart';
 import 'movible.dart';
+import 'renombrar.dart';
 
 /// Pide un texto. null si se cancela.
 Future<String?> pedirTexto(BuildContext context, String titulo,
@@ -144,6 +145,15 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
     if (n != null) _cambiar(() => c.nombre = n);
   }
 
+  Future<void> _renombrarPieza(Pieza p) async {
+    if (await renombrarArchivo(Navigator.of(context), widget.abridor, p.partitura.ids.first, p.partitura.nombre) && mounted) await _mirar();
+  }
+
+  Future<void> _numerar() async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PantallaNumerar(abridor: widget.abridor, coleccion: c)));
+    if (mounted) await _mirar();
+  }
+
   Future<void> _ordenar() async {
     if (!await confirmar(context, '¿Ordenar por nombre?', 'Se perderá el orden que tiene ahora la colección.', 'Ordenar')) {
       return;
@@ -243,6 +253,7 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
             itemBuilder: (_) => [
               for (final (d, x, f) in [
                 ('pencil', 'Cambiar el nombre', _renombrar),
+                if (c.piezas.isNotEmpty) ('input_numbers', 'Numerar los archivos…', _numerar),
                 ('dos_hojas', 'Duplicar la colección', _copiar),
                 if (c.piezas.isNotEmpty)
                   ('closed_book', 'Exportar a un PDF…', () => widget.abridor.exportar(Navigator.of(context), c)),
@@ -271,6 +282,8 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
                                 onPressed: () => _tocar(0),
                                 icon: const Icon(Icons.play_arrow),
                                 label: const Text('Tocar desde el principio')),
+                            OutlinedButton.icon(
+                                onPressed: _numerar, icon: const Dibujo('input_numbers', tamano: 18), label: const Text('Numerar los archivos')),
                           ]
                         : [
                             Text('${elegidas.length} de ${c.piezas.length}'),
@@ -366,6 +379,7 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
                 if (widget.abridor.archivos.puedeCompartir)
                   ('outbox_tray', 'Compartir…', () => widget.abridor.compartir(Navigator.of(context), [p.partitura])),
                 ('printer', 'Imprimir…', () => widget.abridor.imprimir(Navigator.of(context), p.partitura)),
+                if (p.partitura.ids.length == 1) ('pencil', 'Cambiar el nombre del archivo…', () => _renombrarPieza(p)),
                 ('round_pushpin', 'Mostrar ubicación', () => widget.abridor.mostrarUbicacion(Navigator.of(context), p.partitura)),
                 ('wastebasket', 'Quitar de la colección', () => _quitar([p])),
               ])

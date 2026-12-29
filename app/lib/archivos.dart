@@ -71,6 +71,9 @@ abstract class Archivos {
   bool get puedeEditar => false;
   Future<bool> editar(String id) async => false;
 
+  /// Le cambia el nombre, sin tocar lo de dentro, cuando lo pide la persona. Nunca pisa a otro archivo.
+  Future<Elemento> renombrar(String id, String nombre);
+
   // Solo para las copias anotadas: los originales no se tocan nunca.
 
   /// La carpeta [nombre] dentro de [donde]; si ya está, esa misma.
@@ -150,6 +153,10 @@ class ArchivosAndroid extends Archivos {
   bool get puedeCompartir => true;
   @override
   Future<void> enviar(List<String> rutas) => _canal.invokeMethod('enviar', {'rutas': rutas});
+
+  @override
+  Future<Elemento> renombrar(String id, String nombre) async =>
+      _elemento((await _canal.invokeMapMethod<Object?, Object?>('renombrar', {'id': id, 'nombre': nombre}))!);
 
   static const _impresora = MethodChannel('totalatril/imprimir');
   @override
@@ -285,6 +292,17 @@ class ArchivosDisco extends Archivos {
   }
 
   @override
+  Future<Elemento> renombrar(String id, String nombre) async {
+    final r = unir(File(id).parent.path, nombre);
+    // «vals» y «Vals» son el mismo en Windows.
+    if (r.toLowerCase() != id.toLowerCase() && await FileSystemEntity.type(r) != FileSystemEntityType.notFound) {
+      throw FormatException('Ya hay un archivo «$nombre» en esa carpeta.');
+    }
+    await File(id).rename(r);
+    return Elemento(r, nombre);
+  }
+
+  @override
   Future<List<Elemento>> listar(String carpeta) async {
     final out = <Elemento>[];
     await for (final e in Directory(carpeta).list(followLinks: false)) {
@@ -355,6 +373,12 @@ bool mismoArchivo(String a, String b) {
   if (!ca) return Platform.isWindows && a.replaceAll('/', r'\').toLowerCase() == b.replaceAll('/', r'\').toLowerCase();
   final x = Uri.parse(a), y = Uri.parse(b);
   return x.authority == y.authority && x.pathSegments.last == y.pathSegments.last;
+}
+
+/// La dirección que le queda a [suya], otra forma de llegar al archivo [antes], ahora que es [ahora].
+String trasRenombrar(String suya, String antes, String ahora) {
+  if (suya == antes || !suya.startsWith('content:') || Uri.parse(suya).pathSegments.first != 'tree') return ahora;
+  return '${suya.substring(0, suya.lastIndexOf('/') + 1)}${Uri.encodeComponent(Uri.parse(ahora).pathSegments.last)}';
 }
 
 String tamanoTexto(int b) {

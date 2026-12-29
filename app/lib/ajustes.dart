@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'afinacion.dart';
 import 'barras.dart';
 import 'fondos.dart';
+import 'archivos.dart';
 import 'busqueda.dart';
 import 'columnas.dart';
 import 'esfera.dart';
@@ -32,16 +33,26 @@ const coloresTema = <(String, String, Color)>[
 
 /// Una partitura abierta hace poco: un PDF o varias imágenes.
 class Reciente {
-  Reciente(this.ids, this.nombre, {this.pagina = 0, this.paginas = 0, this.sub = const []});
-  final List<String> ids;
-  final String nombre;
+  Reciente(this._ids, this._nombre, {this.pagina = 0, this.paginas = 0, this.sub = const []});
+  List<String> _ids;
+  String _nombre, _clave = '';
+  List<String> get ids => _ids;
+  String get nombre => _nombre;
   int pagina, paginas;
 
   /// Subcarpetas desde la carpeta en la que se empezó a mirar: la copia anotada se guarda en las mismas.
   final List<String> sub;
 
   /// La misma aunque se haya llegado al archivo por dos caminos: eligiéndolo o desde su carpeta.
-  late final clave = claveDe(ids.join('\n'));
+  String get clave => _clave.isEmpty ? _clave = claveDe(_ids.join('\n')) : _clave;
+
+  /// El archivo [antes] se llama ahora de otra manera.
+  void renombrado(String antes, Elemento ahora) {
+    if (!_ids.any((x) => mismoArchivo(x, antes))) return;
+    if (_ids.length == 1) _nombre = ahora.nombre;
+    _ids = [for (final x in _ids) mismoArchivo(x, antes) ? trasRenombrar(x, antes, ahora.id) : x];
+    _clave = '';
+  }
   static String claveDe(String x) => x.split('\n').map(claveArchivo).join('\n');
 
   static Reciente? leer(Object? j) => switch (j) {
@@ -590,6 +601,33 @@ class Ajustes extends ChangeNotifier {
     ubicaciones.length = ubicaciones.length.clamp(0, maxUbicaciones);
     _cambio();
     return fuera;
+  }
+
+  /// El archivo [antes] se llama ahora de otra manera: se cambia en todo lo apuntado.
+  void renombrado(String antes, Elemento ahora) {
+    for (final r in [...recientes, for (final c in colecciones) for (final p in c.piezas) p.partitura]) {
+      r.renombrado(antes, ahora);
+    }
+    final de = claveArchivo(antes), a = claveArchivo(ahora.id);
+    void mover<T>(Map<String, T> m) {
+      for (final k in m.keys.where((k) => k.split('\n').contains(de)).toList()) {
+        m[k.split('\n').map((x) => x == de ? a : x).join('\n')] = m.remove(k) as T;
+      }
+    }
+
+    if (de != a) {
+      mover(_vistas);
+      mover(_pulsos);
+      mover(_copias);
+      mover(_fichas);
+      mover(_escritos);
+    }
+    _copias.updateAll((_, c) => mismoArchivo(c.id, antes) ? Copia(trasRenombrar(c.id, antes, ahora.id), ahora.nombre, c.dia) : c);
+    for (final (i, u) in ubicaciones.indexed) {
+      if (!u.carpeta && mismoArchivo(u.id, antes)) ubicaciones[i] = Ubicacion(trasRenombrar(u.id, antes, ahora.id), u.nombre, carpeta: false);
+    }
+    _anotados = null;
+    _cambio();
   }
 
   /// Si algo de las listas sigue necesitando el permiso de [id]: el propio archivo o uno que se abrió desde esa carpeta.

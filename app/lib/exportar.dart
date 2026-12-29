@@ -12,6 +12,7 @@ import 'imagen_pdf.dart';
 import 'letra.dart';
 import 'letras.dart';
 import 'notas_pdf.dart';
+import 'renombrar.dart' show sinNumero;
 import 'sesion.dart';
 import 'trazos.dart';
 
@@ -61,7 +62,7 @@ Future<String> exportarColeccion(Archivos archivos, Coleccion c, Map<Reciente, C
   }
   String titulo(int i) {
     final (p, _) = piezas[i];
-    return '${i + 1}. ${nombreObra(p.partitura.nombre)}${p.nota.isEmpty ? '' : ' (${p.nota})'}';
+    return '${i + 1}. ${sinNumero(nombreObra(p.partitura.nombre))}${p.nota.isEmpty ? '' : ' (${p.nota})'}';
   }
 
   double alto(int i) => primera + (i % caben) * paso;

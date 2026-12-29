@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'abridor.dart';
 import 'ajustes.dart';
 import 'archivos.dart';
+import 'campo.dart';
 import 'colecciones.dart' show pedirTexto;
 import 'dibujo.dart';
 import 'documento.dart';
@@ -275,47 +276,8 @@ class PantallaImprimirState extends State<PantallaImprimir> {
 
   // ---- La pantalla ----------------------------------------------------------
 
-  Widget _campo<T>(String titulo, String valor, List<(T, String, String)> l, T actual, ValueChanged<T>? alElegir) {
-    final t = Theme.of(context), c = t.colorScheme, no = alElegir == null;
-    final dentro = Container(
-      height: 46,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      decoration: BoxDecoration(
-          color: c.surfaceContainerLow, borderRadius: BorderRadius.circular(10), border: Border.all(color: c.outlineVariant)),
-      child: Row(children: [
-        Expanded(
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(titulo, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.textTheme.labelSmall?.copyWith(color: c.onSurfaceVariant)),
-            FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(valor, maxLines: 1, style: t.textTheme.titleSmall)),
-          ]),
-        ),
-        if (!no) Icon(Icons.arrow_drop_down, color: c.onSurfaceVariant),
-      ]),
-    );
-    return Expanded(
-      child: no
-          ? Opacity(opacity: 0.5, child: dentro)
-          : BotonMenu<T>(
-              tooltip: titulo,
-              onSelected: alElegir,
-              itemBuilder: (_) => [
-                for (final (v, n, ayuda) in l)
-                  CheckedPopupMenuItem(
-                    value: v,
-                    height: ayuda.isEmpty ? 44 : 54,
-                    checked: v == actual,
-                    child: ayuda.isEmpty
-                        ? Text(n)
-                        : Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                            Text(n),
-                            Text(ayuda, style: t.textTheme.bodySmall),
-                          ]),
-                  ),
-              ],
-              child: dentro,
-            ),
-    );
-  }
+  Widget _campo<T>(String titulo, String valor, List<(T, String, String)> l, T actual, ValueChanged<T>? alElegir) =>
+      Expanded(child: Campo<T>(titulo, valor, l, actual, alElegir));
 
   Widget _opciones(List<Cara> caras) {
     final o = _o, imprime = widget.archivos.puedeImprimir, d = _doc;

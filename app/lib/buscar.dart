@@ -16,6 +16,7 @@ import 'dibujo.dart';
 import 'indice.dart';
 import 'panel_metronomo.dart' show listaConTitulo;
 import 'movible.dart';
+import 'renombrar.dart';
 
 /// Buscar en todas las carpetas a la vez.
 class PantallaBuscar extends StatefulWidget {
@@ -270,6 +271,7 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
           ('books', 'Añadir a una colección…', () => unawaited(_aColeccion([h]))),
           if (a.archivos.puedeCompartir) ('outbox_tray', 'Compartir…', () => unawaited(a.compartir(nav, [_reciente(h)]))),
           ('printer', 'Imprimir o guardar en PDF…', () => unawaited(a.imprimir(nav, _reciente(h)))),
+          ('pencil', 'Cambiar el nombre…', () => unawaited(renombrarArchivo(nav, a, h.e.id, h.e.nombre))),
         ],
         ('round_pushpin', 'Mostrar ubicación', () => unawaited(a.mostrarUbicacion(nav, _reciente(h)))),
       ])

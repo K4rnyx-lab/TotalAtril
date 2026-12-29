@@ -165,13 +165,7 @@ class Indice extends ChangeNotifier implements Datos {
     }
     haciendo = null;
     notifyListeners();
-    await _escribir('indice.json', () => {
-          for (final MapEntry(:key, :value) in _sitios.entries)
-            key: [
-              for (final h in value)
-                [h.e.id, h.e.nombre, h.e.carpeta ? 1 : 0, h.e.tamano, h.e.fecha?.millisecondsSinceEpoch ?? 0, h.lugar, h.sub],
-            ],
-        });
+    await _guardarSitios();
   }
 
   /// El primero abre la raíz; cuando ya hay más carpetas en la cola, se suma otro.
@@ -183,6 +177,35 @@ class Indice extends ChangeNotifier implements Datos {
     }
     await Future.wait([uno, obrero()]);
   }
+
+  /// El archivo [antes] se llama ahora de otra manera: no hace falta mirar otra vez las carpetas.
+  void renombrado(String antes, Elemento ahora) {
+    final de = claveArchivo(antes);
+    for (final l in _sitios.values) {
+      for (final (i, h) in l.indexed) {
+        if (h.clave != de) continue;
+        l[i] = Hallado(
+            Elemento(trasRenombrar(h.e.id, antes, ahora.id), ahora.nombre, tamano: h.e.tamano, fecha: h.e.fecha), h.raiz, h.lugar, h.sub);
+      }
+    }
+    if (_textos.remove(de) case final t?) _textos[claveArchivo(ahora.id)] = t;
+    notifyListeners();
+    _luego?.cancel();
+    // De una vez aunque cambien cien seguidos.
+    _luego = Timer(const Duration(seconds: 1), () {
+      if (_cargado && haciendo == null) unawaited(_guardarSitios().then((_) => _guardarTextos()));
+    });
+  }
+
+  Timer? _luego;
+
+  Future<void> _guardarSitios() => _escribir('indice.json', () => {
+        for (final MapEntry(:key, :value) in _sitios.entries)
+          key: [
+            for (final h in value)
+              [h.e.id, h.e.nombre, h.e.carpeta ? 1 : 0, h.e.tamano, h.e.fecha?.millisecondsSinceEpoch ?? 0, h.lugar, h.sub],
+          ],
+      });
 
   /// Deja lo que esté haciendo. Lo ya leído se queda.
   void parar() {

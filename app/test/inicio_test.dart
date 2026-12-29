@@ -62,6 +62,8 @@ class Falsos extends Archivos {
   Future<Elemento?> elegirDestino(String nombre, {String? desde}) async => throw UnimplementedError();
 
   @override
+  Future<Elemento> renombrar(String id, String nombre) async => throw UnimplementedError();
+  @override
   Future<bool> existe(String id) async => !faltan.contains(id);
   @override
   Future<void> soltar(String id) async => soltados.add(id);

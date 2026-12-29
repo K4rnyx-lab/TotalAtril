@@ -125,8 +125,11 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
 - Antes de hacer algo nuevo, mirar si ya está en TotalTeca y funciona bien, y adaptarlo.
 - Las pruebas a mano van en listas numeradas: primero el móvil (A55) y, cerrada esa, la tableta (P605).
 - En las pruebas, las carpetas temporales llevan `$pid`: dos tandas a la vez se estorban (sale el aviso de recuperar).
-- **Imprimir** (wifi u otra conexión, o a PDF) con previsualización: color o blanco y negro, tamaño de hoja, ajustar, tamaño real o a medida,
-  doble cara automática y manual, y lo que admita la impresora. Siempre con los márgenes originales: los ajustados son solo para la pantalla.
+- **Imprimir** (`imprimir.dart`): `hojas.dart` reparte las páginas en las caras, `hojas_pdf.dart` compone el PDF con PDFium (sin
+  pasarlo a imagen) y `Impresora.kt` lo da a Android, que elige impresora y copias. Siempre con los márgenes originales: los ajustados
+  son solo para la pantalla.
+- **Cambiar nombres** (`renombrar.dart`): uno suelto o los de una colección, numerados. Cambia solo el nombre; `Ajustes.renombrado` e
+  `Indice.renombrado` lo ponen al día en todo lo apuntado. Una lista nueva que guarde direcciones de archivos debe añadirse ahí.
 - **Escanear** desde la impresora a la carpeta que se elija.
 - **Notas al estilo Keep**, sincronizadas con una cuenta.
 - Girar páginas, capas, sellos propios.
