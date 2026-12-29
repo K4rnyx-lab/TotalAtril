@@ -43,7 +43,12 @@ class Archivos(private val actividad: Activity) {
             "elegirArchivos" -> lanzar(resultado, PEDIR_ARCHIVOS, Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "*/*"
-                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/pdf", "image/*"))
+                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(
+                    "application/pdf", "image/*", "text/plain", "application/msword", DOCX,
+                    "application/vnd.ms-word.document.macroenabled.12",
+                    // Los .cho no tienen tipo propio.
+                    "application/octet-stream",
+                ))
                 putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                 empezarEn(id)
             })
@@ -83,6 +88,11 @@ class Archivos(private val actividad: Activity) {
                 resultado.success(null)
             } catch (e: Exception) {
                 resultado.error("sin_explorador", "Este aparato no deja abrir la carpeta desde otra aplicación.", null)
+            }
+            "editar" -> try {
+                resultado.success(editar(Uri.parse(id)))
+            } catch (e: Exception) {
+                resultado.error("sin_programa", "No hay ninguna aplicación que abra este archivo, como Word o Google Docs.", null)
             }
             "existe" -> enSegundoPlano(resultado) { existe(Uri.parse(id)) }
             "soltar" -> resultado.success(soltar(Uri.parse(id)))
@@ -316,6 +326,9 @@ class Archivos(private val actividad: Activity) {
             when (f.extension.lowercase()) {
                 "pdf" -> PDF
                 "jpg", "jpeg" -> "image/jpeg"
+                "docx" -> DOCX
+                "doc" -> "application/msword"
+                "txt", "cho", "chopro", "crd" -> "text/plain"
                 "png", "webp", "bmp", "gif" -> "image/${f.extension.lowercase()}"
                 else -> "*/*"
             }
@@ -333,6 +346,26 @@ class Archivos(private val actividad: Activity) {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         actividad.startActivity(Intent.createChooser(intento, "Compartir"))
+    }
+
+    /** Abre el original en su programa. Quien lo cambia es esa aplicación, no esta. false si solo se le puede dejar leer. */
+    private fun editar(uri: Uri): Boolean {
+        val doc = documentoDe(uri)
+        val nombre = datosDe(uri).nombre.lowercase()
+        val tipo = when {
+            nombre.endsWith(".docx") -> DOCX
+            nombre.endsWith(".doc") -> "application/msword"
+            nombre.endsWith(".txt") || nombre.endsWith(".cho") || nombre.endsWith(".chopro") || nombre.endsWith(".crd") -> "text/plain"
+            else -> resolver.getType(doc) ?: "*/*"
+        }
+        val intento = Intent(Intent.ACTION_VIEW).setDataAndType(doc, tipo).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try {
+            actividad.startActivity(Intent(intento).addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION))
+            return true
+        } catch (_: SecurityException) {
+            actividad.startActivity(intento)
+            return false
+        }
     }
 
     /** Abre en el explorador de archivos la carpeta en la que está. Solo en la memoria, tarjetas y pendrives. */
@@ -477,6 +510,7 @@ class Archivos(private val actividad: Activity) {
         const val PEDIR_DESTINO = 4103
         const val PEDIR_MICRO = 7104
         const val PDF = "application/pdf"
+        const val DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         const val LEER_Y_ESCRIBIR = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
     }
 }

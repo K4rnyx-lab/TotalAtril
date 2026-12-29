@@ -183,7 +183,7 @@ enum Campo {
   carpeta('Carpeta', 'El nombre de las carpetas en las que está.'),
   ficha('Ficha', 'Compositor, instrumento, género, etiquetas y otros nombres.'),
   anotaciones('Lo que he escrito encima', 'Los textos de tus copias anotadas.'),
-  dentro('Texto de los PDF', 'Títulos, autores y letras. La primera vez hay que leerlos y tarda.');
+  dentro('Texto de los PDF y las letras', 'Títulos, autores y letras. La primera vez hay que leerlos y tarda.');
 
   const Campo(this.titulo, this.ayuda);
   final String titulo, ayuda;
@@ -192,13 +192,17 @@ enum Campo {
 enum Clase {
   pdf('PDF', ['pdf']),
   imagen('Imágenes', ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'gif']),
+  letra('Letras', extensionesLetra),
   carpeta('Carpetas', []);
 
   const Clase(this.titulo, this.extensiones);
   final String titulo;
   final List<String> extensiones;
 
-  static Clase de(Hallado h) => h.e.carpeta ? carpeta : pdf.extensiones.contains(h.extension) ? pdf : imagen;
+  static Clase de(Hallado h) => h.e.carpeta ? carpeta : pdf.extensiones.contains(h.extension) ? pdf : letra.extensiones.contains(h.extension) ? letra : imagen;
+
+  /// Se puede buscar por lo que lleva escrito dentro.
+  bool get conTexto => this == pdf || this == letra;
 }
 
 enum Anotadas {

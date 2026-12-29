@@ -213,7 +213,7 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
                     ? const Center(child: CircularProgressIndicator())
                     : l.isEmpty
                         ? _mensaje(_lista!.isEmpty
-                            ? 'Aquí no hay partituras: ni PDF, ni imágenes, ni otras carpetas.'
+                            ? 'Aquí no hay partituras: ni PDF, ni imágenes, ni letras, ni otras carpetas.'
                             : 'Nada coincide con lo que buscas.')
                         : ListView.builder(
                             itemCount: l.length,
@@ -422,10 +422,11 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
 enum _Clase {
   todo('Todo'),
   pdf('PDF'),
-  imagen('Imágenes');
+  imagen('Imágenes'),
+  letra('Letras');
 
   const _Clase(this.nombre);
   final String nombre;
 
-  bool vale(String n) => this == todo || n.toLowerCase().endsWith('.pdf') == (this == pdf);
+  bool vale(String n) => this == todo || this == (n.toLowerCase().endsWith('.pdf') ? pdf : esLetra(n) ? letra : imagen);
 }

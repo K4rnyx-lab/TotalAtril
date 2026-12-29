@@ -81,7 +81,7 @@ typedef Parada = (double x, Alineacion a);
 class Formato {
   const Formato(
       {this.alineacion = Alineacion.izquierda, this.izquierda = 0, this.derecha = 0, this.primera = 0, this.antes = 0, this.despues = 0,
-      this.interlineado = 1, this.exacto = 0, this.minimo = 0, this.paradas = const [], this.saltoAntes = false, this.conSiguiente = false,
+      this.interlineado = 1, this.exacto = 0, this.minimo = 0, this.paradas = const [], this.saltoAntes = false, this.conSiguiente = false, this.sinSueltos = true,
       this.juntoAIguales = false, this.estilo = ''});
   final Alineacion alineacion;
 
@@ -91,7 +91,7 @@ class Formato {
   /// Veces la altura normal; si [exacto] o [minimo] no son 0, mandan ellos.
   final double interlineado, exacto, minimo;
   final List<Parada> paradas;
-  final bool saltoAntes, conSiguiente, juntoAIguales;
+  final bool saltoAntes, conSiguiente, juntoAIguales, sinSueltos;
   final String estilo;
 }
 
@@ -151,6 +151,32 @@ class Escrito {
   final List<Seccion> secciones;
   final Map<String, Uint8List> imagenes;
   final double tabulador;
+
+  /// Los archivos de fuente que usa.
+  Set<String> get fuentes {
+    final r = <String>{};
+    void de(List<Bloque> l) {
+      for (final x in l) {
+        switch (x) {
+          case Parrafo():
+            r.add(x.base.archivo);
+            if (x.vineta case final v?) r.add(v.estilo.archivo);
+            for (final p in x.piezas) {
+              if (p case Texto(:final estilo) || NumeroPagina(:final estilo)) r.add(estilo.archivo);
+            }
+          case Tabla(:final filas):
+            for (final c in filas.expand((f) => f)) {
+              de(c.bloques);
+            }
+        }
+      }
+    }
+
+    for (final s in secciones) {
+      [s.bloques, s.arribaTodas, s.abajoTodas, ?s.arribaPrimera, ?s.abajoPrimera].forEach(de);
+    }
+    return r;
+  }
 
   /// Todo seguido, para buscar.
   String get texto {

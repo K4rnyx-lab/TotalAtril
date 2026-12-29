@@ -230,7 +230,7 @@ class _InicioState extends State<Inicio> {
   Widget _tarjetas(bool ancho, bool bajo) {
     final nav = Navigator.of(context);
     final l = [
-      _tarjeta('open_book', 'Abrir partitura', 'Un PDF o varias fotos.', bajo, () => widget.abridor.elegir(nav)),
+      _tarjeta('open_book', 'Abrir partitura', 'PDF, fotos, Word o texto.', bajo, () => widget.abridor.elegir(nav)),
       _tarjeta('open_file_folder', 'Abrir carpeta', 'También tarjetas y pendrives.', bajo, _elegirCarpeta),
     ];
     Widget fila(List<Widget> l) => IntrinsicHeight(

@@ -10,6 +10,7 @@ import 'coleccion.dart';
 import 'documento.dart';
 import 'imagen_pdf.dart';
 import 'letra.dart';
+import 'letras.dart';
 import 'notas_pdf.dart';
 import 'sesion.dart';
 import 'trazos.dart';
@@ -30,7 +31,7 @@ Future<String> exportarColeccion(Archivos archivos, Coleccion c, Map<Reciente, C
         var pdf = rutas.first;
         if (rutas.length > 1 || !await Documento.parecePdf(pdf)) {
           pdf = ruta('imagenes$n.pdf');
-          await imagenesAPdf(rutas, pdf);
+          if (rutas.length > 1 || await abrirLetra(rutas.first, hojas: pdf) == null) await imagenesAPdf(rutas, pdf);
         }
         await prepararPdfium(pdf);
         final limpio = ruta('limpio$n.pdf');

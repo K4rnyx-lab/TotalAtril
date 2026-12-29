@@ -1,15 +1,18 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 import 'ajustes.dart';
 import 'archivos.dart';
 import 'documento.dart';
 import 'imagen_pdf.dart';
+import 'letras.dart';
 import 'notas_pdf.dart';
 import 'recuperacion.dart';
 import 'trazos.dart';
+import 'versos.dart';
 
 String diaTexto(DateTime d) => '${d.year}-${'${d.month}'.padLeft(2, '0')}-${'${d.day}'.padLeft(2, '0')}';
 
@@ -48,6 +51,27 @@ class Sesion {
   /// El PDF sobre el que se escriben las anotaciones. null: aún no se ha hecho el de las imágenes.
   String? _base;
 
+  /// Si es una letra en Word o en texto, sus versos.
+  List<Verso>? versos;
+  Uint8List? _letra;
+
+  /// La letra ha cambiado en su programa desde que se abrió.
+  Future<bool> haCambiado() async {
+    if (_letra == null) return false;
+    try {
+      return !listEquals(await File(await archivos.preparar(reciente.ids.first)).readAsBytes(), _letra);
+    } on Exception {
+      return false;
+    }
+  }
+
+  Future<void> _leerLetra(String ruta, {String? hojas}) async {
+    final v = await abrirLetra(ruta, hojas: hojas);
+    if (v == null) return;
+    versos = v;
+    _letra = await File(ruta).readAsBytes();
+  }
+
   /// La copia anotada de la que sale o en la que se está guardando.
   Copia? copia;
 
@@ -83,9 +107,24 @@ class Sesion {
           s._base = rutas.first;
         }
         s.documento = await Documento.abrir([s._base!]);
+        if (copia != null && r.ids.length == 1 && esLetra(r.nombre)) {
+          // Lo anotado está en la hoja, pero la letra se sigue pudiendo leer a lo ancho.
+          try {
+            await s._leerLetra(await archivos.preparar(r.ids.first));
+          } catch (_) {
+            // El original ya no está.
+          }
+        }
       } else {
+        if (rutas.length == 1) await s._leerLetra(rutas.first, hojas: s._ruta('letra.pdf'));
+        if (s.versos != null) {
+          s._base = s._ruta('letra.pdf');
+          await prepararPdfium(s._base!);
+          s.documento = await Documento.abrir([s._base!]);
+        } else {
         s._imagenes = rutas;
         s.documento = await Documento.abrir(rutas);
+        }
       }
       s.anotaciones = Anotaciones(trazos ?? const []);
       if (trazos != null) s._apuntarTextos();

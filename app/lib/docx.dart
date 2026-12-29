@@ -139,7 +139,7 @@ class _P {
   Alineacion alineacion = Alineacion.izquierda;
   double izquierda = 0, derecha = 0, primera = 0, antes = 0, despues = 0, interlineado = 1, exacto = 0, minimo = 0;
   Map<double, Alineacion> paradas = {};
-  bool saltoAntes = false, conSiguiente = false, juntoAIguales = false;
+  bool saltoAntes = false, conSiguiente = false, juntoAIguales = false, sinSueltos = true;
   String? lista;
   int nivel = 0;
 
@@ -147,7 +147,7 @@ class _P {
   _P.de(_P o)
       : alineacion = o.alineacion, izquierda = o.izquierda, derecha = o.derecha, primera = o.primera, antes = o.antes, despues = o.despues,
         interlineado = o.interlineado, exacto = o.exacto, minimo = o.minimo, paradas = {...o.paradas}, saltoAntes = o.saltoAntes,
-        conSiguiente = o.conSiguiente, juntoAIguales = o.juntoAIguales, lista = o.lista, nivel = o.nivel;
+        conSiguiente = o.conSiguiente, sinSueltos = o.sinSueltos, juntoAIguales = o.juntoAIguales, lista = o.lista, nivel = o.nivel;
 
   static Alineacion _al(String? v) => switch (v) {
         'center' => Alineacion.centro,
@@ -185,6 +185,7 @@ class _P {
     }
     saltoAntes = _si(p, 'pageBreakBefore') ?? saltoAntes;
     conSiguiente = _si(p, 'keepNext') ?? conSiguiente;
+    sinSueltos = _si(p, 'widowControl') ?? sinSueltos;
     juntoAIguales = _si(p, 'contextualSpacing') ?? juntoAIguales;
     if (p.hijo('numPr') case final n?) {
       lista = n.val('numId') ?? lista;
@@ -194,7 +195,7 @@ class _P {
 
   Formato formato(String estilo) => Formato(
       alineacion: alineacion, izquierda: izquierda, derecha: derecha, primera: primera, antes: antes, despues: despues,
-      interlineado: interlineado, exacto: exacto, minimo: minimo, saltoAntes: saltoAntes, conSiguiente: conSiguiente,
+      interlineado: interlineado, exacto: exacto, minimo: minimo, saltoAntes: saltoAntes, conSiguiente: conSiguiente, sinSueltos: sinSueltos,
       juntoAIguales: juntoAIguales, estilo: estilo,
       paradas: [for (final MapEntry(:key, :value) in paradas.entries) (key, value)]..sort((a, b) => a.$1.compareTo(b.$1)));
 }
@@ -407,7 +408,7 @@ class _Docx {
   List<Bloque> _parrafo(XmlElement e) {
     final p = _P.de(_baseP), r = _R.de(_baseR), pp = e.hijo('pPr');
     final id = pp?.val('pStyle') ?? _normal ?? '', cadena = _cadena(id);
-    for (final s in cadena) {
+    for (final s in [..._deTabla, ...cadena]) {
       p.poner(s.hijo('pPr'));
       r.poner(s.hijo('rPr'), _tema);
     }
@@ -432,7 +433,20 @@ class _Docx {
     ];
   }
 
+  /// El estilo de la tabla en la que se está, que vale menos que el del párrafo.
+  List<XmlElement> _deTabla = const [];
+
   Tabla _tabla(XmlElement t) {
+    final fuera = _deTabla;
+    _deTabla = _cadena(t.hijo('tblPr')?.val('tblStyle'));
+    try {
+      return _hacerTabla(t);
+    } finally {
+      _deTabla = fuera;
+    }
+  }
+
+  Tabla _hacerTabla(XmlElement t) {
     final pr = t.hijo('tblPr');
     bool lineas(XmlElement? b) =>
         b != null && b.childElements.any((x) => !const ['nil', 'none', null].contains(x.at('val')));

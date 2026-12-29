@@ -403,7 +403,7 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
   /// Lo que se está leyendo, y los sitios que no están.
   Widget _estado(ThemeData t) {
     final porLeer = _f.campos.contains(Campo.dentro)
-        ? _indice.todo.where((h) => h.raiz.isNotEmpty && Clase.de(h) == Clase.pdf && !_indice.leido(h) && !_indice.falta(h.raiz)).toList()
+        ? _indice.todo.where((h) => h.raiz.isNotEmpty && Clase.de(h).conTexto && !_indice.leido(h) && !_indice.falta(h.raiz)).toList()
         : const <Hallado>[];
     final faltan = [for (final u in _indice.sitios) if (_indice.falta(u.id)) u.nombre.split(' › ').last];
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -469,6 +469,7 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
       ('mantelpiece_clock', 'Este mes', 'Nuevas o cambiadas en el último mes', () => _usar(Filtros()..cuando = Cuando.mes)),
       ('closed_book', 'Solo PDF', 'Sin fotos ni carpetas', () => _usar(Filtros()..clases = {Clase.pdf})),
       ('framed_picture', 'Solo fotos', 'Las que son una imagen', () => _usar(Filtros()..clases = {Clase.imagen})),
+      ('page_facing_up', 'Solo letras', 'Canciones en Word o en texto', () => _usar(Filtros()..clases = {Clase.letra})),
       ('card_index_dividers', 'En colección', 'Las que están en alguna colección', () => _usar(Filtros()..enColeccion = true)),
       ('dos_hojas', 'Repetidas', 'La misma partitura en dos sitios. No se borra nada', () => _usar(Filtros()..duplicados = true)),
     ];

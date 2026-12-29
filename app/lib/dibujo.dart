@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import 'archivos.dart';
 import 'movible.dart';
 
 /// Los iconos de colores, o los clásicos de una sola tinta. Va encima de toda la aplicación.
@@ -54,6 +55,7 @@ class Dibujo extends StatelessWidget {
     'open_book': Icons.menu_book,
     'open_file_folder': Icons.folder_open_outlined,
     'outbox_tray': Icons.share,
+    'page_facing_up': Icons.article_outlined,
     'pencil': Icons.edit_outlined,
     'pendrive': Icons.usb,
     'plus': Icons.add,
@@ -70,7 +72,8 @@ class Dibujo extends StatelessWidget {
 }
 
 /// El dibujo de un archivo según su nombre.
-String dibujoDe(String nombre) => nombre.toLowerCase().endsWith('.pdf') ? 'closed_book' : 'framed_picture';
+String dibujoDe(String nombre) =>
+    nombre.toLowerCase().endsWith('.pdf') ? 'closed_book' : esLetra(nombre) ? 'page_facing_up' : 'framed_picture';
 
 Future<bool> confirmar(BuildContext context, String titulo, String texto, String si) async =>
     await dialogo<bool>(

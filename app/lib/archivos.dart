@@ -21,9 +21,12 @@ class Unidad {
   final int capacidad, libre;
 }
 
-const extensionesPartitura = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'bmp', 'gif'];
+const extensionesLetra = ['docx', 'docm', 'doc', 'txt', 'cho', 'chopro', 'crd'];
+const extensionesPartitura = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'bmp', 'gif', ...extensionesLetra];
 
-bool esPartitura(String nombre) => extensionesPartitura.contains(nombre.split('.').last.toLowerCase());
+String _extension(String nombre) => nombre.split('.').last.toLowerCase();
+bool esPartitura(String nombre) => extensionesPartitura.contains(_extension(nombre));
+bool esLetra(String nombre) => extensionesLetra.contains(_extension(nombre));
 
 /// Acceso a los archivos del aparato. Nunca escribe en los originales.
 abstract class Archivos {
@@ -49,6 +52,10 @@ abstract class Archivos {
   /// Abre en el explorador del sistema la carpeta en la que está.
   bool puedeVerCarpeta(String id) => false;
   Future<void> verCarpeta(String id) async {}
+
+  /// Abre el archivo en su programa (Word…), para cambiarlo allí. false si solo le deja leerlo.
+  bool get puedeEditar => false;
+  Future<bool> editar(String id) async => false;
 
   // Solo para las copias anotadas: los originales no se tocan nunca.
 
@@ -131,6 +138,11 @@ class ArchivosAndroid extends Archivos {
   Future<void> enviar(List<String> rutas) => _canal.invokeMethod('enviar', {'rutas': rutas});
 
   @override
+  bool get puedeEditar => true;
+  @override
+  Future<bool> editar(String id) async => await _canal.invokeMethod<bool>('editar', {'id': id}) ?? false;
+
+  @override
   bool puedeVerCarpeta(String id) => id.startsWith('content://com.android.externalstorage.documents/');
   @override
   Future<void> verCarpeta(String id) => _canal.invokeMethod('verCarpeta', {'id': id});
@@ -176,7 +188,7 @@ class ArchivosDisco extends Archivos {
   @override
   Future<List<Elemento>?> elegirArchivos({String? desde}) async {
     final f = await openFiles(
-      acceptedTypeGroups: const [XTypeGroup(label: 'Partituras (PDF e imágenes)', extensions: extensionesPartitura)],
+      acceptedTypeGroups: const [XTypeGroup(label: 'Partituras y letras (PDF, imágenes, Word y texto)', extensions: extensionesPartitura)],
       initialDirectory: desde == null ? null : File(desde).parent.path,
     );
     return f.isEmpty ? null : [for (final x in f) Elemento(x.path, nombreDe(x.path))];
@@ -244,6 +256,14 @@ class ArchivosDisco extends Archivos {
 
   @override
   Future<String> preparar(String id) async => id;
+
+  @override
+  bool get puedeEditar => Platform.isWindows;
+  @override
+  Future<bool> editar(String id) async {
+    await Process.start('explorer.exe', [id.replaceAll('/', r'\')], mode: ProcessStartMode.detached);
+    return true;
+  }
 
   @override
   bool puedeVerCarpeta(String id) => Platform.isWindows;

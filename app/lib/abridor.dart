@@ -319,6 +319,18 @@ class Abridor {
     );
   }
 
+  /// Quien cambia el original es su programa, no este.
+  Future<void> _editar(NavigatorState nav, Reciente r) async {
+    try {
+      if (!await archivos.editar(r.ids.first) && nav.mounted) {
+        ScaffoldMessenger.of(nav.context).showSnackBar(const SnackBar(
+            duration: Duration(seconds: 8), content: Text('Se ha abierto solo para leer: si la cambias, tu programa la guardará en otro archivo.')));
+      }
+    } catch (e) {
+      _aviso(nav, 'No se ha podido abrir en otro programa', e);
+    }
+  }
+
   /// [cambiar]: ocupa el sitio del visor que ya está abierto.
   Future<void> abrir(NavigatorState nav, Reciente r, 
       {bool cambiar = false, Pendiente? pendiente, EnColeccion? en, bool porElFinal = false, bool seguir = false}) async {
@@ -446,6 +458,18 @@ class Abridor {
         pagina: en == null && ajustes.seguir || recuperada || seguir ? r?.pagina ?? 0 : 0,
         porElFinal: porElFinal,
         titulo: en?.titulo,
+        versos: sesion?.versos,
+        editar: sesion?.versos == null || !archivos.puedeEditar ? null : () => _editar(nav, r!),
+        recargar: sesion?.versos == null
+            ? null
+            : () async {
+                if (_ocupado || !await sesion!.haCambiado() || !nav.mounted) return;
+                if (!(await clave.currentState?.puedeSalir('Leer la nueva') ?? false) || !nav.mounted) return;
+                await abrir(nav, r!, cambiar: true, en: en);
+                if (nav.mounted) {
+                  ScaffoldMessenger.of(nav.context).showSnackBar(const SnackBar(content: Text('La letra había cambiado: aquí está la nueva.')));
+                }
+              },
         otraPieza: en == null
             ? null
             : (d) => switch (en.mover(d)) {

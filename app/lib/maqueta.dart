@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'acordes.dart';
 import 'escrito.dart';
 import 'ttf.dart';
+import 'versos.dart';
 
 /// Una imagen lista para el PDF: un JPEG tal cual, o los colores RGB comprimidos.
 typedef ImagenLista = ({int ancho, int alto, bool jpeg, bool gris, Uint8List datos});
@@ -16,6 +17,61 @@ Uint8List escritoAPdf(Escrito e, Map<String, Uint8List> fuentes, Map<String, Ima
   final m = _Maqueta(e, {for (final MapEntry(:key, :value) in fuentes.entries) key: Ttf(value)}, imagenes)..hacer();
   return _Pdf(m).hacer();
 }
+
+/// La letra, renglón a renglón, para enseñarla sin hojas.
+List<Verso> escritoAVersos(Escrito e, Map<String, Uint8List> fuentes) {
+  final m = _Maqueta(e, {for (final MapEntry(:key, :value) in fuentes.entries) key: Ttf(value)}, const {});
+  final l = <RenglonLeido>[], parrafos = <(int, double)>[]; // cuántos renglones, y el hueco que dejan
+  void de(List<Bloque> b, double w) {
+    for (final x in b) {
+      if (x is Tabla) {
+        for (final c in x.filas.expand((f) => f)) {
+          de(c.bloques, math.max(40, c.ancho - 2 * x.margen));
+        }
+      }
+      if (x is! Parrafo) continue;
+      final desde = l.length;
+      var sigue = false;
+      for (final r in m.renglones(x, w, 0)) {
+        final s = <(String, double, Estilo)>[];
+        var fin = 0.0;
+        for (final a in r.atomos.where((a) => a.foto == null)) {
+          // Un tabulador: sin esto se juntarían las dos palabras.
+          if (s.isNotEmpty && a.x > fin + 1) s.add((' ', fin, a.estilo));
+          var x = a.x;
+          final f = fuentes[a.fuente] == null ? null : m.fuentes[a.fuente];
+          for (final c in a.s.runes) {
+            s.add((String.fromCharCode(c), x, a.estilo));
+            x += (f?.ancho(f.letra(c)) ?? 0) * a.estilo.cuerpo;
+          }
+          fin = a.x + a.ancho;
+        }
+        l.add(RenglonLeido(s, sigue: sigue, centrado: x.formato.alineacion == Alineacion.centro));
+        sigue = r.salto == null;
+      }
+      final f = x.formato;
+      if (l.length > desde && x.texto.trim().isNotEmpty) parrafos.add((desde, math.max(f.antes, parrafos.isEmpty ? 0 : _despues)));
+      _despues = f.despues;
+    }
+  }
+
+  _despues = 0;
+  final p = e.secciones.first;
+  de(p.arribaPrimera ?? p.arribaTodas, p.ancho - p.izquierda - p.derecha);
+  for (final s in e.secciones) {
+    de(s.bloques, (s.ancho - s.izquierda - s.derecha - s.espacio * (s.columnas - 1)) / s.columnas);
+  }
+  // En unos cada párrafo es una estrofa, y el hueco las separa. En otros es un verso, y no dice nada.
+  final escritos = l.where((x) => x.texto.trim().isNotEmpty && !x.sigue).length;
+  final porVersos = escritos < parrafos.length * 1.7;
+  final huecos = {for (final (i, h) in parrafos) if (h >= 5 && !porVersos) i};
+  return versosDe([
+    for (final (i, x) in l.indexed)
+      huecos.contains(i) ? RenglonLeido(x.letras, sigue: x.sigue, centrado: x.centrado, hueco: true) : x,
+  ]);
+}
+
+double _despues = 0;
 
 /// Lo que se dibuja en una hoja, desde arriba.
 sealed class _Cosa {}
@@ -362,9 +418,22 @@ class _Flujo {
       final alto = l.fold(0.0, (a, r) => a + r.sube + r.baja) + l.last.sube + l.last.baja;
       if (y + alto > _suelo && alto < (_suelo - _techo) / 2) _saltar(TipoSalto.columna);
     }
-    for (final r in l) {
+    // Ni el primer renglón ni el último se quedan solos en una hoja.
+    var corte = -1;
+    if (!suelto && f.sinSueltos && l.length > 1) {
+      var h = y, n = 0;
+      while (n < l.length && h + l[n].sube + l[n].baja <= _suelo + 0.5) {
+        h += l[n].sube + l[n].baja;
+        n++;
+      }
+      if (n > 0 && n < l.length) {
+        corte = n == l.length - 1 ? n - 1 : n;
+        if (corte == 1) corte = 0;
+      }
+    }
+    for (final (i, r) in l.indexed) {
       final alto = r.sube + r.baja;
-      if (!suelto && y + alto > _suelo + 0.5 && !_vacio) _saltar(TipoSalto.columna);
+      if (!suelto && (y + alto > _suelo + 0.5 || i == corte) && !_vacio) _saltar(TipoSalto.columna);
       if (!medir) _dibujar(r, columnas[col], y + r.sube, alto);
       _bajar(alto);
       _vacio = false;

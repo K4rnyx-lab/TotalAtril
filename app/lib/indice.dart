@@ -10,6 +10,7 @@ import 'ajustes.dart';
 import 'archivos.dart';
 import 'busqueda.dart';
 import 'documento.dart';
+import 'letras.dart';
 import 'notas_pdf.dart';
 
 /// Lo que hay en los sitios donde se busca. Se guarda, para que la próxima vez salga al momento.
@@ -200,7 +201,7 @@ class Indice extends ChangeNotifier implements Datos {
   Future<void> leerDentro(List<Hallado> l) async {
     final turno = ++_turno;
     await _cargar();
-    final pendientes = [for (final h in l) if (Clase.de(h) == Clase.pdf && !leido(h)) h];
+    final pendientes = [for (final h in l) if (Clase.de(h).conTexto && !leido(h)) h];
     for (final (i, h) in pendientes.indexed) {
       if (turno != _turno) break;
       _leyendo = true;
@@ -228,7 +229,7 @@ class Indice extends ChangeNotifier implements Datos {
       _escribir('textos.json', () => {for (final MapEntry(:key, :value) in _textos.entries) key: [value.$1, value.$2]});
 
   static Future<String> _texto(String ruta) async {
-    if (!await Documento.parecePdf(ruta)) return '';
+    if (!await Documento.parecePdf(ruta)) return (await textoDeLetra(ruta)).replaceAll(RegExp(r'\s+'), ' ');
     final d = await colaPdf.hacer(() => PdfDocument.openFile(ruta));
     try {
       final b = StringBuffer();

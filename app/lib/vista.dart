@@ -46,13 +46,16 @@ enum Margenes {
 
 /// El ajuste de una partitura. Se recuerda para la próxima vez.
 class VistaPartitura {
-  const VistaPartitura({this.modo = ModoVista.automatico, this.margenes = Margenes.musica, this.llenar = 0, this.llenarMitad});
+  const VistaPartitura({this.modo = ModoVista.automatico, this.margenes = Margenes.musica, this.llenar = 0, this.llenarMitad, this.letra = const VistaLetra()});
   final ModoVista modo;
   final Margenes margenes;
 
   /// Cuánto se estira la hoja entera y, aparte, las mitades. null: lo normal (véase [encajar]).
   final double llenar;
   final double? llenarMitad;
+
+  /// Solo cuenta en las de Word o texto.
+  final VistaLetra letra;
 
   static VistaPartitura leer(Object? j) => j is! Map
       ? const VistaPartitura()
@@ -61,8 +64,43 @@ class VistaPartitura {
           margenes: Margenes.values.asNameMap()[j['margenes']] ?? Margenes.musica,
           llenar: j['llenar'] is num ? (j['llenar'] as num).toDouble().clamp(0, 1) : 0,
           llenarMitad: j['llenarMitad'] is num ? (j['llenarMitad'] as num).toDouble().clamp(0, 1) : null,
+          letra: VistaLetra.leer(j['letra']),
         );
-  Map<String, Object?> get json => {'modo': modo.name, 'margenes': margenes.name, 'llenar': llenar, 'llenarMitad': ?llenarMitad};
+  Map<String, Object?> get json => {'modo': modo.name, 'margenes': margenes.name, 'llenar': llenar, 'llenarMitad': ?llenarMitad, if (!letra.normal) 'letra': letra.json};
+}
+
+/// Cómo se ve una letra de Word o de texto.
+class VistaLetra {
+  const VistaLetra({this.enHoja = false, this.tamano = 0, this.tono = 0, this.conAcordes = true, this.ritmo = 14});
+
+  /// Las hojas tal como salen de Word, en lugar de la letra a lo ancho.
+  final bool enHoja;
+
+  /// 0: automático.
+  final double tamano;
+
+  /// Semitonos que se suben o bajan los acordes.
+  final int tono, ritmo;
+  final bool conAcordes;
+
+  bool get normal => !enHoja && tamano == 0 && tono == 0 && conAcordes && ritmo == 14;
+
+  VistaLetra con({bool? enHoja, double? tamano, int? tono, bool? conAcordes, int? ritmo}) => VistaLetra(
+      enHoja: enHoja ?? this.enHoja,
+      tamano: tamano ?? this.tamano,
+      tono: tono ?? this.tono,
+      conAcordes: conAcordes ?? this.conAcordes,
+      ritmo: ritmo ?? this.ritmo);
+
+  static VistaLetra leer(Object? j) => j is! Map
+      ? const VistaLetra()
+      : VistaLetra(
+          enHoja: j['enHoja'] == true,
+          tamano: switch (j['tamano']) { final num n when n > 0 => n.toDouble().clamp(12, 80), _ => 0 },
+          tono: switch (j['tono']) { final int n => n.clamp(-11, 11), _ => 0 },
+          conAcordes: j['conAcordes'] != false,
+          ritmo: switch (j['ritmo']) { final int n => n.clamp(4, 60), _ => 14 });
+  Map<String, Object?> get json => {'enHoja': enHoja, 'tamano': tamano, 'tono': tono, 'conAcordes': conAcordes, 'ritmo': ritmo};
 }
 
 /// Trozo de una página que se ve en pantalla y dónde se coloca. [origen] va en puntos de la página y [destino], en

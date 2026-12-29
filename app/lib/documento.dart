@@ -8,6 +8,7 @@ import 'dart:ui' as ui;
 import 'package:pdfrx/pdfrx.dart';
 
 import 'analisis.dart';
+import 'archivos.dart';
 import 'notas_pdf.dart';
 
 /// Una partitura abierta. Los archivos solo se leen: nunca se escribe en ellos.
@@ -56,6 +57,9 @@ abstract class Documento {
     }
     if (rutas.any(esPdf)) {
       throw const FormatException('Elige un solo PDF, o varias imágenes sin ningún PDF.');
+    }
+    if (rutas.any(esLetra)) {
+      throw const FormatException('Elige una sola letra, o varias imágenes sin ninguna letra.');
     }
     return DocumentoImagenes.abrir(rutas);
   }

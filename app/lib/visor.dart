@@ -29,17 +29,25 @@ import 'pintores.dart';
 import 'sesion.dart';
 import 'trazos.dart';
 import 'utiles.dart';
+import 'versos.dart';
 import 'vista.dart';
+import 'modo_letra.dart';
 import 'movible.dart';
 
 /// Quién escribe: automático (el dedo escribe hasta que se detecta un lápiz de verdad), siempre o nunca.
 enum Dedo { automatico, escribe, mueve }
 
 class Visor extends StatefulWidget {
-  const Visor({super.key, required this.inicial, this.sesion, this.ajustes, this.pagina = 0, this.vista = const VistaPartitura(), this.alCambiarPagina, this.alCambiarVista, this.abrirOtra, this.porElFinal = false, this.titulo, this.otraPieza, this.metronomo, this.afinar, this.concierto, this.ir});
+  const Visor({super.key, required this.inicial, this.sesion, this.ajustes, this.pagina = 0, this.vista = const VistaPartitura(), this.alCambiarPagina, this.alCambiarVista, this.abrirOtra, this.porElFinal = false, this.titulo, this.otraPieza, this.metronomo, this.afinar, this.concierto, this.ir, this.versos, this.editar, this.recargar});
 
   /// A otro apartado, sin cerrar la partitura.
   final ValueChanged<Apartado>? ir;
+
+  /// La letra, si es de Word o de texto.
+  final List<Verso>? versos;
+
+  /// Abrirla en su programa; y, al volver, leerla otra vez si ha cambiado.
+  final Future<void> Function()? editar, recargar;
 
   /// Documento ya abierto. El visor lo cierra al salir.
   final Documento inicial;
@@ -150,6 +158,13 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   late Margenes margenes = widget.vista.margenes;
   late double llenar = widget.vista.llenar;
   late double? llenarMitad = widget.vista.llenarMitad;
+  late VistaLetra vistaLetra = widget.vista.letra;
+  final mandoLetra = MandoLetra();
+
+  /// Hay letra que enseñar a lo ancho.
+  bool get tieneLetra => widget.versos?.isNotEmpty ?? false;
+  bool get enLetra => tieneLetra && !vistaLetra.enHoja && !anotar;
+  AppLifecycleListener? _alVolver;
   bool _zoomSuelto = false;
   DosToques _dosSueltos = DosToques.ancho;
   bool get zoomLibre => widget.ajustes?.zoomLibre ?? _zoomSuelto;
@@ -258,6 +273,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       ..addListener(() => _bajar(ui.lerpDouble(_bajaDe, _bajaA, Curves.easeInOut.transform(_bajada.value))!));
     SchedulerBinding.instance.addTimingsCallback(_tiempos);
     _alFinal = widget.porElFinal;
+    if (widget.recargar case final f?) _alVolver = AppLifecycleListener(onResume: () => unawaited(f()));
     _poner(widget.inicial, widget.porElFinal ? 1 << 30 : widget.pagina);
     if (widget.titulo case final t? when !enConcierto) {
       WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _avisoCorto(t) : null);
@@ -272,6 +288,8 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     _sostenido?.cancel();
     if (!_barra && !enConcierto) _barrasDelSistema(true);
     _conciertoSuelto.dispose();
+    _alVolver?.dispose();
+    mandoLetra.dispose();
     _avance.dispose();
     _bajada.dispose();
     _giro?.soltar();
@@ -338,6 +356,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       if (!mounted) return;
     }
     _terminarTexto();
+    if (enLetra) _avisoCorto('Se escribe sobre la hoja.');
     setState(() {
       anotar = !anotar;
       seleccion = null;
@@ -539,8 +558,18 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   void _elegirVista(VoidCallback f) {
     _aTodoAncho = false;
     _cambiarVista(f);
-    widget.alCambiarVista?.call(VistaPartitura(modo: modo, margenes: margenes, llenar: llenar, llenarMitad: llenarMitad));
+    widget.alCambiarVista?.call(VistaPartitura(modo: modo, margenes: margenes, llenar: llenar, llenarMitad: llenarMitad, letra: vistaLetra));
   }
+
+  void ponerLetra(VistaLetra v) => _elegirVista(() => vistaLetra = v);
+
+  /// Un paso más grande o más pequeña.
+  void _tamanoLetra(int d) {
+    final t = mandoLetra.tamano.roundToDouble();
+    ponerLetra(vistaLetra.con(tamano: (t + d * (t >= 32 ? 3 : 2)).clamp(ModoLetra.minimo, ModoLetra.maximo)));
+  }
+
+  void _ponerTono(int n) => ponerLetra(vistaLetra.con(tono: n.abs() >= 12 ? 0 : n));
 
   /// Cambia algo de la vista y la vuelve a colocar, sin perder la página.
   void _cambiarVista(VoidCallback f, {bool ajustar = true}) {
@@ -680,6 +709,10 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
 
   /// Lo siguiente que hay que leer: más abajo si la página no cabe, o la página de al lado.
   void pasar(int d) {
+    if (enLetra) {
+      if (!mandoLetra.pasar(d)) unawaited(_otraPieza(d));
+      return;
+    }
     if (_aLoLargo && _seguirBajando(d)) return;
     _pasarPagina(d);
   }
@@ -945,7 +978,8 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     lienzo.avisar();
   }
 
-  void _zoomCentro(double f) => _zoom(f, _pantalla.center(Offset.zero));
+  void _zoomCentro(double f) => enLetra ? _tamanoLetra(f > 1 ? 1 : -1) : _zoom(f, _pantalla.center(Offset.zero));
+  void _ajustar() => enLetra ? ponerLetra(vistaLetra.con(tamano: 0)) : ajustarZoom();
 
   // ---- Lápiz y dedos --------------------------------------------------------
 
@@ -1253,6 +1287,10 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   /// Lo elegido para un pedal o para una parte de la pantalla.
   void _hace(Accion a) {
     final n = _doc?.paginas ?? 0, m = _quiereMitades ? 1 : 0;
+    if (enLetra) {
+      if (a == Accion.primera || a == Accion.ultima) return mandoLetra.ir(a == Accion.ultima);
+      if (a == Accion.elegir) return;
+    }
     switch (a) {
       case Accion.nada:
         break;
@@ -1273,7 +1311,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
 
   /// Los lados pasan página. En el centro, un toque enseña u oculta los menús y dos hacen lo elegido en Vista.
   void _tocar(Offset p) {
-    if (_mostrada == (pagina, mitad) && lienzo.encaje != null) {
+    if (!enLetra && _mostrada == (pagina, mitad) && lienzo.encaje != null) {
       if (_saltoEn(p) case final t?) {
         unawaited(_saltar(t.destino!));
         return;
@@ -1286,7 +1324,11 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     if (_toque?.isActive ?? false) {
       _toque!.cancel();
       if ((p - _toquePrevio!).distance < 60) {
-        dosToques == DosToques.completa ? _pantallaCompleta(!completa) : _anchoYVuelta(p);
+        if (dosToques == DosToques.completa || enLetra) {
+          _pantallaCompleta(!completa);
+        } else {
+          _anchoYVuelta(p);
+        }
         return;
       }
     }
@@ -1645,7 +1687,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       } else if (k == LogicalKeyboardKey.minus || k == LogicalKeyboardKey.numpadSubtract) {
         _zoomCentro(0.8);
       } else if (k == LogicalKeyboardKey.digit0 || k == LogicalKeyboardKey.numpad0) {
-        ajustarZoom();
+        _ajustar();
       } else if (k == LogicalKeyboardKey.keyS) {
         _guardar(como: HardwareKeyboard.instance.isShiftPressed);
       } else if (k == LogicalKeyboardKey.keyO) {
@@ -1755,6 +1797,29 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
               Expanded(
                 child: Stack(children: [
                   Positioned.fill(child: _hoja()),
+                  if (enLetra)
+                    Positioned.fill(
+                      child: _conPapel(ModoLetra(
+                        versos: widget.versos!,
+                        mando: mandoLetra,
+                        tamano: vistaLetra.tamano,
+                        tono: vistaLetra.tono,
+                        conAcordes: vistaLetra.conAcordes,
+                        ritmo: vistaLetra.ritmo,
+                        animar: _conAnimacion,
+                        alTocar: _tocar,
+                        alMantener: (p) {
+                          if (enConcierto && (p.dx / _pantalla.width - 0.5).abs() < 0.2) _bloquear(false);
+                        },
+                        alCambiarTamano: (t) => ponerLetra(vistaLetra.con(tamano: t)),
+                      )),
+                    ),
+                  if (enLetra)
+                    Positioned(
+                      right: 8,
+                      bottom: 8,
+                      child: BajarSola(mando: mandoLetra, ritmo: vistaLetra.ritmo, alCambiar: (n) => ponerLetra(vistaLetra.con(ritmo: n))),
+                    ),
                   if (_haySeleccion && _edicion == null && _menu == null)
                     Positioned(top: 6, left: 0, right: 0, child: Center(child: Movible(child: _barraSeleccion())))
                   else if (anotar && _copiados.isNotEmpty && herramienta == Herramienta.seleccionar && _menu == null)
@@ -1790,7 +1855,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
                         icon: const Icon(Icons.fullscreen_exit),
                       ),
                     ),
-                  if (_verNumero != VerNumero.nunca && !_verPanel) Positioned(right: 8, bottom: 6, child: IgnorePointer(child: _numero())),
+                  if (_verNumero != VerNumero.nunca && !_verPanel && !enLetra) Positioned(right: 8, bottom: 6, child: IgnorePointer(child: _numero())),
                   if (_verZonas && enConcierto)
                     Positioned.fill(
                         child: AvisoZonas(widget.ajustes?.zonas ?? const Zonas(), alAcabar: () => setState(() => _verZonas = false))),
@@ -2089,6 +2154,15 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   void _alternarMargenes() =>
       _elegirVista(() => margenes = margenes == Margenes.hoja ? Margenes.musica : Margenes.hoja);
 
+  Future<void> _alternarLetra() async {
+    if (anotar) {
+      await _alternarAnotar();
+      if (mounted && !anotar && vistaLetra.enHoja) ponerLetra(vistaLetra.con(enHoja: false));
+      return;
+    }
+    ponerLetra(vistaLetra.con(enHoja: !vistaLetra.enHoja));
+  }
+
   void _alternarDatos() => setState(() {
         _verPanel = !_verPanel;
         _ultimo = null;
@@ -2118,19 +2192,33 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
             if (widget.abrirOtra != null && !estrecha) _boton(Icons.folder_open, 'Abrir (Ctrl+O)', _abrir),
             _boton(Icons.chevron_left, 'Anterior', () => pasar(-1)),
             Tooltip(
-              message: 'Ver todas las páginas',
+              message: enLetra ? 'Por dónde vas' : 'Ver todas las páginas',
               child: InkWell(
                 borderRadius: BorderRadius.circular(8),
-                onTap: _verPaginas,
-                child: Padding(padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10), child: Text(sitio)),
+                onTap: enLetra ? null : _verPaginas,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+                  child: !enLetra
+                      ? Text(sitio)
+                      : SizedBox(
+                          width: 44,
+                          child: ListenableBuilder(
+                            listenable: mandoLetra,
+                            builder: (_, __) => Text('${(mandoLetra.avance * 100).round()} %', textAlign: TextAlign.center),
+                          ),
+                        ),
+                ),
               ),
             ),
             _boton(Icons.chevron_right, 'Siguiente', () => pasar(1)),
             if (!estrecha) ...[
               _boton(Icons.zoom_out, 'Reducir (Ctrl y -)', () => _zoomCentro(0.8)),
               _boton(Icons.zoom_in, 'Ampliar (Ctrl y +)', () => _zoomCentro(1.25)),
-              _boton(Icons.fit_screen, 'Ajustar (Ctrl y 0)', ajustarZoom),
-              _boton(Icons.crop, 'Quitar márgenes', _alternarMargenes, activo: margenes != Margenes.hoja),
+              _boton(Icons.fit_screen, 'Ajustar (Ctrl y 0)', _ajustar),
+              if (tieneLetra)
+                _boton(Icons.article_outlined, enLetra ? 'Ver la hoja' : 'Ver la letra', _alternarLetra, activo: enLetra)
+              else
+                _boton(Icons.crop, 'Quitar márgenes', _alternarMargenes, activo: margenes != Margenes.hoja),
             ],
             _boton(Icons.tune, 'Vista', () => _alternarMenu(_Menu.vista), activo: _menu == _Menu.vista, menu: _Menu.vista),
             if (!estrecha) ...[
@@ -2169,15 +2257,16 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
             if (widget.afinar != null) (Icons.speed, 'Afinador', widget.afinar!, false),
             if (!anotar) (Icons.fullscreen, 'Pantalla completa', () => _pantallaCompleta(true), false),
             (Icons.lock_outline, 'Bloqueo de concierto', () => _bloquear(true), false),
-            (Icons.grid_view, 'Ver todas las páginas', _verPaginas, false),
+            if (!enLetra) (Icons.grid_view, 'Ver todas las páginas', _verPaginas, false),
             if (anotar) (Icons.repeat, 'Crear un salto', _crearSalto, false),
-            (Icons.fit_screen, 'Ajustar a la pantalla', ajustarZoom, false),
+            (Icons.fit_screen, 'Ajustar a la pantalla', _ajustar, false),
             (Icons.zoom_in, 'Ampliar', () => _zoomCentro(1.25), false),
             (Icons.zoom_out, 'Reducir', () => _zoomCentro(0.8), false),
-            (Icons.crop, 'Quitar márgenes', _alternarMargenes, margenes != Margenes.hoja),
+            if (tieneLetra) (Icons.article_outlined, 'Modo letra', _alternarLetra, enLetra),
+            if (!enLetra) (Icons.crop, 'Quitar márgenes', _alternarMargenes, margenes != Margenes.hoja),
             if (anotar) (Icons.touch_app, _textoDedo, _cambiarDedo, false),
             if (anotar) (Icons.delete_outline, 'Borrar anotaciones…', _borrarPagina, false),
-            (Icons.info_outline, 'Datos del lápiz', _alternarDatos, _verPanel),
+            if (!enLetra) (Icons.info_outline, 'Datos del lápiz', _alternarDatos, _verPanel),
           ])
             PopupMenuItem(
               value: f,
@@ -2580,6 +2669,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   }
 
   Widget _panelVista() => LayoutBuilder(builder: (context, c) {
+        final como = _comoLetra();
         final ver = _apartado('Qué se ve', [
           for (final x in ModoVista.values) (x.nombre, modo == x, () => _elegirVista(() => modo = x)),
         ]);
@@ -2597,6 +2687,11 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
               },
             ),
         ]);
+        if (enLetra) {
+          return _tarjetaVista(c.maxHeight < 560 && c.maxWidth >= 640
+              ? [[como, _panelTamano()], [_panelTono(), color]]
+              : [[como, _panelTamano(), _panelTono(), color]]);
+        }
         final paso = _apartado('Al pasar la página', [
           for (final x in Paso.values)
             (
@@ -2634,30 +2729,99 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
         ]);
         // Todo a la vista, sin desplazarse: en las columnas que quepan y, si aún falta sitio, más pequeño.
         final columnas = c.maxWidth >= 780 && c.maxHeight < 560
-            ? [[ver, _estirar(), numero], [quitar, impreso, color], [paso, zoom, toques]]
+            ? [[como, ver, _estirar(), numero], [quitar, impreso, color], [paso, zoom, toques]]
             : c.maxWidth >= 620
-                ? [[ver, _estirar(), quitar, impreso], [numero, color, paso, zoom, toques]]
-                : [[ver, _estirar(), quitar, impreso, numero, color, paso, zoom, toques]];
-        return Card(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                for (final (i, l) in columnas.indexed) ...[
-                  if (i > 0) const SizedBox(width: 18),
-                  SizedBox(
-                    width: 300,
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      for (final (j, w) in l.indexed) ...[if (j > 0) const SizedBox(height: 10), w],
-                    ]),
-                  ),
-                ],
-              ]),
-            ),
-          ),
-        );
+                ? [[como, ver, _estirar(), quitar, impreso], [numero, color, paso, zoom, toques]]
+                : [[como, ver, _estirar(), quitar, impreso, numero, color, paso, zoom, toques]];
+        return _tarjetaVista([for (final l in columnas) l.nonNulls.toList()]);
       });
+
+  Widget _tarjetaVista(List<List<Widget?>> columnas) => Card(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              for (final (i, l) in columnas.indexed) ...[
+                if (i > 0) const SizedBox(width: 18),
+                SizedBox(
+                  width: 300,
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    for (final (j, w) in l.nonNulls.indexed) ...[if (j > 0) const SizedBox(height: 10), w],
+                  ]),
+                ),
+              ],
+            ]),
+          ),
+        ),
+      );
+
+  /// Letra a lo ancho o las hojas de Word. null si no es una letra.
+  Widget? _comoLetra() => !tieneLetra
+      ? null
+      : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          _apartado('Cómo se ve la letra', [
+            ('A lo ancho', enLetra, () => enLetra ? null : unawaited(_alternarLetra())),
+            ('En su hoja', !enLetra, () => enLetra ? unawaited(_alternarLetra()) : null),
+          ]),
+          if (widget.editar case final f?)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: FilledButton.tonalIcon(
+                style: FilledButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 12)),
+                onPressed: () {
+                  setState(() => _menu = null);
+                  unawaited(f());
+                },
+                icon: const Icon(Icons.edit_document, size: 20),
+                label: const Text('Cambiarla en Word u otro programa'),
+              ),
+            ),
+        ]);
+
+  /// Menos, lo que hay, más y volver a lo normal: siempre en el mismo sitio.
+  Widget _masMenos(String titulo, String valor, VoidCallback menos, VoidCallback mas, VoidCallback? normal, {String abajo = '', (String, String) ayudas = ('Menos', 'Más')}) => SizedBox(
+        width: 300,
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(titulo),
+          const SizedBox(height: 4),
+          Row(children: [
+            IconButton.filledTonal(tooltip: ayudas.$1, onPressed: menos, icon: const Icon(Icons.remove)),
+            SizedBox(width: 64, child: Text(valor, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium)),
+            IconButton.filledTonal(tooltip: ayudas.$2, onPressed: mas, icon: const Icon(Icons.add)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: FilledButton.tonal(
+                  style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 6)),
+                  onPressed: normal,
+                  child: Text(normal == null ? 'Es lo normal' : 'Lo normal')),
+            ),
+          ]),
+          if (abajo.isNotEmpty) Text(abajo, style: Theme.of(context).textTheme.bodySmall),
+        ]),
+      );
+
+  Widget _panelTamano() => ListenableBuilder(
+        listenable: mandoLetra,
+        builder: (_, __) => _masMenos('Tamaño de la letra', '${mandoLetra.tamano.round()}', () => _tamanoLetra(-1), () => _tamanoLetra(1),
+            vistaLetra.tamano == 0 ? null : () => ponerLetra(vistaLetra.con(tamano: 0)),
+            ayudas: ('Letra más pequeña', 'Letra más grande'),
+            abajo: 'También separando dos dedos. Lo normal: que quepa el verso más largo.'),
+      );
+
+  Widget? _panelTono() {
+    if (!widget.versos!.any((v) => v.conAcordes)) return null;
+    final n = vistaLetra.tono;
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _apartado('Acordes', [
+        for (final (si, t) in const [(true, 'Con acordes'), (false, 'Solo la letra')])
+          (t, vistaLetra.conAcordes == si, () => ponerLetra(vistaLetra.con(conAcordes: si))),
+      ]),
+      const SizedBox(height: 10),
+      _masMenos('Tono, en semitonos', n > 0 ? '+$n' : '$n'.replaceFirst('-', '−'), () => _ponerTono(n - 1), () => _ponerTono(n + 1),
+          n == 0 ? null : () => _ponerTono(0), ayudas: ('Bajar el tono', 'Subir el tono'), abajo: 'Solo cambia lo que ves: tu archivo sigue igual.'),
+    ]);
+  }
 
   /// Estirar la hoja o las mitades, cada una con lo suyo, y volver a lo normal.
   Widget _estirar() => ValueListenableBuilder(

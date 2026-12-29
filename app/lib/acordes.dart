@@ -1,42 +1,26 @@
 /// Acordes escritos en español (LAm, Re7, Sol/Si) o en inglés (Am, D7, G/B), y cambiarlos de tono.
 final _acorde = RegExp(
     r'^[(\[|]*(do|re|mi|fa|sol|la|si|[a-g])(#|♯|b|♭)?'
-    r'((?:maj|min|dim|aug|sus|add|omit|no|m|M|º|°|ø|Δ|\+|-|#|♯|b|♭|\(|\)|,|/?\d+)*)'
+    r'((?:maj|min|dim|aug|sus|add|omit\d|no\d|m|M|º|°|ø|Δ|\+|-|#|♯|b|♭|\(|\)|,|/?\d+)*)'
     r'(?:/(do|re|mi|fa|sol|la|si|[a-g])(#|♯|b|♭)?)?[)\]|*,.]*$',
     caseSensitive: false);
 final _adorno = RegExp(r'^(?:[|:\-–—/.,()\[\]%~*]+|x\d+|\(?x?\d+x?\)?|\(?bis\)?|n\.?c\.?|intro:?|riff:?|solo:?|estribillo:?|final:?|coda:?)$', caseSensitive: false);
 
-/// «La» y «Si» también son palabras: con minúscula no son acordes.
+/// Con la primera en mayúscula: «la» y «si» también son palabras.
 bool esAcorde(String s) {
-  final m = _acorde.firstMatch(s);
-  if (m == null) return false;
-  final raiz = m[1]!;
-  if (raiz[0] != raiz[0].toUpperCase()) return false;
-  // «DO» o «Do», no «dO»; en inglés una sola letra, y lo que sigue no puede formar una palabra («Dame», «Cada»).
-  return true;
+  final raiz = _acorde.firstMatch(s)?[1];
+  return raiz != null && raiz[0] == raiz[0].toUpperCase();
 }
 
 /// Solo lleva acordes (y barras, repeticiones o «Intro:»).
 bool esLineaDeAcordes(String s) {
   final l = s.trim().split(RegExp(r'\s+'));
-  if (l.first.isEmpty) return false;
-  var n = 0, dudas = 0;
-  for (final x in l) {
-    if (esAcorde(x)) {
-      n++;
-      // «La», «Si», «Sol», «A»… solos pueden ser letra.
-      if (const ['La', 'Si', 'Mi', 'Sol', 'Re', 'Fa', 'Do', 'A', 'E'].contains(x)) dudas++;
-    } else if (!_adorno.hasMatch(x)) {
-      return false;
-    }
-  }
-  if (n == 0) return false;
-  // «Si» o «La» sueltos y pegados al margen, sin nada que diga que es un acorde.
-  return !(n == 1 && dudas == 1 && l.length == 1 && !s.startsWith(' ') && x_(s));
+  final acordes = l.where(esAcorde).toList();
+  if (acordes.isEmpty || l.any((x) => !esAcorde(x) && !_adorno.hasMatch(x))) return false;
+  // «¡Sol!», «La, La, La»: es letra.
+  if (RegExp(r'[,!?…]$').hasMatch(s.trim())) return false;
+  return !(acordes.length > 1 && acordes.every((x) => x.replaceAll(',', '') == 'La'));
 }
-
-/// Una palabra sola con coma, admiración… es letra.
-bool x_(String s) => RegExp(r'[,.!?…]$').hasMatch(s.trim());
 
 const _latinas = ['Do', 'Do#', 'Re', 'Mib', 'Mi', 'Fa', 'Fa#', 'Sol', 'Lab', 'La', 'Sib', 'Si'];
 const _letras = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
