@@ -385,6 +385,7 @@ void main() {
       await tocar(find.text('Cancelar'));
       await tocar(find.text('Guardar…'));
       await t.enterText(find.byType(TextField), 'vals de ana');
+      await t.pump();
       await tocar(find.text('Guardar'));
       for (var k = 0; k < 20 && sale == null; k++) {
         await pasa(t);

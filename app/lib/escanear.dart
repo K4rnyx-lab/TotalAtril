@@ -231,7 +231,7 @@ class PantallaEscanearState extends State<PantallaEscanear> {
   Future<void> _guardar() async {
     if (_hojas.isEmpty || _guardando || _escaneando) return;
     if (_a.escaneadas == null && !await _elegirCarpeta() || !mounted) return;
-    final x = await pedirTexto(context, 'Nombre de la partitura', si: 'Guardar', ayuda: 'Por ejemplo, Vals De Las Olas');
+    final x = await pedirTexto(context, 'Nombre de la partitura', si: 'Guardar', ayuda: 'Vals de las olas');
     final n = x == null ? '' : Mayusculas.primera.poner(nombreValido(x.replaceFirst(RegExp(r'\.pdf$', caseSensitive: false), '')));
     if (n.isEmpty || !mounted) return;
     setState(() => _guardando = true);

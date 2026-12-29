@@ -130,6 +130,15 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
   son solo para la pantalla.
 - **Cambiar nombres** (`renombrar.dart`): uno suelto o los de una colección, numerados. Cambia solo el nombre; `Ajustes.renombrado` e
   `Indice.renombrado` lo ponen al día en todo lo apuntado. Una lista nueva que guarde direcciones de archivos debe añadirse ahí.
-- **Escanear** desde la impresora a la carpeta que se elija.
+- **Escanear** (`escanear.dart`): `escaner.dart` habla eSCL (AirPrint, Mopria) y WSD (Windows), sin nada de la marca, y
+  `buscar_escaner.dart` encuentra los aparatos por mDNS y WS-Discovery. Se prueba con una impresora simulada en
+  `escaner_test.dart`; con aparatos de verdad, sin confirmar. INTERNET en el manifiesto es solo para esto.
+- **Aceptado el 29/12/2026, en este orden**: ficha de cada partitura (autor, tonalidad, estilo, instrumento, dificultad, duración;
+  columnas, filtros y rellenar varias a la vez); limpiar fotos y escaneos sin tocar el original; repeticiones y saltos (D.C., Segno,
+  Coda, casillas) con toque o pedal; compás y bpm de cada partitura; copia de todos los ajustes en un archivo que se pueda guardar y
+  compartir entre aparatos, como las partituras; audio unido a la partitura (más lento sin cambiar el tono, repetir un trozo);
+  grabarse tocando; duración del concierto con pausas y reloj.
+- **Tonalidad y propuesta de acordes** (básicos, con séptima, otros del tono; cifrado americano o español), siempre revisable. Sin
+  transportar partituras. Falta decidir de dónde salen las notas.
 - **Notas al estilo Keep**, sincronizadas con una cuenta.
 - Girar páginas, capas, sellos propios.
