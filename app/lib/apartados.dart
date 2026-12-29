@@ -23,7 +23,7 @@ enum Apartado {
   bool get esMusica => index >= metronomo.index && index <= decibelios.index;
 }
 
-/// Pone los botones de los apartados junto a una pantalla: arriba si es grande, abajo con el móvil de pie y a un lado tumbado.
+/// Pone los botones de los apartados junto a una pantalla: a la izquierda si es apaisada, como en TotalTeca; de pie, arriba si es grande y abajo en el móvil.
 class ConApartados extends StatefulWidget {
   const ConApartados({super.key, required this.actual, required this.ir, required this.child, this.enInicio = true});
   final Apartado actual;
@@ -44,14 +44,14 @@ class _ConApartadosState extends State<ConApartados> {
   @override
   Widget build(BuildContext context) {
     final m = MediaQuery.of(context), z = m.size;
-    final arriba = z.width >= 700 && z.height >= 560, lado = !arriba && z.width > z.height;
+    final grande = z.width >= 700 && z.height >= 560, lado = z.width > z.height, arriba = grande && !lado;
     final escribiendo = !arriba && m.viewInsets.bottom > 0;
     // En Inicio luce más; en las listas se tapa para que se lea bien.
     final hijo = KeyedSubtree(
         key: _dentro, child: SobreFondo(velo: widget.actual == Apartado.inicio && widget.enInicio ? 0.12 : 0.82, child: widget.child));
     if (escribiendo) return hijo;
-    final sitio = arriba ? 72.0 : lado ? 72.0 : 64.0;
-    final grupos = arriba
+    final sitio = lado && grande ? 84.0 : arriba || lado ? 72.0 : 64.0;
+    final grupos = grande
         ? const [
             [Apartado.inicio, Apartado.buscar, Apartado.lector],
             [Apartado.metronomo, Apartado.afinador, Apartado.notas, Apartado.decibelios],

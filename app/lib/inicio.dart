@@ -138,7 +138,7 @@ class _InicioState extends State<Inicio> {
 
   Future<void> _quitarUbicacion(Ubicacion u) async {
     if (!await confirmar(context, '¿Quitar de la lista?',
-        '«${u.nombre}» dejará de salir en las ubicaciones recientes. Lo que hay dentro no se borra.', 'Quitar')) {
+        '«${u.nombre}» dejará de salir en las carpetas recientes. Lo que hay dentro no se borra.', 'Quitar')) {
       return;
     }
     _ajustes.quitarUbicacion(u);
@@ -147,7 +147,7 @@ class _InicioState extends State<Inicio> {
 
   Future<void> _quitarUbicaciones(List<Ubicacion> l, String titulo) async {
     if (!await confirmar(context, titulo,
-        'Se quitarán ${l.length} de las ubicaciones recientes. Lo que hay dentro no se borra y las tuyas se quedan.', 'Quitar')) {
+        'Se quitarán ${l.length} de las carpetas recientes. Lo que hay dentro no se borra y las tuyas se quedan.', 'Quitar')) {
       return;
     }
     l.forEach(_ajustes.quitarUbicacion);
@@ -212,11 +212,11 @@ class _InicioState extends State<Inicio> {
         ),
       ))));
 
-  Widget _cabecera(bool enLinea) {
+  Widget _cabecera(bool enLinea, {bool grande = false}) {
     final t = Theme.of(context).textTheme;
-    final logo = SvgPicture.asset('assets/totalatril.svg', width: enLinea ? 44 : 76, height: enLinea ? 44 : 76);
-    final titulo = Text('TotalAtril 2027', style: enLinea ? t.titleLarge : t.headlineMedium);
-    final lema = Text('Atril Y Kit Digital Del Músico', style: enLinea ? t.bodyMedium : t.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis);
+    final logo = SvgPicture.asset('assets/totalatril.svg', width: enLinea ? 44 : grande ? 108 : 76, height: enLinea ? 44 : grande ? 108 : 76);
+    final titulo = Text('TotalAtril 2027', style: enLinea ? t.titleLarge : grande ? t.displaySmall : t.headlineMedium);
+    final lema = Text('Atril Y Kit Digital Del Músico', style: enLinea ? t.bodyMedium : grande ? t.titleLarge : t.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis);
     if (!enLinea) {
       return Column(children: [logo, const SizedBox(height: 4), titulo, lema]);
     }
@@ -248,7 +248,10 @@ class _InicioState extends State<Inicio> {
   Widget _colocar(bool ancho, bool bajo, bool tumbado, BoxConstraints z) {
     final escala = MediaQuery.textScalerOf(context).scale(10) / 10;
     const h = SizedBox(width: 12), v = SizedBox(height: 12), titulo = 50.0;
-    final linea = 56 * math.max(1.0, escala);
+    final linea = 56 * math.max(1.0, escala), grande = ancho && !tumbado && z.maxHeight >= 640 * escala;
+    // En las pantallas grandes, más elementos a la vista en vez de dejar hueco.
+    final pisos = tumbado ? 1 : 2, hueco = z.maxHeight - (grande ? 330 : 230) * math.max(1.0, escala) - 60 - (pisos - 1) * 12;
+    final filas = ((hueco / pisos - titulo) / linea).floor().clamp(4, tumbado && z.maxHeight < 860 ? 5 : 7);
     // Lo reciente, dónde están y qué se toca.
     final recientes = [_recientes(), _ubicaciones()], sitios = [_tuyas(), if (_archivos.tieneUnidades) _conectadas()], tocar = [_colecciones(), _favoritas()];
     // De [filas] elementos a la vista.
@@ -267,7 +270,7 @@ class _InicioState extends State<Inicio> {
 
     final List<Widget> cuadros;
     if (bajo && ancho) {
-      cuadros = [fila([recientes, [...sitios, ...tocar]], 4)];
+      cuadros = [fila([[...recientes, sitios.first], [...tocar, ...sitios.skip(1)]], 4)];
     } else if (!ancho) {
       final libre = z.maxHeight - 146 * math.max(1.0, escala) - 36, n = ((libre - titulo * 3) / linea).floor();
       cuadros = n < 5
@@ -279,11 +282,11 @@ class _InicioState extends State<Inicio> {
               fila([tocar], math.min(4, n ~/ 3)),
             ];
     } else {
-      cuadros = tumbado ? [fila([recientes, sitios, tocar], 4)] : [fila([recientes], 4), v, fila([sitios, tocar], 4)];
+      cuadros = tumbado ? [fila([[...recientes, sitios.first], [...tocar, ...sitios.skip(1)]], filas)] : [fila([recientes], filas), v, fila([sitios, tocar], filas)];
     }
     return Center(
       child: SizedBox(
-        width: math.min(!ancho ? 460 : tumbado && !bajo ? 1160 : 940, z.maxWidth),
+        width: math.min(!ancho ? 460 : tumbado && !bajo ? 1300 : 940, z.maxWidth),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (bajo && ancho)
             _todoEnFila()
@@ -295,13 +298,13 @@ class _InicioState extends State<Inicio> {
                     color: FondoElegido.de(context) == Fondo.ninguno ? null : _papel(0.8), borderRadius: BorderRadius.circular(12)),
                 child: Padding(
                     padding: const EdgeInsets.fromLTRB(14, 6, 18, 6),
-                    child: SizedBox(width: ancho ? null : 320, child: _cabecera(!ancho || bajo))),
+                    child: SizedBox(width: ancho ? null : 320, child: _cabecera(!ancho || bajo, grande: grande))),
               ),
             ),
-            SizedBox(height: ancho ? 18 : 12),
+            SizedBox(height: grande ? 28 : ancho ? 18 : 12),
             _tarjetas(ancho, bajo),
           ],
-          SizedBox(height: ancho && !bajo ? 18 : 12),
+          SizedBox(height: grande ? 20 : ancho && !bajo ? 18 : 12),
           ...cuadros,
         ]),
       ),
@@ -356,7 +359,7 @@ class _InicioState extends State<Inicio> {
 
   ShapeBorder get _borde => RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+        side: BorderSide(color: Theme.of(context).colorScheme.outline),
       );
 
   /// [estrecha]: tres en un móvil, con el dibujo encima.
@@ -670,8 +673,8 @@ class _InicioState extends State<Inicio> {
     final l = _ajustes.ubicaciones, faltan = l.where((u) => u.carpeta && _faltan.contains(u.id)).toList();
     return _Lista(
       'open_file_folder',
-      'Ubicaciones recientes',
-      'Ubicaciones recientes',
+      'Carpetas recientes',
+      'Carpetas recientes',
       vacio: 'Aquí saldrán las últimas carpetas, pendrives y nubes que uses.',
       menu: l.isEmpty
           ? null
@@ -715,7 +718,7 @@ class _InicioState extends State<Inicio> {
         'round_pushpin',
         'Tus ubicaciones',
         'Tus ubicaciones',
-        vacio: 'Tus carpetas de siempre. Añádelas con el + o con la chincheta de las ubicaciones recientes.',
+        vacio: 'Tus carpetas de siempre. Añádelas con el + o con la chincheta de las carpetas recientes.',
         menu: IconButton(tooltip: 'Añadir una carpeta', icon: const Dibujo('plus', tamano: 20), onPressed: _anadirTuya),
         mover: _ajustes.moverTuya,
         [

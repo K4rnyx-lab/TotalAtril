@@ -188,7 +188,7 @@ void main() {
     expect(find.text('Abrir partitura'), findsOneWidget);
     expect(find.byType(PantallaBuscar, skipOffstage: false), findsNothing);
     // Desde una carpeta también se vuelve.
-    await t.tap(find.byTooltip('Ubicaciones recientes'));
+    await t.tap(find.byTooltip('Carpetas recientes'));
     await esperar(t);
     await t.tap(find.text('Partituras de la rondalla'));
     await esperar(t);

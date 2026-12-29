@@ -206,7 +206,7 @@ void main() {
       for (final x in ['Abrir partitura', 'Abrir carpeta', 'Buscar', 'Lector', s.width > 790 ? 'Metrónomo' : 'Música']) {
         expect(find.text(x).hitTestable(), findsOneWidget, reason: x);
       }
-      await t.tap(find.byTooltip('Ubicaciones recientes'));
+      await t.tap(find.byTooltip('Carpetas recientes'));
       await t.pump();
       expect(malCortados(t), isEmpty);
       await foto(t, 'inicio-r-$n');
@@ -270,7 +270,7 @@ void main() {
     await t.binding.handlePopRoute();
     await esperar(t);
     expect(find.text('Tus ubicaciones'), findsOneWidget);
-    await t.tap(find.byTooltip('Ubicaciones recientes'));
+    await t.tap(find.byTooltip('Carpetas recientes'));
     await esperar(t);
     expect(find.text('Tarjeta o USB › Partituras'), findsOneWidget);
     // La chincheta la fija; quitarla pide confirmación.
@@ -378,6 +378,8 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('¿Quitar de la lista?'), findsOneWidget);
     await cerrar();
+    await t.tap(find.byTooltip('Tus ubicaciones'));
+    await t.pumpAndSettle();
     final primera = a.tuyas.first.id;
     await t.tap(find.text('Jotas'), buttons: kSecondaryButton);
     await t.pumpAndSettle();
