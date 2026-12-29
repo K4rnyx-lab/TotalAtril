@@ -446,7 +446,7 @@ void main() {
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
     await t.pump();
     await t.pump(const Duration(milliseconds: 60));
-    await t.pump(const Duration(milliseconds: 170));
+    await t.pump(const Duration(milliseconds: 90));
     await foto(t, 'v-hoja-noche');
     await esperar(t);
     expect(v.pagina, 1);
@@ -461,7 +461,7 @@ void main() {
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
     await t.pump();
     await t.pump(const Duration(milliseconds: 60));
-    await t.pump(const Duration(milliseconds: 170));
+    await t.pump(const Duration(milliseconds: 90));
     expect(giro(), findsOneWidget);
     await foto(t, 'h-hoja');
     await esperar(t);

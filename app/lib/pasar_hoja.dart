@@ -9,7 +9,9 @@ import 'utiles.dart';
 /// Un paso de página en marcha: la foto de la que sale y la de la que entra, con sus anotaciones.
 class Giro {
   Giro({required this.sale, required this.entra, required this.papelSale, required this.papelEntra, required this.adelante});
-  final ui.Picture sale, entra;
+
+  /// Fotos de la pantalla ya hechas: volver a dibujar la página en cada cuadro no va fluido en un móvil.
+  final ui.Image sale, entra;
 
   /// El sitio de cada hoja en la pantalla.
   final Rect papelSale, papelEntra;
@@ -34,12 +36,15 @@ class PintorGiro extends CustomPainter {
     paso == Paso.deslizar ? _deslizar(c, s) : _doblar(c, s);
   }
 
+  void _foto(Canvas c, ui.Image f, Size s) => c.drawImageRect(
+      f, Offset.zero & Size(f.width.toDouble(), f.height.toDouble()), Offset.zero & s, Paint()..filterQuality = FilterQuality.low);
+
   void _deslizar(Canvas c, Size s) {
     final x = s.width * avance.value * (giro.adelante ? -1 : 1);
-    void en(ui.Picture p, double dx) {
+    void en(ui.Image p, double dx) {
       c.save();
       c.translate(dx, 0);
-      c.drawPicture(p);
+      _foto(c, p, s);
       c.restore();
     }
 
@@ -52,9 +57,9 @@ class PintorGiro extends CustomPainter {
     final t = giro.adelante ? avance.value : 1 - avance.value;
     final (encima, debajo) = giro.adelante ? (giro.sale, giro.entra) : (giro.entra, giro.sale);
     final papel = giro.adelante ? giro.papelSale : giro.papelEntra;
-    c.drawPicture(debajo);
+    _foto(c, debajo, s);
     if (t >= 1) return;
-    if (t <= 0) return c.drawPicture(encima);
+    if (t <= 0) return _foto(c, encima, s);
 
     final a = 0.16 * math.sin(math.pi * t);
     final n = Offset(math.cos(a), math.sin(a)), d = Offset(-n.dy, n.dx);
@@ -77,7 +82,7 @@ class PintorGiro extends CustomPainter {
     c.save();
     c.clipPath(lado(-1));
     c.clipRect(papel);
-    c.drawPicture(encima);
+    _foto(c, encima, s);
     c.drawPaint(sombra(-(papel.right - f.dx), -(papel.right - f.dx) - 30, 0.28));
     c.restore();
 
@@ -92,7 +97,7 @@ class PintorGiro extends CustomPainter {
     ]));
     c.clipPath(lado(1));
     c.clipRect(papel);
-    c.drawPicture(encima);
+    _foto(c, encima, s);
     // La música se trasluce un poco.
     c.drawRect(papel, Paint()..color = reverso);
     c.drawPaint(sombra(0, 60, 0.22));

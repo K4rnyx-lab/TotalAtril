@@ -91,7 +91,7 @@ void main() {
     testWidgets('Ajustes entero, sin encoger ni correr, y las ubicaciones se ordenan: $n', (t) async {
       if (negrita) enNegrita(t);
       final a = datos();
-      a.ubicaciones
+      a.tuyas
         ..clear()
         ..addAll([for (final x in ['Uno', 'Dos', 'Tres']) Ubicacion('/$x', x, carpeta: true)]);
       await poner(t, CarpetaConPdf(), a, z);
@@ -107,7 +107,7 @@ void main() {
       await t.tap(find.text('Listo'));
       await esperar(t);
       // Arrastrando por el asa.
-      if (find.text('Tres').hitTestable().evaluate().isEmpty) await t.tap(find.text('Ubicaciones'));
+      if (find.text('Tres').hitTestable().evaluate().isEmpty) await t.tap(find.byTooltip('Tus ubicaciones'));
       await esperar(t);
       await foto(t, 'ub-$n');
       final asas = find.byTooltip('Arrastra para cambiar el orden').hitTestable();
@@ -119,12 +119,13 @@ void main() {
       }
       await g.up();
       await esperar(t);
-      expect(a.ubicaciones.map((u) => u.nombre), ['Tres', 'Uno', 'Dos']);
-      // Usarlas ya no las cambia de sitio; una nueva sí entra la primera.
-      a.anotarUbicacion(const Ubicacion('/Dos', 'Dos', carpeta: true));
-      expect(a.ubicaciones.map((u) => u.nombre), ['Tres', 'Uno', 'Dos']);
+      expect(a.tuyas.map((u) => u.nombre), ['Tres', 'Uno', 'Dos']);
+      // Usarlas no las cambia de sitio; en las recientes, sí.
       a.anotarUbicacion(const Ubicacion('/Otra', 'Otra', carpeta: true));
-      expect(a.ubicaciones.first.nombre, 'Otra');
+      a.anotarUbicacion(const Ubicacion('/Dos', 'Dos', carpeta: true));
+      expect(a.tuyas.map((u) => u.nombre), ['Tres', 'Uno', 'Dos']);
+      expect(a.ubicaciones.take(2).map((u) => u.nombre), ['Dos', 'Otra']);
+      expect(a.carpetas.take(4).map((u) => u.nombre), ['Tres', 'Uno', 'Dos', 'Otra']);
       expect(t.takeException(), isNull);
     });
   }
@@ -184,7 +185,7 @@ void main() {
     expect(find.text('Abrir partitura'), findsOneWidget);
     expect(find.byType(PantallaBuscar, skipOffstage: false), findsNothing);
     // Desde una carpeta también se vuelve.
-    await t.tap(find.byTooltip('Tus ubicaciones'));
+    await t.tap(find.byTooltip('Ubicaciones recientes'));
     await esperar(t);
     await t.tap(find.text('Partituras de la rondalla'));
     await esperar(t);

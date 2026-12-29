@@ -37,8 +37,8 @@ class _InicioState extends State<Inicio> {
   /// Lo que no se encuentra ahora mismo, por ejemplo en un pendrive desconectado.
   Set<String> _faltan = {};
 
-  /// La pestaña de la lista que se ve.
-  int _pestana = 0;
+  /// La pestaña que se ve en cada cuadro.
+  final Map<String, int> _pestanas = {};
   bool _mirando = false;
   Timer? _reloj;
   late final AppLifecycleListener _vida;
@@ -72,7 +72,7 @@ class _InicioState extends State<Inicio> {
       final cambian = _huella(u) != _huella(_unidades);
       if (!todo && !cambian) return;
       if (mounted && cambian) setState(() => _unidades = u);
-      final ids = {for (final r in _ajustes.recientes) ...r.ids, for (final x in _ajustes.ubicaciones) if (x.carpeta) x.id};
+      final ids = {for (final r in _ajustes.recientes) ...r.ids, for (final x in _ajustes.carpetas) x.id};
       final faltan = <String>{};
       await Future.wait([
         for (final id in ids)
@@ -134,11 +134,40 @@ class _InicioState extends State<Inicio> {
 
   Future<void> _quitarUbicacion(Ubicacion u) async {
     if (!await confirmar(context, '¿Quitar de la lista?',
-        '«${u.nombre}» dejará de salir en las ubicaciones. Lo que hay dentro no se borra.', 'Quitar')) {
+        '«${u.nombre}» dejará de salir en las ubicaciones recientes. Lo que hay dentro no se borra.', 'Quitar')) {
       return;
     }
     _ajustes.quitarUbicacion(u);
     _soltar([u.id]);
+  }
+
+  Future<void> _quitarUbicaciones(List<Ubicacion> l, String titulo) async {
+    if (!await confirmar(context, titulo,
+        'Se quitarán ${l.length} de las ubicaciones recientes. Lo que hay dentro no se borra y las tuyas se quedan.', 'Quitar')) {
+      return;
+    }
+    l.forEach(_ajustes.quitarUbicacion);
+    _soltar([for (final u in l) u.id]);
+  }
+
+  Future<void> _quitarTuya(Ubicacion u) async {
+    if (!await confirmar(context, '¿Quitar de tus ubicaciones?', '«${u.nombre}» dejará de estar fijada. Lo que hay dentro no se borra.', 'Quitar')) {
+      return;
+    }
+    _ajustes.quitarTuya(u);
+    _soltar([u.id]);
+  }
+
+  Future<void> _anadirTuya() async {
+    final nav = Navigator.of(context);
+    try {
+      final c = await widget.abridor.elegirCarpeta(nav);
+      if (c == null) return;
+      final u = _ajustes.ubicaciones.where((x) => x.id == c.id).firstOrNull;
+      if (u != null) _ajustes.fijarUbicacion(u);
+    } catch (e) {
+      avisar(nav, 'No se ha podido añadir la carpeta', e);
+    }
   }
 
   void _soltar(List<String> ids) {
@@ -160,7 +189,9 @@ class _InicioState extends State<Inicio> {
             listenable: _ajustes,
             builder: (context, _) => LayoutBuilder(builder: (context, c) {
               final ancho = c.maxWidth >= 700, bajo = c.maxHeight < 560;
-              final listas = [_recientes(), _colecciones(), _ubicaciones(), if (_archivos.tieneUnidades) _conectadas()];
+              // El orden que pidió el usuario: lo reciente, en un grupo; después, lo suyo.
+              final recientes = [_recientes(), _ubicaciones()];
+              final suyo = [_tuyas(), _colecciones(), if (_archivos.tieneUnidades) _conectadas()];
               final escala = MediaQuery.textScalerOf(context).scale(10) / 10;
               // Con la letra muy grande o una ventana mínima no cabe: entonces sí se desplaza.
               final alto = math.max(c.maxHeight, (ancho ? 270 : 360) * escala);
@@ -187,15 +218,22 @@ class _InicioState extends State<Inicio> {
                       const SizedBox(height: 10),
                       Expanded(
                         child: !ancho
-                            ? _cuadro(listas)
+                            // En una pantalla baja, dos cuadros se quedarían sin sitio.
+                            ? alto < 600 * escala
+                                ? _cuadro([...recientes, ...suyo])
+                                : Column(children: [
+                                    Expanded(child: _cuadro(recientes)),
+                                    const SizedBox(height: 10),
+                                    Expanded(child: _cuadro(suyo)),
+                                  ])
                             : Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                                Expanded(child: _cuadro([listas.first])),
+                                Expanded(child: _cuadro(recientes)),
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: alto < 760
-                                      ? _cuadro(listas.sublist(1))
+                                      ? _cuadro(suyo)
                                       : Column(children: [
-                                          for (final (i, l) in listas.skip(1).indexed) ...[
+                                          for (final (i, l) in suyo.indexed) ...[
                                             if (i > 0) const SizedBox(height: 10),
                                             Expanded(child: _cuadro([l])),
                                           ],
@@ -295,7 +333,7 @@ class _InicioState extends State<Inicio> {
 
   /// Una lista con su título, o varias en pestañas. Llena el hueco que le den y se desplaza por dentro.
   Widget _cuadro(List<_Lista> listas) {
-    final k = _pestana.clamp(0, listas.length - 1), l = listas[k], c = Theme.of(context).colorScheme, t = Theme.of(context).textTheme;
+    final cuadro = '${listas.length} ${listas.first.titulo}', k = (_pestanas[cuadro] ?? 0).clamp(0, listas.length - 1), l = listas[k], c = Theme.of(context).colorScheme, t = Theme.of(context).textTheme;
     return Card(
       margin: EdgeInsets.zero,
       elevation: 0,
@@ -320,7 +358,7 @@ class _InicioState extends State<Inicio> {
                     child: Tooltip(
                       message: x.titulo,
                       child: InkWell(
-                        onTap: () => setState(() => _pestana = i),
+                        onTap: () => setState(() => _pestanas[cuadro] = i),
                         child: DecoratedBox(
                           decoration: BoxDecoration(
                               color: i == k ? c.secondaryContainer : null,
@@ -377,7 +415,7 @@ class _InicioState extends State<Inicio> {
   }
 
   Widget _fila(String dibujo, String titulo, String texto,
-      {Key? key, required bool falta, required VoidCallback abrir, required VoidCallback quitar}) {
+      {Key? key, required bool falta, required VoidCallback abrir, required VoidCallback quitar, Widget? antes}) {
     final rojo = Theme.of(context).colorScheme.error;
     return ListTile(
       key: key,
@@ -388,7 +426,10 @@ class _InicioState extends State<Inicio> {
           style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: falta ? rojo : null)),
       subtitle: Text([if (falta) 'No se encuentra', if (texto.isNotEmpty) texto].join(' · '), maxLines: 2, overflow: TextOverflow.ellipsis,
           style: falta ? TextStyle(color: rojo) : null),
-      trailing: IconButton(tooltip: 'Quitar de la lista', icon: const Icon(Icons.close, size: 20), onPressed: quitar),
+      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        ?antes,
+        IconButton(tooltip: 'Quitar de la lista', icon: const Icon(Icons.close, size: 20), onPressed: quitar),
+      ]),
       onTap: abrir,
     );
   }
@@ -400,7 +441,7 @@ class _InicioState extends State<Inicio> {
     final faltan = l.where(_falta).toList();
     return _Lista(
       'mantelpiece_clock',
-      'Recientes',
+      'Archivos recientes',
       'Archivos recientes',
       vacio: 'Aquí saldrán las últimas partituras que abras, por la página en la que las dejaste.',
       menu: l.isEmpty
@@ -466,22 +507,67 @@ class _InicioState extends State<Inicio> {
         ],
       );
 
-  _Lista _ubicaciones() => _Lista(
+  _Lista _ubicaciones() {
+    final l = _ajustes.ubicaciones, faltan = l.where((u) => u.carpeta && _faltan.contains(u.id)).toList();
+    return _Lista(
+      'open_file_folder',
+      'Ubicaciones recientes',
+      'Ubicaciones recientes',
+      vacio: 'Aquí saldrán las últimas carpetas, pendrives y nubes que uses.',
+      menu: l.isEmpty
+          ? null
+          : BotonMenu<VoidCallback>(
+              tooltip: 'Más opciones',
+              onSelected: (f) => f(),
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  enabled: faltan.isNotEmpty,
+                  value: () => _quitarUbicaciones(faltan, '¿Quitar las que no se encuentran?'),
+                  child: const Text('Quitar las que no se encuentran'),
+                ),
+                PopupMenuItem(value: () => _quitarUbicaciones([...l], '¿Vaciar las recientes?'), child: const Text('Vaciar la lista')),
+              ],
+            ),
+      [
+        for (final u in l)
+          _fila(
+            key: ValueKey(u.id),
+            u.carpeta ? 'file_folder' : 'card_index_dividers',
+            u.nombre.split(' › ').last,
+            u.carpeta ? u.nombre : 'Elegir otra partitura de aquí',
+            falta: _faltan.contains(u.id),
+            abrir: () => _irA(u),
+            quitar: () => _quitarUbicacion(u),
+            antes: !u.carpeta
+                ? null
+                : IconButton(
+                    tooltip: _ajustes.esTuya(u) ? 'Quitar de tus ubicaciones' : 'Fijar en tus ubicaciones',
+                    isSelected: _ajustes.esTuya(u),
+                    icon: const Icon(Icons.push_pin_outlined, size: 20),
+                    selectedIcon: const Icon(Icons.push_pin, size: 20),
+                    onPressed: () => _ajustes.esTuya(u) ? unawaited(_quitarTuya(u)) : _ajustes.fijarUbicacion(u)),
+          ),
+      ],
+    );
+  }
+
+  _Lista _tuyas() => _Lista(
         'round_pushpin',
-        'Ubicaciones',
         'Tus ubicaciones',
-        vacio: 'Aquí saldrán las carpetas, pendrives y nubes que uses.',
-        mover: _ajustes.moverUbicacion,
+        'Tus ubicaciones',
+        vacio: 'Tus carpetas de siempre. Añádelas con el + o con la chincheta de las ubicaciones recientes.',
+        menu: IconButton(tooltip: 'Añadir una carpeta', icon: const Dibujo('plus', tamano: 20), onPressed: _anadirTuya),
+        mover: _ajustes.moverTuya,
         [
-          for (final u in _ajustes.ubicaciones)
+          for (final u in _ajustes.tuyas)
             _fila(
               key: ValueKey(u.id),
-              u.carpeta ? 'file_folder' : 'card_index_dividers',
+              'file_folder',
               u.nombre.split(' › ').last,
-              u.carpeta ? u.nombre : 'Elegir otra partitura de aquí',
+              u.nombre,
               falta: _faltan.contains(u.id),
               abrir: () => _irA(u),
-              quitar: () => _quitarUbicacion(u),
+              quitar: () => _quitarTuya(u),
             ),
         ],
       );
@@ -746,27 +832,35 @@ class DialogoAjustes extends StatelessWidget {
             tira<bool?>(ajustes.abrirAnotada, const [(null, 'Preguntar'), (true, 'La anotada'), (false, 'El original')],
                 (v) => ajustes.abrirAnotada = v),
             titulo('Para pasar página sin manos o en concierto'),
-            Row(children: [
-              for (final (x, icono, f) in [
-                ('Pedal Bluetooth', Icons.bluetooth, () => configurarPedal(context, ajustes, archivos)),
-                ('Toques en concierto', Icons.touch_app, () => configurarZonas(context, ajustes)),
-              ]) ...[
-                if (icono == Icons.touch_app) const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 8)),
-                    onPressed: () => unawaited(f()),
-                    child: FittedBox(
-                        fit: BoxFit.scaleDown, child: Row(children: [Icon(icono, size: 18), const SizedBox(width: 6), Text(x)])),
-                  ),
-                ),
-              ],
-            ]),
+            // Los dos a la vez, para que la letra les quede igual.
+            SizedBox(
+              width: double.infinity,
+              child: FittedBox(
+                fit: BoxFit.fitWidth,
+                child: Row(children: [
+                  for (final (x, icono, f) in [
+                    ('Pedal Bluetooth', Icons.bluetooth, () => configurarPedal(context, ajustes, archivos)),
+                    ('Toques en concierto', Icons.touch_app, () => configurarZonas(context, ajustes)),
+                  ]) ...[
+                    if (icono == Icons.touch_app) const SizedBox(width: 8),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 10)),
+                      onPressed: () => unawaited(f()),
+                      icon: Icon(icono, size: 18),
+                      label: Text(x),
+                    ),
+                  ],
+                ]),
+              ),
+            ),
             const SizedBox(height: 4),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               dense: true,
-              title: const Text('Recordar cómo ajusto cada partitura'),
+              title: const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text('Recordar cómo ajusto cada partitura', softWrap: false)),
               value: ajustes.recordarVista,
               onChanged: (v) => ajustes.recordarVista = v,
             ),

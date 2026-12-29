@@ -14,6 +14,8 @@ import 'package:totalatril/main.dart';
 import 'package:totalatril/vista.dart';
 import 'package:totalatril/visor.dart';
 
+import 'cabe.dart';
+
 final lib = Platform.environment['PDFIUM_LIB'];
 final capturas = Platform.environment['CAPTURAS'];
 const usb = 'content://com.android.externalstorage.documents/tree/1A2B-3C4D%3APartituras';
@@ -106,6 +108,7 @@ Future<void> poner(WidgetTester t, Falsos f, Ajustes a, Size s) async {
 Ajustes conDatos() {
   final a = Ajustes();
   a.anotarUbicacion(const Ubicacion(usb, 'Tarjeta o USB › Partituras', carpeta: true));
+  a.fijarUbicacion(a.ubicaciones.single);
   a.anotarUbicacion(const Ubicacion('content://com.google.android.apps.docs.storage/document/1', 'Google Drive', carpeta: false));
   a.anotar(Reciente(['$usb/document/perdida'], 'Nocturno perdido.pdf'));
   a.anotar(Reciente(['content://com.google.android.apps.docs.storage/document/1'], 'Estudio de violín n.º 3.pdf'));
@@ -155,6 +158,11 @@ void main() {
     await a.guardar();
     final b = await Ajustes.cargar(f);
     expect((b.tema, b.color, b.recientes.single.pagina, b.ubicaciones.single.nombre), (ThemeMode.dark, 'caoba', 3, 'Y'));
+    expect(b.tuyas, isEmpty);
+    // Las de una versión con una sola lista pasan a ser también las suyas.
+    f.writeAsStringSync('{"ubicaciones": [{"id": "y", "nombre": "Y", "carpeta": true}, {"id": "z", "nombre": "Z", "carpeta": false}]}');
+    final c = await Ajustes.cargar(f);
+    expect((c.tuyas.single.id, c.ubicaciones.length, c.carpetas.length), ('y', 2, 1));
     f.writeAsStringSync('{"tema": 3, "recientes": [{"ids": []}, 5], "color": "x"');
     expect((await Ajustes.cargar(f)).recientes, isEmpty);
     f.writeAsStringSync('{"tema": 3, "recientes": [{"ids": []}, 5], "color": "x"}');
@@ -195,6 +203,10 @@ void main() {
       for (final x in ['Abrir partitura', 'Abrir carpeta', 'Buscar', 'Lector', s.width > 790 ? 'Metrónomo' : 'Música']) {
         expect(find.text(x).hitTestable(), findsOneWidget, reason: x);
       }
+      await t.tap(find.byTooltip('Ubicaciones recientes'));
+      await t.pump();
+      expect(malCortados(t), isEmpty);
+      await foto(t, 'inicio-r-$n');
       if (find.byTooltip('Unidades conectadas').evaluate().isNotEmpty) {
         await t.tap(find.byTooltip('Unidades conectadas'));
         await t.pump();
@@ -253,6 +265,17 @@ void main() {
     await t.binding.handlePopRoute();
     await esperar(t);
     expect(find.text('Tus ubicaciones'), findsOneWidget);
+    await t.tap(find.byTooltip('Ubicaciones recientes'));
+    await esperar(t);
+    expect(find.text('Tarjeta o USB › Partituras'), findsOneWidget);
+    // La chincheta la fija; quitarla pide confirmación.
+    await t.tap(find.byTooltip('Fijar en tus ubicaciones'));
+    await esperar(t);
+    expect(find.text('Tarjeta o USB › Partituras'), findsNWidgets(2));
+    await t.tap(find.byTooltip('Quitar de tus ubicaciones'));
+    await esperar(t);
+    await t.tap(find.text('Quitar'));
+    await esperar(t);
     expect(find.text('Tarjeta o USB › Partituras'), findsOneWidget);
   });
 

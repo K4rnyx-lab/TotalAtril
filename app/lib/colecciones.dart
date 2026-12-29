@@ -198,7 +198,7 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
 
   Future<void> _anadir() async {
     final nav = Navigator.of(context);
-    final carpetas = [for (final u in _ajustes.ubicaciones) if (u.carpeta) u];
+    final carpetas = _ajustes.carpetas;
     final r = await dialogo<Object>(
       context: context,
       builder: (d) => SimpleDialog(title: const Text('¿De dónde?'), children: [

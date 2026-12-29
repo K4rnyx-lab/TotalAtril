@@ -576,10 +576,15 @@ class Ajustes extends ChangeNotifier {
         busquedas['$key'] = Filtros.leer(value);
       }
     }
-    ubicacionesFijas = j['ubicacionesFijas'] == true;
     _fondo = Fondo.values.asNameMap()[j['fondo']] ?? Fondo.pentagramas;
     _barras = BarrasSistema.values.asNameMap()[j['barras']] ?? BarrasSistema.escondidas;
     if (j['ubicaciones'] case final List<dynamic> l) ubicaciones.addAll(l.map(Ubicacion.leer).nonNulls);
+    if (j['tuyas'] case final List<dynamic> l) {
+      tuyas.addAll(l.map(Ubicacion.leer).nonNulls);
+    } else {
+      // De una versión con una sola lista: las que ya tenía no se pierden de vista.
+      tuyas.addAll(ubicaciones.where((u) => u.carpeta));
+    }
   }
 
   /// La pone la primera, conservando la página en la que se dejó. Devuelve la que queda y las que salen por el máximo.
@@ -599,9 +604,6 @@ class Ajustes extends ChangeNotifier {
     return (r, fuera);
   }
 
-  /// Ya las ha ordenado a su gusto: usarlas no las cambia de sitio.
-  bool ubicacionesFijas = false;
-
   Fondo _fondo = Fondo.pentagramas;
   Fondo get fondo => _fondo;
   set fondo(Fondo f) {
@@ -616,11 +618,27 @@ class Ajustes extends ChangeNotifier {
     _cambio();
   }
 
-  void moverUbicacion(int de, int a) {
-    ubicaciones.insert(a, ubicaciones.removeAt(de));
-    ubicacionesFijas = true;
+  /// Las carpetas que el usuario ha fijado, en su orden. Usarlas no las cambia de sitio.
+  final List<Ubicacion> tuyas = [];
+  bool esTuya(Ubicacion u) => tuyas.any((x) => x.id == u.id);
+  void fijarUbicacion(Ubicacion u) {
+    if (esTuya(u)) return;
+    tuyas.add(u);
     _cambio();
   }
+
+  void quitarTuya(Ubicacion u) {
+    tuyas.removeWhere((x) => x.id == u.id);
+    _cambio();
+  }
+
+  void moverTuya(int de, int a) {
+    tuyas.insert(a, tuyas.removeAt(de));
+    _cambio();
+  }
+
+  /// Todas las carpetas conocidas: las fijadas y, detrás, las recientes.
+  List<Ubicacion> get carpetas => [...tuyas, for (final u in ubicaciones) if (u.carpeta && !esTuya(u)) u];
 
   void moverColeccion(int de, int a) {
     colecciones.insert(a, colecciones.removeAt(de));
@@ -630,15 +648,10 @@ class Ajustes extends ChangeNotifier {
   List<Ubicacion> anotarUbicacion(Ubicacion u) {
     // Una carpeta que se puede recorrer vale más que «de aquí salió un archivo».
     if (!u.carpeta) {
-      final c = ubicaciones.where((x) => x.carpeta && x.nombre == u.nombre).toList();
+      final c = carpetas.where((x) => x.nombre == u.nombre).toList();
       if (c.isNotEmpty) u = c.firstWhere((x) => u.id.startsWith('${x.id}/'), orElse: () => c.first);
     }
-    final nueva = u, estaba = ubicaciones.indexWhere((x) => x.id == nueva.id);
-    if (ubicacionesFijas && estaba >= 0) {
-      ubicaciones[estaba] = nueva;
-      _cambio();
-      return const [];
-    }
+    final nueva = u;
     ubicaciones
       // Dos carpetas distintas pueden llamarse igual (en dos pendrives).
       ..removeWhere((x) => x.id == nueva.id || (x.nombre == nueva.nombre && !(x.carpeta && nueva.carpeta)))
@@ -681,6 +694,7 @@ class Ajustes extends ChangeNotifier {
   bool usa(String id) => [
         for (final r in recientes) ...r.ids,
         for (final u in ubicaciones) u.id,
+        for (final u in tuyas) u.id,
         for (final c in _copias.values) c.id,
         for (final c in colecciones) for (final p in c.piezas) ...p.partitura.ids,
         ?_anotadas?.id,
@@ -742,7 +756,7 @@ class Ajustes extends ChangeNotifier {
       'seguir': _seguir,
       'recordarVista': _recordarVista,
       'iconosColores': _iconosColores,
-      'ubicacionesFijas': ubicacionesFijas,
+      'tuyas': [for (final u in tuyas) u.json],
       'barras': _barras.name,
       'fondo': _fondo.name,
       'vistas': {for (final MapEntry(:key, :value) in _vistas.entries) key: value.json},

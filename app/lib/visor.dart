@@ -231,7 +231,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   late final AnimationController _avance;
   Giro? _giro;
   bool _siguiendo = false; // la hoja va con el dedo
-  (ui.Picture, Rect, bool)? _sale; // la que se va, mientras se prepara la otra
+  (ui.Image, Rect, bool)? _sale; // la que se va, mientras se prepara la otra
   final Map<int, (Encaje, ui.Image)> _listas = {}; // la siguiente (1) y la anterior (-1)
 
   // Bajar por la página cuando se ve a lo ancho
@@ -839,16 +839,22 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   bool get _conAnimacion => utiles.paso != Paso.sin && !MediaQuery.disableAnimationsOf(context);
 
   /// Una foto de la página con sus anotaciones, y dónde queda el papel.
-  (ui.Picture, Rect) _retrato(Lienzo l, int p) {
+  (ui.Image, Rect) _retrato(Lienzo l, int p) {
     final g = ui.PictureRecorder();
-    final c = Canvas(g)..drawRect(Offset.zero & _pantalla, Paint()..color = _fondo);
+    final k = MediaQuery.devicePixelRatioOf(context);
+    final c = Canvas(g)
+      ..scale(k)
+      ..drawRect(Offset.zero & _pantalla, Paint()..color = _fondo);
     if (papel.filtro case final f?) c.saveLayer(Offset.zero & _pantalla, Paint()..colorFilter = f);
     PintorHoja(l).paint(c, _pantalla);
     PintorTrazos(l, () => anotaciones.dePagina(p)).paint(c, _pantalla);
     if (papel.filtro != null) c.restore();
     final d = l.encaje!.destino, z = l.zoom;
     final hoja = Rect.fromPoints(z.d + d.topLeft * z.z, z.d + d.bottomRight * z.z);
-    return (g.endRecording(), hoja.intersect(Offset.zero & _pantalla));
+    final dibujo = g.endRecording();
+    final foto = dibujo.toImageSync((_pantalla.width * k).ceil(), (_pantalla.height * k).ceil());
+    dibujo.dispose();
+    return (foto, hoja.intersect(Offset.zero & _pantalla));
   }
 
   /// La página nueva ya está debajo: empieza la animación.
@@ -859,14 +865,17 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       final g = Giro(sale: s.$1, entra: f, papelSale: s.$2, papelEntra: papel, adelante: s.$3);
       _avance.value = 0;
       setState(() => _giro = g);
-      _soltarHoja(1, utiles.paso == Paso.hoja ? 420 : 260);
+      _soltarHoja(1, utiles.paso == Paso.hoja ? 260 : 200);
     } else if (_giro != null && !_siguiendo && _avance.value == 1) {
       _quitarGiro();
     }
   }
 
-  void _soltarHoja(double hasta, int ms) =>
-      _avance.animateTo(hasta, duration: Duration(milliseconds: ms), curve: Curves.easeInOut);
+  /// [ms]: lo que tardaría la hoja entera; si el dedo ya ha hecho parte, menos. Sale deprisa, para que responda al momento.
+  void _soltarHoja(double hasta, int ms) {
+    final queda = (hasta - _avance.value).abs();
+    _avance.animateTo(hasta, duration: Duration(milliseconds: math.max(90, (ms * queda).round())), curve: Curves.easeOutSine);
+  }
 
   void _finPaso(AnimationStatus s) {
     if (_siguiendo || _giro == null || _avance.isAnimating) return;
@@ -914,7 +923,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     if (pasa) {
       _irA(_paso(d)!);
       if (_avance.value == 1) return;
-      _soltarHoja(1, 320);
+      _soltarHoja(1, 260);
     } else {
       _avance.value == 0 ? _quitarGiro() : _soltarHoja(0, 220);
     }

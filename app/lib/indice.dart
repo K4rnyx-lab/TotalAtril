@@ -38,9 +38,9 @@ class Indice extends ChangeNotifier implements Datos {
 
   static const _tope = 100000, _largoTexto = 40000;
 
-  /// Las carpetas donde se busca: las ubicaciones y la de las anotadas.
+  /// Las carpetas donde se busca: las fijadas, las recientes y la de las anotadas.
   List<Ubicacion> get sitios {
-    final l = [for (final u in ajustes.ubicaciones) if (u.carpeta) u];
+    final l = ajustes.carpetas;
     if (ajustes.anotadas case final a? when !l.any((u) => claveArchivo(u.id) == claveArchivo(a.id))) l.add(a);
     return l;
   }
