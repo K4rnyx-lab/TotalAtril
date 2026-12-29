@@ -15,7 +15,11 @@ enum Apartado {
 
   /// Los cuatro anteriores en un solo botón, donde no caben todos.
   musica('Música', 'guitar'),
-  ajustes('Ajustes', 'artist_palette');
+  ajustes('Ajustes', 'artist_palette'),
+  ayuda('Ayuda', 'red_question_mark'),
+
+  /// Ajustes y Ayuda en el móvil, como en TotalTeca.
+  mas('Más', 'mas');
 
   const Apartado(this.nombre, this.dibujo);
   final String nombre, dibujo;
@@ -41,6 +45,20 @@ class _ConApartadosState extends State<ConApartados> {
   // Al girar cambia de sitio, sin perder lo que se estaba haciendo.
   final _dentro = GlobalKey();
 
+  Future<void> _mas() async {
+    final a = await showModalBottomSheet<Apartado>(
+      context: context,
+      showDragHandle: true,
+      builder: (h) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          for (final a in const [Apartado.ajustes, Apartado.ayuda]) ListTile(leading: Dibujo(a.dibujo), title: Text(a.nombre), onTap: () => Navigator.pop(h, a)),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+    if (a != null && mounted) widget.ir(a);
+  }
+
   @override
   Widget build(BuildContext context) {
     final m = MediaQuery.of(context), z = m.size;
@@ -55,7 +73,7 @@ class _ConApartadosState extends State<ConApartados> {
         ? const [
             [Apartado.inicio, Apartado.buscar, Apartado.lector],
             [Apartado.metronomo, Apartado.afinador, Apartado.notas, Apartado.decibelios],
-            [Apartado.ajustes],
+            [Apartado.ajustes, Apartado.ayuda],
           ]
         : widget.actual.esMusica
             ? const [
@@ -63,7 +81,7 @@ class _ConApartadosState extends State<ConApartados> {
                 [Apartado.metronomo, Apartado.afinador, Apartado.notas, Apartado.decibelios],
               ]
             : const [
-                [Apartado.inicio, Apartado.buscar, Apartado.lector, Apartado.musica, Apartado.ajustes],
+                [Apartado.inicio, Apartado.buscar, Apartado.lector, Apartado.musica, Apartado.mas],
               ];
     final c = Theme.of(context).colorScheme, oscuro = c.brightness == Brightness.dark;
     final fondo = oscuro ? c.primaryContainer : c.primary, frente = oscuro ? c.onPrimaryContainer : c.onPrimary;
@@ -71,7 +89,7 @@ class _ConApartadosState extends State<ConApartados> {
           decoration: BoxDecoration(color: frente.withAlpha(0x1c), borderRadius: BorderRadius.circular(10)),
           child: Flex(direction: lado ? Axis.vertical : Axis.horizontal, children: [
             for (final a in g)
-              Expanded(child: _Boton(a, a == widget.actual, frente, a == widget.actual && !a.esMusica && widget.enInicio ? null : () => widget.ir(a))),
+              Expanded(child: _Boton(a, a == widget.actual, frente, a == widget.actual && !a.esMusica && widget.enInicio ? null : a == Apartado.mas ? _mas : () => widget.ir(a))),
           ]),
         );
     final barra = Material(

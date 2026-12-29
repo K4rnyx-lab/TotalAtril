@@ -89,6 +89,10 @@ class Abridor {
     switch (a) {
       case Apartado.ajustes:
         await dialogo<void>(context: nav.context, builder: (_) => DialogoAjustes(archivos: archivos, ajustes: ajustes));
+      case Apartado.mas:
+        break; // Lo abre la propia barra.
+      case Apartado.ayuda:
+        avisoCorto(nav, 'La ayuda está en preparación.');
       case Apartado.inicio:
         quitar((_) => false);
         if (_lector != null) await _visor?.currentState?.salir();
@@ -649,6 +653,10 @@ String motivo(Object e) => switch (e) {
       FormatException(:final message) => message,
       _ => '$e',
     };
+
+void avisoCorto(NavigatorState nav, String que) => ScaffoldMessenger.of(nav.context)
+  ..clearSnackBars()
+  ..showSnackBar(SnackBar(content: Text(que)));
 
 void avisar(NavigatorState nav, String que, Object e) {
   debugPrint('$que: $e');

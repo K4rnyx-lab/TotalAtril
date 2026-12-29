@@ -18,8 +18,8 @@ void main() {
         ..anotar(Reciente(['$usb/document/v2'], 'Vals 2.pdf'));
       await poner(t, CarpetaConPdf(), a, z);
       await foto(t, 'fo-$n-inicio');
-      await hastaVer(t, find.byTooltip('Ajustes'));
-      await t.tap(find.byTooltip('Ajustes'));
+      await hastaVer(t, find.byTooltip('Inicio'));
+      await abrirAjustes(t);
       await esperar(t);
       expect(malCortados(t, menos: {'Tarjeta'}), isEmpty);
       await hastaVer(t, find.byTooltip('Elegir el fondo'));

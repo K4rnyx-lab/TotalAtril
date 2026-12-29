@@ -20,6 +20,8 @@ import 'package:totalatril/sesion.dart';
 import 'package:totalatril/trazos.dart';
 import 'package:totalatril/visor.dart';
 
+import 'cabe.dart';
+
 final lib = Platform.environment['PDFIUM_LIB'];
 
 /// Foto de 48×32 con una esquina roja y la contraria azul, girada por la cámara de varias formas.
@@ -383,7 +385,7 @@ void main() {
     await salir();
     // Se cambia en Ajustes.
     Future<void> ajuste(String s) async {
-      await t.tap(find.byTooltip('Ajustes'));
+      await abrirAjustes(t);
       await hasta(t, () => ve('El original'));
       await t.tap(find.text(s));
       await t.pump();

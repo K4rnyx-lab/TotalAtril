@@ -229,11 +229,15 @@ class _InicioState extends State<Inicio> {
 
   Widget _tarjetas(bool ancho, bool bajo) {
     final nav = Navigator.of(context);
-    final estrecha = MediaQuery.sizeOf(context).width < 700;
+    final z = MediaQuery.sizeOf(context), movil = z.shortestSide < 560, estrecha = z.width < 1000 && !bajo, ultima = _ajustes.recientes.firstOrNull;
+    _Tarjeta t(String d, String nombre, String corto, String texto, VoidCallback? f) => _Tarjeta(d, movil ? corto : nombre, texto, _borde, _papel(0.9), f, bajo: bajo, pila: estrecha);
     final l = [
-      _tarjeta('open_book', 'Abrir partitura', 'PDF, fotos, Word o texto.', bajo, () => widget.abridor.elegir(nav), estrecha: estrecha),
-      _tarjeta('open_file_folder', 'Abrir carpeta', 'También tarjetas y pendrives.', bajo, _elegirCarpeta, estrecha: estrecha),
-      _tarjeta('escaner', 'Escanear', 'Con la cámara o la impresora.', bajo, () => unawaited(widget.abridor.escanearYAbrir(nav)), estrecha: estrecha),
+      t('musical_score', 'Seguir tocando', 'Seguir', ultima == null ? 'La última que abriste.' : 'Página ${ultima.pagina + 1} de ${ultima.nombre.replaceFirst(RegExp(r'\.\w{1,5}$'), '')}',
+          ultima == null ? null : () => widget.abridor.ir(nav, Apartado.lector)),
+      t('open_book', 'Abrir partitura', 'Partitura', 'Una para tocar ya.', () => widget.abridor.elegir(nav)),
+      t('open_file_folder', 'Abrir carpeta', 'Carpeta', 'Ver todas las que tiene.', _elegirCarpeta),
+      t('escaner', 'Escanear', 'Escanear', 'Cámara o impresora.', () => unawaited(widget.abridor.escanearYAbrir(nav))),
+      t('grabar', 'Grabar', 'Grabar', 'Con el micrófono.', () => avisoCorto(nav, 'La grabadora está en preparación.')),
     ];
     Widget fila(List<Widget> l) => IntrinsicHeight(
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -359,52 +363,13 @@ class _InicioState extends State<Inicio> {
 
   ShapeBorder get _borde => RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: Theme.of(context).colorScheme.outline),
-      );
-
-  /// [estrecha]: tres en un móvil, con el dibujo encima.
-  Widget _tarjeta(String dibujo, String titulo, String texto, bool bajo, VoidCallback f, {required bool estrecha}) => Card(
-        margin: EdgeInsets.zero,
-        elevation: 0,
-        color: _papel(0.9),
-        shape: _borde,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: f,
-          child: Tooltip(
-            message: texto,
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: 10, vertical: bajo ? 8 : 10),
-              child: estrecha
-                  ? Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      Dibujo(dibujo, tamano: 28),
-                      const SizedBox(height: 4),
-                      FittedBox(fit: BoxFit.scaleDown, child: Text(titulo, softWrap: false, style: Theme.of(context).textTheme.titleSmall)),
-                    ])
-                  : Row(children: [
-                Dibujo(dibujo, tamano: 28),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Encoge antes que partir una palabra.
-                      FittedBox(fit: BoxFit.scaleDown, child: Text(titulo, softWrap: false, style: Theme.of(context).textTheme.titleMedium)),
-                      if (!bajo) Text(texto, style: Theme.of(context).textTheme.bodySmall),
-                    ],
-                  ),
-                ),
-              ]),
-            ),
-          ),
-        ),
+        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
       );
 
   /// Una lista con su título, o varias en pestañas. Llena el hueco que le den y se desplaza por dentro.
   Widget _cuadro(List<_Lista> listas) {
     final cuadro = '${listas.length} ${listas.first.titulo}', k = (_pestanas[cuadro] ?? 0).clamp(0, listas.length - 1), l = listas[k], c = Theme.of(context).colorScheme, t = Theme.of(context).textTheme;
-    return Card(
+    return _Sombra(Card(
       margin: EdgeInsets.zero,
       elevation: 0,
       color: _papel(0.8),
@@ -478,7 +443,7 @@ class _InicioState extends State<Inicio> {
                     )),
         ),
       ]),
-    );
+    ));
   }
 
   Widget _fila(String dibujo, String titulo, String texto,
@@ -1093,4 +1058,87 @@ class DialogoAjustes extends StatelessWidget {
           );
         },
       );
+}
+
+/// Un botón grande de Inicio: con su explicación o, si no hay sitio, el dibujo encima del nombre.
+class _Tarjeta extends StatelessWidget {
+  const _Tarjeta(this.dibujo, this.titulo, this.texto, this.borde, this.color, this.f, {required this.bajo, required this.pila});
+  final String dibujo, titulo, texto;
+  final ShapeBorder borde;
+  final Color color;
+  /// null: no hay nada que hacer todavía, y sale apagado.
+  final VoidCallback? f;
+  final bool bajo, pila;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    // Encoge antes que partir una palabra.
+    Widget nombre(TextStyle? e) => FittedBox(fit: BoxFit.scaleDown, child: Text(titulo, softWrap: false, style: e));
+    return _Sombra(Card(
+      margin: EdgeInsets.zero,
+      elevation: 0,
+      color: color,
+      shape: borde,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: f,
+        child: Tooltip(
+          message: texto,
+          child: Opacity(opacity: f == null ? 0.45 : 1, child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: bajo || pila ? 4 : 10, vertical: bajo ? 4 : 10),
+            child: pila || bajo
+                ? Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Dibujo(dibujo, tamano: bajo ? 22 : 28),
+                    SizedBox(height: bajo ? 1 : 4),
+                    nombre(t.titleSmall),
+                  ])
+                : Row(children: [
+                    Dibujo(dibujo, tamano: 28),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        nombre(t.titleMedium),
+                        Text(texto, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.bodySmall),
+                      ]),
+                    ),
+                  ]),
+          )),
+        ),
+      ),
+    ));
+  }
+}
+
+/// Sombra solo por fuera: el papel deja ver el fondo y, por debajo, la sombra lo ensuciaría.
+class _Sombra extends StatelessWidget {
+  const _Sombra(this.child);
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(painter: const _PintorSombra(), child: child);
+}
+
+class _PintorSombra extends CustomPainter {
+  const _PintorSombra();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(12));
+    canvas
+      ..save()
+      ..clipPath(Path()
+        ..fillType = PathFillType.evenOdd
+        ..addRect((Offset.zero & size).inflate(12))
+        ..addRRect(r))
+      ..drawRRect(
+          r.shift(const Offset(0, 1.5)),
+          Paint()
+            ..color = const Color(0x66000000)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3))
+      ..restore();
+  }
+
+  @override
+  bool shouldRepaint(_PintorSombra old) => false;
 }

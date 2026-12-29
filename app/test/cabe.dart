@@ -42,3 +42,17 @@ int escondido(WidgetTester t) => find
     .evaluate()
     .where((e) => ((e as StatefulElement).state as ScrollableState).position.maxScrollExtent > 1)
     .length;
+
+/// Ajustes, que en el móvil va dentro de «Más».
+Future<void> abrirAjustes(WidgetTester t) async {
+  if (find.byTooltip('Ajustes').evaluate().isEmpty) {
+    await t.tap(find.byTooltip('Más'));
+    for (var i = 0; i < 10; i++) {
+      await t.pump(const Duration(milliseconds: 60));
+    }
+    expect(find.text('Ayuda').hitTestable(), findsOneWidget);
+    await t.tap(find.text('Ajustes'));
+  } else {
+    await t.tap(find.byTooltip('Ajustes'));
+  }
+}

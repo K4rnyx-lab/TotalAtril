@@ -152,8 +152,14 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
   carpetas recientes; «Tus carpetas» (`Ajustes.tuyas`, fijadas con la chincheta o el +) y unidades; colecciones y favoritas
   (`Ajustes.favoritas`, las de la estrella: `ponerFicha` con `nombre`). Apaisado, dos: archivos recientes, carpetas recientes y tus
   carpetas; colecciones, favoritas y unidades. 5 filas en la tableta apaisada. Se llama siempre «Carpetas recientes», no «Ubicaciones».
-- **Barra de apartados**: a la izquierda si la pantalla es apaisada; de pie, arriba en tabletas y abajo en el móvil.
-- **Pendiente**: el apartado de Ayuda, al estilo de TotalTeca, junto al icono de Ajustes; y abajo de Inicio autores, tutorial e idioma.
+- **Inicio, botones**: Seguir tocando (apagado sin recientes), Abrir partitura, Abrir carpeta, Escanear y Grabar, en todos los aparatos.
+  Cuadros y botones con sombra suave solo por fuera (`_Sombra`, el papel es translúcido) y borde claro.
+- **Barra de apartados**: a la izquierda si la pantalla es apaisada (también en la Chuwi); de pie, arriba en tabletas y abajo en el
+  móvil, donde Ajustes y Ayuda van dentro de «Más».
+- **Pendiente, para la 17**: la grabadora (el botón Grabar solo avisa). Micro del aparato o externo; MP3, WAV, FLAC y Opus con los
+  codificadores dentro de la app; MP3 variable V2 por defecto; preajustes «Para compartir», «Buena calidad», «Sin pérdida» y
+  «Personalizar…» (constante o variable); graba sin comprimir y convierte al parar; nivel, pausa, carpeta, unirla a la partitura.
+- **Pendiente**: lo que abre el botón de Ayuda (de momento solo avisa), al estilo de TotalTeca; y abajo de Inicio autores, tutorial e idioma.
 - Nombre: «TotalAtril 2027», «Atril Y Kit Digital Del Músico»; bajo el icono de Android, solo «TotalAtril». Para recorrer las carpetas, `Ajustes.carpetas`.
 - Lo que responde a cada lista de pruebas se apunta en `herramientas/listas/prueba-N-respuestas.md`.
 - **Aceptado el 29/12/2026, en este orden**: repeticiones y saltos (D.C., Segno,

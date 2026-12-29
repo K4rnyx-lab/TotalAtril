@@ -70,9 +70,9 @@ void main() {
       await t.tap(find.byTooltip('Inicio'));
       await esperar(t);
       expect(barra, findsOneWidget);
-      expect(find.text('Abrir partitura'), findsOneWidget);
+      expect(find.byTooltip('Una para tocar ya.'), findsOneWidget);
       // Iconos clásicos
-      await t.tap(find.byTooltip('Ajustes'));
+      await abrirAjustes(t);
       await esperar(t);
       await foto(t, 'ap-$n-ajustes');
       expect(malCortados(t, menos: {'Tarjeta'}), isEmpty);
@@ -95,7 +95,7 @@ void main() {
         ..clear()
         ..addAll([for (final x in ['Uno', 'Dos', 'Tres']) Ubicacion('/$x', x, carpeta: true)]);
       await poner(t, CarpetaConPdf(), a, z);
-      await t.tap(find.byTooltip('Ajustes'));
+      await abrirAjustes(t);
       await esperar(t);
       await foto(t, 'aj-$n');
       expect(find.text('Listo').hitTestable(), findsOneWidget);
@@ -185,7 +185,7 @@ void main() {
     expect(find.byType(Visor, skipOffstage: false), findsOneWidget);
     expect(v() == primero, isFalse);
     await ir('Inicio (Esc)');
-    expect(find.text('Abrir partitura'), findsOneWidget);
+    expect(find.byTooltip('Una para tocar ya.'), findsOneWidget);
     expect(find.byType(PantallaBuscar, skipOffstage: false), findsNothing);
     // Desde una carpeta también se vuelve.
     await t.tap(find.byTooltip('Carpetas recientes'));

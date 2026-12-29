@@ -203,12 +203,17 @@ void main() {
       await foto(t, 'inicio-$n');
       // Todo a la vista: la página no se desplaza, solo las listas.
       expect(t.state<ScrollableState>(find.byType(Scrollable).first).position.maxScrollExtent, 0);
-      for (final x in ['Abrir partitura', 'Abrir carpeta', 'Buscar', 'Lector', s.width > 790 ? 'Metrónomo' : 'Música']) {
+      final movil = s.shortestSide < 560;
+      for (final x in [
+        ...movil ? ['Seguir', 'Partitura', 'Carpeta'] : ['Seguir tocando', 'Abrir partitura', 'Abrir carpeta'],
+        'Escanear', 'Grabar', 'Buscar', 'Lector', movil ? 'Más' : 'Ayuda', s.width > 790 ? 'Metrónomo' : 'Música', //
+      ]) {
         expect(find.text(x).hitTestable(), findsOneWidget, reason: x);
       }
       await t.tap(find.byTooltip('Carpetas recientes'));
       await t.pump();
-      expect(malCortados(t), isEmpty);
+      // El nombre de la partitura en «Seguir tocando» es el único que puede no caber.
+      expect(malCortados(t, menos: {'Página 3 de Estudio'}), isEmpty);
       await foto(t, 'inicio-r-$n');
       if (find.byTooltip('Unidades conectadas').evaluate().isNotEmpty) {
         await t.tap(find.byTooltip('Unidades conectadas'));
@@ -216,7 +221,7 @@ void main() {
         await foto(t, 'inicio-u-$n');
       }
       expect(find.text('Pendrive').hitTestable(), findsOneWidget);
-      await t.tap(find.byTooltip('Ajustes'));
+      await abrirAjustes(t);
       await esperar(t);
       await t.tap(find.text('Oscuro'));
       await esperar(t);
@@ -283,6 +288,27 @@ void main() {
     await t.tap(find.text('Quitar'));
     await esperar(t);
     expect(find.text('Tarjeta o USB › Partituras'), findsOneWidget);
+  });
+
+  testWidgets('Seguir tocando: apagado sin recientes y, si no, la última en su página', skip: lib == null, (t) async {
+    final f = Falsos()..elegidos = const [Elemento('content://com.dropbox.x/document/9', 'Mi vals.pdf')];
+    final a = Ajustes();
+    await poner(t, f, a, const Size(800, 1232));
+    await t.tap(find.text('Seguir tocando'), warnIfMissed: false);
+    await esperar(t);
+    expect(find.byType(Visor), findsNothing);
+    await t.tap(find.text('Abrir partitura'));
+    await hastaVer(t, find.byType(Visor));
+    await t.tapAt(const Offset(760, 600));
+    await esperar(t);
+    final p = t.state<VisorState>(find.byType(Visor)).pagina;
+    expect(p, greaterThan(0));
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await hastaVer(t, find.text('Seguir tocando'));
+    expect(find.byTooltip('Página ${p + 1} de Mi vals'), findsOneWidget);
+    await t.tap(find.text('Seguir tocando'));
+    await hastaVer(t, find.byType(Visor));
+    expect(t.state<VisorState>(find.byType(Visor)).pagina, p);
   });
 
   testWidgets('abrir, pasar página, volver y seguir por donde estaba', skip: lib == null, (t) async {

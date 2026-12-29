@@ -69,6 +69,9 @@ class Dibujo extends StatelessWidget {
     'round_pushpin': Icons.place_outlined,
     'star': Icons.star_outline,
     'studio_microphone': Icons.graphic_eq,
+    'red_question_mark': Icons.help_outline,
+    'grabar': Icons.fiber_manual_record,
+    'mas': Icons.more_horiz,
     'wastebasket': Icons.delete_outline,
   };
 
