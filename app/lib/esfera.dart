@@ -8,8 +8,7 @@ import 'afinacion.dart';
 /// Cómo se ve lo que falta para afinar, como en los afinadores de verdad.
 enum VistaAfinador {
   aguja('Aguja'),
-  barras('Luces'),
-  estrobo('Estrobo');
+  barras('Luces');
 
   const VistaAfinador(this.nombre);
   final String nombre;
@@ -36,7 +35,7 @@ const _fondo = Color(0xff0b1016), _apagado = Color(0xff27313c), _raya = Color(0x
 /// La pantalla del afinador: siempre oscura, para que las luces se vean también en un escenario.
 class PantallaAfinador extends StatefulWidget {
   const PantallaAfinador(
-      {super.key, required this.nota, required this.cents, required this.margen, required this.vista, required this.indice, required this.pie, this.llena = false});
+      {super.key, required this.nota, required this.cents, required this.margen, required this.vista, required this.indice, required this.pie});
   final NotaMusical? nota;
   final double? cents;
 
@@ -45,9 +44,6 @@ class PantallaAfinador extends StatefulWidget {
   final VistaAfinador vista;
   final IndiceAcustico indice;
   final String pie;
-
-  /// A pantalla completa: ocupa todo el sitio, con la letra a su medida.
-  final bool llena;
 
   @override
   State<PantallaAfinador> createState() => _PantallaAfinadorState();
@@ -58,7 +54,7 @@ class _PantallaAfinadorState extends State<PantallaAfinador> with SingleTickerPr
   Duration _antes = Duration.zero;
 
   /// Lo que se ve: persigue a lo medido, sin saltos entre una lectura y otra.
-  double _cents = 0, _luz = 0, _giro = 0;
+  double _cents = 0, _luz = 0;
 
   /// Encendido suave al quedar justa.
   double _justa = 0;
@@ -92,8 +88,6 @@ class _PantallaAfinadorState extends State<PantallaAfinador> with SingleTickerPr
     setState(() {
       if (c != null) {
         _cents += (c - _cents) * va;
-        // Un cent de más o de menos ya se ve correr; justa, se queda quieta.
-        _giro = (_giro + _cents * s * 0.12) % 1;
       }
       _luz += ((c == null ? 0 : 1) - _luz) * va;
       _justa += ((zonaDe(c, widget.margen) == Zona.justa ? 1 : 0) - _justa) * (1 - math.exp(-s * 8));
@@ -113,7 +107,6 @@ class _PantallaAfinadorState extends State<PantallaAfinador> with SingleTickerPr
   @override
   Widget build(BuildContext context) {
     final n = widget.nota, c = widget.cents, z = zonaDe(c, widget.margen), luz = _luces[z]!;
-    final quieto = MediaQuery.disableAnimationsOf(context);
     return Semantics(
       label: n == null ? 'Sin nota' : '${n.castellano}, ${c == null ? widget.pie : centsTexto(c)}',
       excludeSemantics: true,
@@ -129,22 +122,31 @@ class _PantallaAfinadorState extends State<PantallaAfinador> with SingleTickerPr
               radius: 1.1,
               colors: [Color.lerp(_fondo, luz, _luz * (0.16 + 0.24 * _justa))!, Color.lerp(_fondo, luz, _luz * 0.10 * _justa)!]),
         ),
-        padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
         child: MediaQuery.withClampedTextScaling(
           maxScaleFactor: 1.2,
-          child: !widget.llena
-              ? Column(mainAxisSize: MainAxisSize.min, children: [
-                  _arriba(n, c, luz, 1),
-                  const SizedBox(height: 6),
-                  AspectRatio(aspectRatio: 2.3, child: _dial(quieto, luz)),
-                  const SizedBox(height: 4),
-                  ..._abajo(c, luz, 1),
-                ])
-              : LayoutBuilder(builder: (context, s) {
-                  final e = math.min(s.maxWidth / 340, s.maxHeight / 330).clamp(0.6, 3.2);
+          child: LayoutBuilder(builder: (context, s) {
+                  // Con la pantalla tumbada, la nota a un lado y la esfera, bien grande, al otro.
+                  if (s.maxWidth > s.maxHeight * 1.7) {
+                    final e = math.min(s.maxWidth * 0.4 / 250, s.maxHeight / 165).clamp(0.4, 3.2);
+                    return Row(children: [
+                      SizedBox(
+                        width: s.maxWidth * 0.38,
+                        child: FittedBox(
+                          child: SizedBox(
+                            width: 250 * e,
+                            child: Column(mainAxisSize: MainAxisSize.min, children: [_arriba(n, c, luz, e), ..._abajo(c, luz, e)]),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(child: Center(child: AspectRatio(aspectRatio: 2.3, child: _dial(luz)))),
+                    ]);
+                  }
+                  final e = math.min(s.maxWidth / 340, s.maxHeight / 330).clamp(0.4, 3.2);
                   return Column(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
                     _arriba(n, c, luz, e),
-                    Flexible(child: Center(child: AspectRatio(aspectRatio: 2.3, child: _dial(quieto, luz)))),
+                    Flexible(child: Center(child: AspectRatio(aspectRatio: 2.3, child: _dial(luz)))),
                     Column(mainAxisSize: MainAxisSize.min, children: _abajo(c, luz, e)),
                   ]);
                 }),
@@ -170,13 +172,12 @@ class _PantallaAfinadorState extends State<PantallaAfinador> with SingleTickerPr
         Expanded(child: _lado('♯', 'alta', c != null && c > widget.margen, luz, e)),
       ]);
 
-  Widget _dial(bool quieto, Color luz) => CustomPaint(
+  Widget _dial(Color luz) => CustomPaint(
         size: Size.infinite,
         painter: _Esfera(
             vista: widget.vista,
             cents: _luz > 0.02 ? _cents : null,
             fuerza: _luz,
-            giro: quieto ? 0.5 + _cents / 100 : _giro,
             margen: widget.margen,
             luz: luz),
       );
@@ -214,10 +215,10 @@ String centsTexto(double c) {
 }
 
 class _Esfera extends CustomPainter {
-  _Esfera({required this.vista, required this.cents, required this.fuerza, required this.giro, required this.margen, required this.luz});
+  _Esfera({required this.vista, required this.cents, required this.fuerza, required this.margen, required this.luz});
   final VistaAfinador vista;
   final double? cents;
-  final double fuerza, giro, margen;
+  final double fuerza, margen;
   final Color luz;
 
   Color _deZona(double c) => _luces[zonaDe(c, margen)]!;
@@ -225,15 +226,13 @@ class _Esfera extends CustomPainter {
   @override
   void paint(Canvas canvas, Size s) {
     // Se dibuja siempre del mismo ancho y se amplía: así las rayas y los números crecen con la pantalla.
-    final e = math.max(1.0, s.width / 480), z = s / e;
+    final e = s.width < 360 ? s.width / 360 : math.max(1.0, s.width / 480), z = s / e;
     canvas.scale(e);
     switch (vista) {
       case VistaAfinador.aguja:
         _aguja(canvas, z);
       case VistaAfinador.barras:
         _barras(canvas, z);
-      case VistaAfinador.estrobo:
-        _estrobo(canvas, z);
     }
   }
 
@@ -335,42 +334,7 @@ class _Esfera extends CustomPainter {
     }
   }
 
-  /// Bandas que corren hacia el lado al que se va la nota, más deprisa cuanto más lejos. Quietas: afinada.
-  void _estrobo(Canvas k, Size s) {
-    const filas = 3;
-    final alto = s.height * 0.78 / filas;
-    final marco = RRect.fromRectAndRadius(Rect.fromLTWH(0, 0, s.width, alto * filas), const Radius.circular(10));
-    k.save();
-    k.clipRRect(marco);
-    k.drawRect(marco.outerRect, Paint()..color = const Color(0xff10171f));
-    if (cents != null) {
-      for (var f = 0; f < filas; f++) {
-        // Cada fila, el doble de fina y el doble de sensible.
-        final w = s.width / (4 << f), dx = (giro * (1 << f) % 1) * w * 2;
-        for (var x = -2 * w + dx; x < s.width; x += 2 * w) {
-          final r = Rect.fromLTWH(x, f * alto + 2, w, alto - 4);
-          k.drawRect(
-              r,
-              Paint()
-                ..shader = LinearGradient(colors: [
-                  luz.withValues(alpha: 0.15 * fuerza),
-                  luz.withValues(alpha: fuerza),
-                  luz.withValues(alpha: 0.15 * fuerza),
-                ]).createShader(r));
-        }
-      }
-    }
-    k.restore();
-    k.drawRRect(
-        marco,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2
-          ..color = _apagado);
-    _texto(k, '← baja          quietas = afinada          alta →', Offset(s.width / 2, s.height * 0.9), 13);
-  }
-
   @override
   bool shouldRepaint(_Esfera o) =>
-      o.cents != cents || o.fuerza != fuerza || o.giro != giro || o.vista != vista || o.luz != luz || o.margen != margen;
+      o.cents != cents || o.fuerza != fuerza || o.vista != vista || o.luz != luz || o.margen != margen;
 }

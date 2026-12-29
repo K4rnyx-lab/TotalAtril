@@ -59,6 +59,17 @@ enum Transpositor {
   final int semitonos;
 }
 
+/// Cómo se ve el medidor de decibelios.
+enum VistaDb {
+  aguja('Aguja'),
+  luces('Luces'),
+  digital('Digital'),
+  grafica('Gráfica');
+
+  const VistaDb(this.nombre);
+  final String nombre;
+}
+
 /// Encuentra la altura de un sonido: autocorrelación normalizada (McLeod), que no confunde la nota con sus armónicos
 /// y sirve igual para un flautín que para un contrabajo.
 class Oido {
@@ -300,7 +311,9 @@ class Sonometro {
 
   double get actual => _db(_rapida);
   double get medio => _contadas == 0 ? actual : _db(_suma / _contadas);
-  double maximo = 0, minimo = double.infinity;
+  double get maximo => _db(_alta);
+  double get minimo => _db(_baja);
+  double _alta = 0, _baja = double.infinity;
 
   double _db(double p) => math.max(0, 10 * math.log(math.max(p, 1e-13)) / math.ln10 + base + correccion);
 
@@ -315,25 +328,22 @@ class Sonometro {
         v = y;
       }
       _rapida += (v * v - _rapida) * a;
-      _suma += v * v;
+      // Los tres datos salen de lo mismo: el medio queda siempre entre el mínimo y el máximo.
+      _suma += _rapida;
       _contadas++;
+      if (_rapida > _alta) _alta = _rapida;
+      if (_rapida < _baja) _baja = _rapida;
       // El arranque del micrófono no cuenta.
       if (!_arrancado && _contadas == hz ~/ 2) {
         _arrancado = true;
-        _suma = 0;
-        _contadas = 0;
-        maximo = 0;
-        minimo = double.infinity;
+        empezar();
       }
     }
-    final d = actual;
-    maximo = math.max(maximo, d);
-    minimo = math.min(minimo, d);
   }
 
   void empezar() {
     _suma = 0;
     _contadas = 0;
-    maximo = minimo = actual;
+    _alta = _baja = _rapida;
   }
 }

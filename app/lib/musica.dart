@@ -13,10 +13,14 @@ import 'archivos.dart' show coincide;
 import 'dibujo.dart';
 import 'esfera.dart';
 import 'instrumentos.dart';
+import 'main.dart' show temaDe;
+import 'mesa.dart';
+import 'metronomo.dart' show VistaMetronomo;
 import 'panel_metronomo.dart';
 import 'sonido.dart';
 
 part 'instrumentos_ui.dart';
+part 'sonometro_ui.dart';
 
 enum Util {
   metronomo('Metrónomo', Icons.av_timer),
@@ -42,9 +46,9 @@ class PantallaMusica extends StatefulWidget {
 class _PantallaMusicaState extends State<PantallaMusica> {
   late Util _util = widget.inicial;
 
-  /// El afinador ocupa toda la pantalla. La clave conserva el micrófono al cambiar.
+  /// El aparato ocupa toda la pantalla. La clave conserva el micrófono y lo que suena al cambiar.
   bool _entera = false;
-  final _claveAfinador = GlobalKey();
+  final _claves = {for (final u in Util.values) u: GlobalKey()};
 
   void _ponerEntera(bool si) {
     unawaited(SystemChrome.setEnabledSystemUIMode(si ? SystemUiMode.immersiveSticky : SystemUiMode.manual,
@@ -69,69 +73,140 @@ class _PantallaMusicaState extends State<PantallaMusica> {
     super.dispose();
   }
 
+  Ajustes get a => widget.abridor.ajustes;
+
+  void _otraVista() {
+    final m = a.musica;
+    T otra<T extends Enum>(List<T> l, T v) => l[(v.index + 1) % l.length];
+    switch (_util) {
+      case Util.metronomo:
+        m.vistaMetronomo = otra(VistaMetronomo.values, m.vistaMetronomo);
+      case Util.afinador:
+        m.vista = otra(VistaAfinador.values, m.vista);
+      case Util.decibelios:
+        m.vistaDb = otra(VistaDb.values, m.vistaDb);
+      case Util.notas:
+    }
+    a.musicaCambiada();
+  }
+
+  /// Lo que se elige una vez y casi no se toca.
+  void _opciones() {
+    void cambio(VoidCallback f) {
+      f();
+      a.musicaCambiada();
+    }
+
+    Widget titulo(String x) => Padding(padding: const EdgeInsets.only(top: 10, bottom: 4), child: Text(x));
+    unawaited(ventana<void>(
+      context,
+      'Opciones',
+      (context) => ListenableBuilder(
+        listenable: a,
+        builder: (context, _) {
+          final m = a.musica;
+          return Column(mainAxisSize: MainAxisSize.min, children: [
+            if (_util == Util.afinador) ...[
+              const Text('Se pone verde hasta'),
+              const SizedBox(height: 4),
+              fichas(m.margen, const [(1.0, '±1 cent, muy exacto'), (3.0, '±3 cents, normal'), (5.0, '±5 cents, fácil')],
+                  (v) => cambio(() => m.margen = v)),
+              titulo('Tu instrumento está en'),
+              fichas(m.transpositor, [for (final x in Transpositor.values) (x, x.nombre)], (v) => cambio(() => m.transpositor = v)),
+            ],
+            if (_util != Util.decibelios) ...[
+              titulo('Índice acústico'),
+              fichas(m.indice, [for (final x in IndiceAcustico.values) (x, x.nombre)], (v) => cambio(() => m.indice = v)),
+            ] else ...[
+              const Text('Cada micrófono oye distinto. Si tienes un sonómetro, iguálalo aquí.', textAlign: TextAlign.center),
+              const SizedBox(height: 8),
+              Text('Corrección: ${m.correccionDb > 0 ? '+' : m.correccionDb < 0 ? '−' : ''}${m.correccionDb.abs().round()} dB',
+                  style: Theme.of(context).textTheme.titleMedium),
+              Slider(value: m.correccionDb, min: -30, max: 30, divisions: 60, onChanged: (v) => cambio(() => m.correccionDb = v)),
+            ],
+          ]);
+        },
+      ),
+    ));
+  }
+
   @override
   Widget build(BuildContext context) {
-    final a = widget.abridor;
-    final afinador = _Afinador(a.ajustes, key: _claveAfinador, entera: _entera, alCambiar: _ponerEntera);
+    final clave = _claves[_util];
+    final util = switch (_util) {
+      Util.metronomo => MesaMetronomo(widget.abridor.metronomo, a, key: clave, entera: _entera),
+      Util.afinador => _Afinador(a, key: clave, entera: _entera),
+      Util.notas => _Notas(a, key: clave, entera: _entera),
+      Util.decibelios => _Decibelios(a, key: clave, entera: _entera),
+    };
     if (_entera) {
+      final tumbada = MediaQuery.orientationOf(context) == Orientation.landscape;
       return PopScope(
         canPop: false,
         onPopInvokedWithResult: (salio, _) {
           if (!salio) _ponerEntera(false);
         },
-        child: Scaffold(backgroundColor: Colors.black, body: SafeArea(child: afinador)),
+        child: Theme(
+          data: temaDe(a.semilla, Brightness.dark),
+          child: Scaffold(
+            backgroundColor: Colors.black,
+            resizeToAvoidBottomInset: false,
+            body: SafeArea(
+              child: Column(children: [
+                SizedBox(
+                  height: 44,
+                  child: Row(children: [
+                    IconButton(tooltip: 'Salir de pantalla completa', onPressed: () => _ponerEntera(false), icon: const Icon(Icons.fullscreen_exit)),
+                    Expanded(child: Text(_util.nombre, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70))),
+                    if (_util != Util.notas) IconButton(tooltip: 'Cambiar de vista', onPressed: _otraVista, icon: const Icon(Icons.speed)),
+                    if (!Platform.isWindows)
+                      IconButton(
+                        tooltip: tumbada ? 'Poner en vertical' : 'Poner en horizontal',
+                        onPressed: () => unawaited(SystemChrome.setPreferredOrientations(tumbada
+                            ? const [DeviceOrientation.portraitUp, DeviceOrientation.portraitDown]
+                            : const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight])),
+                        icon: const Icon(Icons.screen_rotation),
+                      ),
+                  ]),
+                ),
+                Expanded(child: util),
+              ]),
+            ),
+          ),
+        ),
       );
     }
     return LayoutBuilder(builder: (context, c) {
       // Con poca altura, los botones van a un lado.
       final alLado = c.maxHeight < 560 && c.maxWidth > c.maxHeight;
-      final cuerpo = LayoutBuilder(
-        builder: (context, c) => SingleChildScrollView(
-          padding: const EdgeInsets.all(12),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: math.max(0, c.maxHeight - 24), minWidth: double.infinity),
-            child: Center(
-              child: switch (_util) {
-                Util.metronomo => PanelMetronomo(a.metronomo, columnas: c.maxWidth >= 660 ? 2 : 1, aparato: a.ajustes.musica.aparatos),
-                Util.afinador => afinador,
-                Util.notas => _Notas(a.ajustes, key: const ValueKey('notas')),
-                Util.decibelios => _Decibelios(a.ajustes, key: const ValueKey('decibelios')),
-              },
-            ),
-          ),
-        ),
-      );
       return Scaffold(
-        appBar: AppBar(title: Text(_util.nombre), toolbarHeight: alLado ? 44 : null, actions: [
-          IconButton(
-            tooltip: a.ajustes.musica.aparatos ? 'Ver sencillo' : 'Ver como aparatos',
-            icon: Icon(a.ajustes.musica.aparatos ? Icons.view_agenda_outlined : Icons.theater_comedy_outlined),
-            onPressed: () => setState(() {
-              a.ajustes.musica.aparatos = !a.ajustes.musica.aparatos;
-              a.ajustes.musicaCambiada();
-            }),
-          ),
+        resizeToAvoidBottomInset: false,
+        appBar: AppBar(title: Text(_util.nombre), toolbarHeight: alLado ? 40 : 52, actions: [
+          if (_util != Util.metronomo) IconButton(tooltip: 'Opciones', icon: const Icon(Icons.tune), onPressed: _opciones),
+          IconButton(tooltip: 'Pantalla completa', icon: const Icon(Icons.fullscreen), onPressed: () => _ponerEntera(true)),
         ]),
         body: SafeArea(
           child: !alLado
-              ? cuerpo
+              ? util
               : Row(children: [
                   NavigationRail(
                     selectedIndex: _util.index,
                     onDestinationSelected: (i) => setState(() => _util = Util.values[i]),
                     labelType: NavigationRailLabelType.none,
+                    minWidth: 60,
                     destinations: [
                       for (final u in Util.values)
                         NavigationRailDestination(icon: Tooltip(message: u.nombre, child: Icon(u.icono)), label: Text(u.nombre)),
                     ],
                   ),
                   const VerticalDivider(width: 1),
-                  Expanded(child: cuerpo),
+                  Expanded(child: util),
                 ]),
         ),
         bottomNavigationBar: alLado
             ? null
             : NavigationBar(
+                height: 68,
                 selectedIndex: _util.index,
                 onDestinationSelected: (i) => setState(() => _util = Util.values[i]),
                 destinations: [for (final u in Util.values) NavigationDestination(icon: Icon(u.icono), label: u.nombre)],
@@ -286,7 +361,7 @@ class _NombreNota extends StatelessWidget {
           n == null
               ? ' '
               : '${n.cifrado}${n.octava}${n.alterada ? '   (${n.otroCastellano} · ${n.otroCifrado}${n.octava})' : ''}',
-          style: t.titleMedium),
+          style: t.titleMedium?.copyWith(color: color)),
     ]);
   }
 }
@@ -336,36 +411,15 @@ class _Referencia extends StatelessWidget {
   }
 }
 
-class _Indice extends StatelessWidget {
-  const _Indice(this.ajustes);
-  final Ajustes ajustes;
-
-  @override
-  Widget build(BuildContext context) => Column(mainAxisSize: MainAxisSize.min, children: [
-        const Text('Índice acústico'),
-        const SizedBox(height: 4),
-        Wrap(spacing: 6, runSpacing: 4, alignment: WrapAlignment.center, children: [
-          for (final i in IndiceAcustico.values)
-            ChoiceChip(
-              label: Text(i.nombre),
-              selected: ajustes.musica.indice == i,
-              showCheckmark: false,
-              visualDensity: VisualDensity.compact,
-              onSelected: (_) {
-                ajustes.musica.indice = i;
-                ajustes.musicaCambiada();
-              },
-            ),
-        ]),
-      ]);
-}
-
 /// El instrumento elegido, con sus cuerdas o sus notas.
 class _Cuerdas extends StatelessWidget {
-  const _Cuerdas(this.ajustes, {required this.encendida, this.alTocar, this.alElegir});
+  const _Cuerdas(this.ajustes, {required this.encendida, required this.alTocar, this.alElegir, this.junto});
   final Ajustes ajustes;
   final int? encendida;
-  final void Function(Toca)? alTocar;
+  final void Function(Toca) alTocar;
+
+  /// Al lado del botón del instrumento.
+  final Widget? junto;
 
   /// Rodea al elegir: el afinador deja el micrófono mientras tanto.
   final Future<void> Function(Future<void> Function())? alElegir;
@@ -375,10 +429,22 @@ class _Cuerdas extends StatelessWidget {
     final m = ajustes.musica, l = m.actual;
     Future<void> elegir() => showDialog<void>(context: context, builder: (_) => _Elegir(ajustes));
     return Column(mainAxisSize: MainAxisSize.min, children: [
-      OutlinedButton.icon(
-          onPressed: () => unawaited(alElegir == null ? elegir() : alElegir!(elegir)),
-          icon: const Icon(Icons.expand_more),
-          label: Text(l?.nombre ?? 'Elegir instrumento', textAlign: TextAlign.center)),
+      Row(children: [
+        Expanded(
+          child: Tooltip(
+            message: 'Elegir instrumento',
+            child: OutlinedButton(
+              style: OutlinedButton.styleFrom(padding: const EdgeInsets.fromLTRB(12, 0, 6, 0), minimumSize: const Size(0, 40)),
+              onPressed: () => unawaited(alElegir == null ? elegir() : alElegir!(elegir)),
+              child: Row(children: [
+                Expanded(child: Text(l?.nombre ?? 'Elegir instrumento', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(height: 1.1))),
+                const Icon(Icons.expand_more, size: 20),
+              ]),
+            ),
+          ),
+        ),
+        if (junto case final j?) ...[const SizedBox(width: 8), j],
+      ]),
       if (l != null) ...[
         const SizedBox(height: 6),
         Wrap(spacing: 6, runSpacing: 4, alignment: WrapAlignment.center, children: [
@@ -388,12 +454,13 @@ class _Cuerdas extends StatelessWidget {
               selected: encendida == i,
               showCheckmark: false,
               visualDensity: VisualDensity.compact,
-              onSelected: alTocar == null ? (_) {} : (_) => alTocar!(c),
+              onSelected: (_) => alTocar(c),
             ),
         ]),
         const SizedBox(height: 4),
-        Text('Toca una para oírla y afinar de oído; otra vez, para callarla.',
-            textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
+        FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text('Toca una para oírla y afinar de oído; otra vez, para callarla.', style: Theme.of(context).textTheme.bodySmall)),
       ],
     ]);
   }
@@ -402,10 +469,9 @@ class _Cuerdas extends StatelessWidget {
 // ---- Afinador ---------------------------------------------------------------
 
 class _Afinador extends StatefulWidget {
-  const _Afinador(this.ajustes, {super.key, required this.entera, required this.alCambiar});
+  const _Afinador(this.ajustes, {super.key, required this.entera});
   final Ajustes ajustes;
   final bool entera;
-  final ValueChanged<bool> alCambiar;
 
   @override
   State<_Afinador> createState() => _AfinadorState();
@@ -459,15 +525,8 @@ class _AfinadorState extends State<_Afinador> with _Escucha {
   }
 
   /// Las dos formas de afinar, siempre a la vista: una calla a la otra.
-  Widget _modo(bool oscuro) => SegmentedButton<bool>(
+  Widget _modo() => SegmentedButton<bool>(
         showSelectedIcon: false,
-        style: oscuro
-            ? SegmentedButton.styleFrom(
-                foregroundColor: Colors.white70,
-                selectedForegroundColor: Colors.black,
-                selectedBackgroundColor: Colors.white,
-                side: const BorderSide(color: Colors.white38))
-            : null,
         segments: const [
           ButtonSegment(value: false, icon: Icon(Icons.mic), label: Text('Escuchar')),
           ButtonSegment(value: true, icon: Icon(Icons.volume_up), label: Text('Sonar')),
@@ -478,7 +537,7 @@ class _AfinadorState extends State<_Afinador> with _Escucha {
 
   @override
   Widget build(BuildContext context) {
-    if (aviso() case final w? when _suena == null) return w;
+    if (aviso() case final w? when _suena == null) return Center(child: Mesa.encajar(w, 400));
     final m = widget.ajustes.musica;
     return ListenableBuilder(
       listenable: widget.ajustes,
@@ -497,7 +556,6 @@ class _AfinadorState extends State<_Afinador> with _Escucha {
         final suLa = f == null ? null : f / r!.nota.hz(1);
         final escrita = r == null || m.transpositor == Transpositor.enDo ? null : NotaMusical(r.nota.midi + m.transpositor.semitonos);
         final pantalla = PantallaAfinador(
-              llena: widget.entera,
               nota: suena?.nota ?? r?.nota,
               cents: r?.cents,
               margen: m.margen,
@@ -510,9 +568,7 @@ class _AfinadorState extends State<_Afinador> with _Escucha {
               },
             );
         final zona = zonaDe(r?.cents, m.margen), alta = cents > 0;
-        final aparato = !m.aparatos
-            ? pantalla
-            : Carcasa(
+        final aparato = Carcasa(
                 material: Material3D.metal,
                 titulo: m.actual?.nombre ?? 'Afinador',
                 luces: [
@@ -522,149 +578,96 @@ class _AfinadorState extends State<_Afinador> with _Escucha {
                   (const Color(0xffff4338), zona != Zona.nada && zona != Zona.justa && alta),
                 ],
                 child: pantalla);
-        if (widget.entera) return _completa(pantalla, suena == null ? cerca?.$1 : m.actual?.notas.indexOf(suena));
-        // Con el móvil tumbado, la pantalla a un lado y lo demás al otro.
-        final z = MediaQuery.sizeOf(context), tumbado = z.height < 560 && z.width > 640;
-        final mandos = SizedBox(
-          width: 620,
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            if (!tumbado) ...[
-              aparato,
-              const SizedBox(height: 10),
-            ],
-            _modo(false),
-            const SizedBox(height: 8),
-            _Cuerdas(widget.ajustes, encendida: suena == null ? cerca?.$1 : m.actual?.notas.indexOf(suena), alTocar: _oir, alElegir: (f) async {
-              if (_suena != null) _oir(null);
-              _dejar();
-              await f();
-              if (mounted) await escuchar();
-            }),
-            const Divider(height: 24),
-            Wrap(spacing: 16, runSpacing: 8, alignment: WrapAlignment.center, children: [
-              SegmentedButton<VistaAfinador>(
-                showSelectedIcon: false,
-                segments: [for (final v in VistaAfinador.values) ButtonSegment(value: v, label: Text(v.nombre))],
-                selected: {m.vista},
-                onSelectionChanged: (v) {
-                  m.vista = v.single;
-                  widget.ajustes.musicaCambiada();
-                },
-              ),
-              FilledButton.icon(
-                  onPressed: () => widget.alCambiar(true), icon: const Icon(Icons.fullscreen), label: const Text('Pantalla completa')),
-              SizedBox(
-                width: 250,
-                child: listaConTitulo<double>('Verde hasta', m.margen, const [
-                  (1.0, '±1 cent (muy exacto)'),
-                  (3.0, '±3 cents (normal)'),
-                  (5.0, '±5 cents (fácil)'),
-                ], (v) {
-                  m.margen = v;
-                  widget.ajustes.musicaCambiada();
+        final encendida = suena == null ? cerca?.$1 : m.actual?.notas.indexOf(suena);
+        if (widget.entera) {
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+            child: Column(children: [
+              Wrap(alignment: WrapAlignment.center, spacing: 10, children: [
+                // Las cuerdas o notas de tu instrumento: se enciende la que suena.
+                for (final (i, c) in (m.actual?.notas ?? const <Toca>[]).indexed)
+                  InkWell(
+                    onTap: () => _oir(c),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Text([m.actual!.etiqueta(i), c.nota.castellano, '${c.nota.indice(m.indice)}'].where((x) => x.isNotEmpty).join(' '),
+                          style: TextStyle(
+                              color: i == encendida ? Colors.white : Colors.white54, fontSize: 15, fontWeight: i == encendida ? FontWeight.bold : null)),
+                    ),
+                  ),
+              ]),
+              const SizedBox(height: 4),
+              Expanded(child: aparato),
+              const SizedBox(height: 8),
+              _modo(),
+            ]),
+          );
+        }
+        return Mesa(
+          aparato: aparato,
+          bajo: Center(child: _modo()),
+          mandos: Column(mainAxisSize: MainAxisSize.min, children: [
+            _Cuerdas(widget.ajustes,
+                encendida: encendida,
+                alTocar: _oir,
+                junto: SegmentedButton<VistaAfinador>(
+                  showSelectedIcon: false,
+                  style: const ButtonStyle(visualDensity: VisualDensity.compact),
+                  segments: [for (final v in VistaAfinador.values) ButtonSegment(value: v, label: rotulo(v.nombre))],
+                  selected: {m.vista},
+                  onSelectionChanged: (v) {
+                    m.vista = v.single;
+                    widget.ajustes.musicaCambiada();
+                  },
+                ),
+                alElegir: (f) async {
+                  if (_suena != null) _oir(null);
+                  _dejar();
+                  await f();
+                  if (mounted) await escuchar();
                 }),
-              ),
-            ]),
-            const SizedBox(height: 4),
-            Text(r == null ? ' ' : '${numero(f!, 2)} Hz. Con el La a ${numero(suLa!)} estaría justa.', textAlign: TextAlign.center),
-            if (escrita != null) Text('En tu partitura se lee ${escrita.castellano} (${escrita.cifrado}).'),
-            const Divider(height: 24),
-            Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, alignment: WrapAlignment.center, children: [
-              _Referencia(widget.ajustes),
-              TextButton(
-                onPressed: r == null || suLa! < AjustesMusica.laMinimo || suLa > AjustesMusica.laMaximo
-                    ? null
-                    : () {
-                        m.la = (suLa * 10).round() / 10;
-                        widget.ajustes.musicaCambiada();
-                      },
-                child: const Text('Usar lo que suena'),
-              ),
-            ]),
-            const SizedBox(height: 8),
+            const Divider(height: 10),
+            // Siempre ocupa lo mismo, suene o no suene algo.
             SizedBox(
-              width: 340,
-              child: listaConTitulo<Transpositor>(
-                  'Tu instrumento está en', m.transpositor, [for (final x in Transpositor.values) (x, x.nombre)], (x) {
-                m.transpositor = x;
-                widget.ajustes.musicaCambiada();
-              }),
+              height: 22,
+              child: FittedBox(
+                  fit: BoxFit.scaleDown, child: Text(r == null ? ' ' : '${numero(f!, 2)} Hz. Con el La a ${numero(suLa!)} estaría justa.')),
             ),
-            const SizedBox(height: 8),
-            _Indice(widget.ajustes),
-          ]),
-        );
-        if (!tumbado) return mandos;
-        return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(
-            flex: 6,
-            child: SizedBox(
-              height: math.max(160, z.height - MediaQuery.paddingOf(context).vertical - 80),
-              child: FittedBox(child: SizedBox(width: 400, child: Padding(padding: const EdgeInsets.all(8), child: aparato))),
-            ),
-          ),
-          Expanded(flex: 5, child: mandos),
-        ]);
-      },
-    );
-  }
-
-  Widget _completa(Widget pantalla, int? suena) {
-    final m = widget.ajustes.musica, tumbada = MediaQuery.orientationOf(context) == Orientation.landscape;
-    const blanco = Colors.white70;
-    final l = m.actual;
-    return Column(children: [
-      Row(children: [
-        IconButton(
-            tooltip: 'Salir de pantalla completa',
-            color: blanco,
-            onPressed: () => widget.alCambiar(false),
-            icon: const Icon(Icons.fullscreen_exit)),
-        Expanded(
-          child: Wrap(alignment: WrapAlignment.center, spacing: 10, children: [
-            // Las cuerdas o notas de tu instrumento: se enciende la que suena.
-            for (final (i, c) in (l?.notas ?? const <Toca>[]).indexed)
-              InkWell(
-                onTap: () => _oir(c),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Text([l!.etiqueta(i), c.nota.castellano, '${c.nota.indice(m.indice)}'].where((x) => x.isNotEmpty).join(' '),
-                      style: TextStyle(
-                          color: i == suena ? Colors.white : Colors.white54, fontSize: 15, fontWeight: i == suena ? FontWeight.bold : null)),
+            if (m.transpositor != Transpositor.enDo)
+              SizedBox(
+                height: 22,
+                child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(escrita == null ? ' ' : 'En tu partitura se lee ${escrita.castellano} (${escrita.cifrado}).')),
+              ),
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              _Referencia(widget.ajustes),
+              Flexible(
+                child: TextButton(
+                  style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 6)),
+                  onPressed: r == null || suLa! < AjustesMusica.laMinimo || suLa > AjustesMusica.laMaximo
+                      ? null
+                      : () {
+                          m.la = (suLa * 10).round() / 10;
+                          widget.ajustes.musicaCambiada();
+                        },
+                  child: const FittedBox(child: Text('Usar lo que suena')),
                 ),
               ),
+            ]),
           ]),
-        ),
-        IconButton(
-          tooltip: 'Cambiar de vista',
-          color: blanco,
-          onPressed: () {
-            m.vista = VistaAfinador.values[(m.vista.index + 1) % VistaAfinador.values.length];
-            widget.ajustes.musicaCambiada();
-          },
-          icon: const Icon(Icons.speed),
-        ),
-        if (!Platform.isWindows)
-          IconButton(
-            tooltip: tumbada ? 'Poner en vertical' : 'Poner en horizontal',
-            color: blanco,
-            onPressed: () => unawaited(SystemChrome.setPreferredOrientations(tumbada
-                ? const [DeviceOrientation.portraitUp, DeviceOrientation.portraitDown]
-                : const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight])),
-            icon: const Icon(Icons.screen_rotation),
-          ),
-      ]),
-      Expanded(child: Padding(padding: const EdgeInsets.fromLTRB(10, 2, 10, 8), child: pantalla)),
-      Padding(padding: const EdgeInsets.only(bottom: 8), child: _modo(true)),
-    ]);
+        );
+      },
+    );
   }
 }
 
 // ---- Notas de referencia ----------------------------------------------------
 
 class _Notas extends StatefulWidget {
-  const _Notas(this.ajustes, {super.key});
+  const _Notas(this.ajustes, {super.key, required this.entera});
   final Ajustes ajustes;
+  final bool entera;
 
   @override
   State<_Notas> createState() => _NotasState();
@@ -732,75 +735,100 @@ class _NotasState extends State<_Notas> {
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: a,
         builder: (context, _) {
-          final t = Theme.of(context);
-          final base = 12 * (m.octava + 1);
           final n = _suena;
-          final nombre = Column(mainAxisSize: MainAxisSize.min, children: [
-            _NombreNota(n == null ? null : NotaMusical(n), m.indice, color: m.aparatos ? Lcd.tinta : n == null ? null : t.colorScheme.primary),
-            Text(n == null ? 'Toca una tecla para oírla' : '${numero(Toca(n, '', _cents).hz(m.la), 2)} Hz'),
-          ]);
-          final teclado = SizedBox(height: 170, child: _Teclado(base, encendida: n, alTocar: _tocar));
-          return SizedBox(
-            width: 560,
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              if (!m.aparatos) ...[
-                nombre,
-                const SizedBox(height: 10),
-              ],
-              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                IconButton.filledTonal(
-                    tooltip: 'Octava más grave', onPressed: m.octava > 0 ? () => _octava(m.octava - 1) : null, icon: const Icon(Icons.chevron_left)),
+          Widget flecha(int d, IconData i, String x) => IconButton.filledTonal(
+              tooltip: x, onPressed: m.octava + d < 0 || m.octava + d > 8 ? null : () => _octava(m.octava + d), icon: Icon(i));
+          final piano = LayoutBuilder(builder: (context, c) {
+            // Con sitio, dos octavas.
+            final dos = c.maxWidth > 620, base = 12 * ((dos ? math.min(m.octava, 7) : m.octava) + 1);
+            final teclas = [for (final b in [base, if (dos) base + 12]) Expanded(child: _Teclado(b, encendida: n, alTocar: _tocar))];
+            return Carcasa(
+              material: Material3D.lacado,
+              titulo: 'TotalAtril',
+              child: Column(children: [
                 SizedBox(
-                  width: 170,
-                  child: Text('Índice ${NotaMusical(base).indice(m.indice)}'
-                      '${m.octava == 4 ? ' (central)' : ''}', textAlign: TextAlign.center, style: t.textTheme.titleMedium),
-                ),
-                IconButton.filledTonal(
-                    tooltip: 'Octava más aguda', onPressed: m.octava < 8 ? () => _octava(m.octava + 1) : null, icon: const Icon(Icons.chevron_right)),
-              ]),
-              const SizedBox(height: 8),
-              if (!m.aparatos)
-                teclado
-              else
-                Carcasa(
-                  material: Material3D.lacado,
-                  titulo: 'TotalAtril',
-                  child: Column(children: [
-                    SizedBox(width: double.infinity, child: Lcd(fondo: const Color(0xff9fc3e6), child: nombre)),
-                    const SizedBox(height: 10),
-                    // El fieltro rojo de los pianos.
-                    Container(height: 5, color: const Color(0xff8c1d26)),
-                    teclado,
-                  ]),
-                ),
-              const SizedBox(height: 10),
-              Wrap(spacing: 6, runSpacing: 4, alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                for (final (i, x) in const ['Puro', 'Lleno', 'Órgano'].indexed)
-                  ChoiceChip(
-                      label: Text(x),
-                      selected: m.timbreNota == i,
-                      showCheckmark: false,
-                      visualDensity: VisualDensity.compact,
-                      onSelected: (_) => _cambio(() => m.timbreNota = i)),
-                SizedBox(
-                  width: 200,
+                  height: (c.maxHeight * 0.3).clamp(44, 130),
                   child: Row(children: [
-                    const Icon(Icons.volume_down, size: 20),
-                    Expanded(child: Slider(value: m.volumenNota, onChanged: (v) => _cambio(() => m.volumenNota = v))),
-                    const Icon(Icons.volume_up, size: 20),
+                    flecha(-1, Icons.chevron_left, 'Octava más grave'),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: SizedBox.expand(
+                        child: Lcd(
+                          fondo: const Color(0xff9fc3e6),
+                          child: FittedBox(
+                            child: SizedBox(
+                              width: 190,
+                              child: Column(children: [
+                                SizedBox(
+                                  height: 74,
+                                  child: n == null
+                                      ? Center(
+                                          child: Text(
+                                              'Toca una tecla\nÍndice ${NotaMusical(base).indice(m.indice)}${m.octava == 4 ? ' (central)' : ''}',
+                                              textAlign: TextAlign.center,
+                                              style: const TextStyle(fontSize: 19)))
+                                      : FittedBox(child: _NombreNota(NotaMusical(n), m.indice, color: Lcd.tinta)),
+                                ),
+                                Text(n == null ? ' ' : '${numero(Toca(n, '', _cents).hz(m.la), 2)} Hz'),
+                              ]),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    flecha(1, Icons.chevron_right, 'Octava más aguda'),
                   ]),
                 ),
-                FilledButton.tonalIcon(
-                    onPressed: n == null ? null : () => _tocar(null), icon: const Icon(Icons.stop), label: const Text('Callar')),
+                const SizedBox(height: 6),
+                // El fieltro rojo de los pianos.
+                Container(height: 4, color: const Color(0xff8c1d26)),
+                Expanded(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: teclas)),
               ]),
-              const Divider(height: 20),
-              _Referencia(a),
-              const SizedBox(height: 12),
+            );
+          });
+          final callar =
+              FilledButton.tonalIcon(onPressed: n == null ? null : () => _tocar(null), icon: const Icon(Icons.stop), label: const Text('Callar'));
+          if (widget.entera) {
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+              child: Column(children: [Expanded(child: piano), const SizedBox(height: 6), callar]),
+            );
+          }
+          return Mesa(
+            aparato: piano,
+            bajo: Row(children: [
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Row(children: [
+                    for (final (i, x) in const ['Puro', 'Lleno', 'Órgano'].indexed)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 4),
+                        child: ChoiceChip(
+                            label: Text(x),
+                            selected: m.timbreNota == i,
+                            showCheckmark: false,
+                            visualDensity: VisualDensity.compact,
+                            onSelected: (_) => _cambio(() => m.timbreNota = i)),
+                      ),
+                  ]),
+                ),
+              ),
+              callar,
+            ]),
+            mandos: Column(mainAxisSize: MainAxisSize.min, children: [
+              Row(children: [
+                _Referencia(a),
+                const SizedBox(width: 6),
+                const Icon(Icons.volume_up, size: 20),
+                Expanded(child: Slider(value: m.volumenNota, onChanged: (v) => _cambio(() => m.volumenNota = v))),
+              ]),
+              const SizedBox(height: 4),
               _Cuerdas(a,
                   encendida: switch (m.actual?.notas.indexWhere((x) => x.midi == n && x.cents == _cents)) { final int i when i >= 0 => i, _ => null },
                   alTocar: (x) => _tocar(x.midi, x.cents)),
-              const SizedBox(height: 8),
-              _Indice(a),
             ]),
           );
         },
@@ -864,213 +892,4 @@ class _Teclado extends StatelessWidget {
             tecla(t, w * i - w * 0.32, w * 0.64, c.maxHeight * 0.6, const Color(0xff23282d), Colors.white),
         ]);
       });
-}
-
-// ---- Decibelios -------------------------------------------------------------
-
-class _Decibelios extends StatefulWidget {
-  const _Decibelios(this.ajustes, {super.key});
-  final Ajustes ajustes;
-
-  @override
-  State<_Decibelios> createState() => _DecibeliosState();
-}
-
-class _DecibeliosState extends State<_Decibelios> with _Escucha {
-  Sonometro? _s;
-  final _historia = <double>[];
-  int _pasos = 0;
-
-  /// Lo que se escribe en grande cambia despacio, para poder leerlo.
-  double _enGrande = 0;
-
-  @override
-  Duration get cada => const Duration(milliseconds: 100);
-
-  @override
-  void empieza(int hz) {
-    _s = Sonometro(hz)..correccion = widget.ajustes.musica.correccionDb;
-    _historia.clear();
-  }
-
-  @override
-  void mirar(int nuevas) {
-    final s = _s!..oir(Sonido.actual.oido(math.min(nuevas, 32768)).$2);
-    setState(() {
-      if (_pasos++ % 3 == 0) _enGrande = s.actual;
-      _historia.add(s.actual);
-      if (_historia.length > 600) _historia.removeAt(0);
-    });
-  }
-
-  static String _comoQue(double d) => switch (d) {
-        < 35 => 'Silencio de una habitación tranquila',
-        < 50 => 'Ambiente tranquilo',
-        < 65 => 'Conversación',
-        < 78 => 'Instrumento suave, calle con tráfico',
-        < 85 => 'Instrumento fuerte de cerca',
-        < 95 => 'Fuerte: varias horas al día cansan el oído',
-        < 105 => 'Muy fuerte: conviene protegerse el oído',
-        _ => 'Peligroso para el oído aunque sea poco rato',
-      };
-
-  /// Un sonómetro de mano.
-  List<Widget> _aparato(Sonometro? s) {
-    const letra = TextStyle(color: Lcd.tinta, fontSize: 13, fontWeight: FontWeight.w600);
-    Widget dato(String n, double? v) => Column(children: [
-          Text(n, style: letra),
-          const SizedBox(height: 4),
-          Segmentos(v == null || !v.isFinite ? '---' : '${v.round()}', alto: 26),
-        ]);
-    return [
-      const Espuma(),
-      Carcasa(
-        material: Material3D.amarillo,
-        titulo: 'Sonómetro',
-        luces: [(const Color(0xff2bff7a), s != null && _enGrande < 85), (const Color(0xffff4338), _enGrande >= 85)],
-        child: Lcd(
-          child: Column(children: [
-            FittedBox(
-              child: Semantics(
-                label: '${_enGrande.round()} dB(A)',
-                excludeSemantics: true,
-                child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                  Segmentos(s == null ? '---' : '${_enGrande.round()}', alto: 96),
-                  const SizedBox(width: 10),
-                  const Text('dB(A)', style: TextStyle(color: Lcd.tinta, fontSize: 24, fontWeight: FontWeight.w700)),
-                ]),
-              ),
-            ),
-            const SizedBox(height: 10),
-            BarraLcd(s == null ? 0 : (s.actual - 20) / 100),
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              for (final x in const ['20', '40', '60', '80', '100', '120']) Text(x, style: letra),
-            ]),
-            const SizedBox(height: 6),
-            Text(s == null ? 'Escuchando…' : _comoQue(_enGrande), style: letra, textAlign: TextAlign.center),
-            const SizedBox(height: 10),
-            Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [dato('MÍN', s?.minimo), dato('MEDIO', s?.medio), dato('MÁX', s?.maximo)]),
-            const SizedBox(height: 10),
-            SizedBox(
-              height: 90,
-              width: double.infinity,
-              child: CustomPaint(painter: _Historia(List.of(_historia), linea: Lcd.tinta, tenue: const Color(0x331c2617), letra: letra.copyWith(fontSize: 9, fontFamily: 'TA normal'))),
-            ),
-            const Text('Último minuto', style: letra),
-          ]),
-        ),
-      ),
-      const SizedBox(height: 14),
-    ];
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (aviso() case final w?) return w;
-    final t = Theme.of(context), c = t.colorScheme, s = _s;
-    final color = _enGrande < 78 ? c.primary : _enGrande < 90 ? const Color(0xffd97706) : c.error;
-    Widget dato(String n, double? v) => Expanded(
-          child: Column(children: [
-            Text(v == null || !v.isFinite ? '–' : '${v.round()}', style: t.textTheme.headlineSmall),
-            Text(n, style: t.textTheme.bodySmall),
-          ]),
-        );
-    return SizedBox(
-      width: 520,
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        if (widget.ajustes.musica.aparatos)
-          ..._aparato(s)
-        else ...[
-        Text.rich(
-          TextSpan(children: [
-            TextSpan(text: s == null ? '–' : '${_enGrande.round()}'),
-            TextSpan(text: ' dB(A)', style: TextStyle(fontSize: 22, color: c.onSurfaceVariant, fontWeight: FontWeight.w400)),
-          ]),
-          style: t.textTheme.displayLarge?.copyWith(color: color, fontWeight: FontWeight.w600),
-        ),
-        Text(s == null ? 'Escuchando…' : _comoQue(_enGrande), textAlign: TextAlign.center),
-        const SizedBox(height: 12),
-        SizedBox(
-          height: 140,
-          width: double.infinity,
-          child: CustomPaint(painter: _Historia(List.of(_historia), linea: c.primary, tenue: c.outlineVariant, letra: t.textTheme.labelSmall!)),
-        ),
-        Text('Último minuto', style: t.textTheme.bodySmall),
-        const SizedBox(height: 12),
-        Row(children: [dato('Mínimo', s?.minimo), dato('Medio', s?.medio), dato('Máximo', s?.maximo)]),
-        ],
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: s == null
-              ? null
-              : () => setState(() {
-                    s.empezar();
-                    _historia.clear();
-                  }),
-          icon: const Icon(Icons.restart_alt),
-          label: const Text('Empezar de nuevo'),
-        ),
-        const Divider(height: 24),
-        Text('Es una medida orientativa: cada micrófono oye distinto. Si tienes un sonómetro, iguálalo aquí.',
-            style: t.textTheme.bodySmall, textAlign: TextAlign.center),
-        ListenableBuilder(
-          listenable: widget.ajustes,
-          builder: (context, _) {
-            final v = widget.ajustes.musica.correccionDb;
-            return Row(children: [
-              SizedBox(width: 118, child: Text('Corrección ${v > 0 ? '+' : v < 0 ? '−' : ''}${v.abs().round()} dB')),
-              Expanded(
-                child: Slider(
-                  value: v,
-                  min: -30,
-                  max: 30,
-                  divisions: 60,
-                  onChanged: (x) {
-                    widget.ajustes.musica.correccionDb = x;
-                    s?.correccion = x;
-                    s?.empezar();
-                    widget.ajustes.musicaCambiada();
-                  },
-                ),
-              ),
-            ]);
-          },
-        ),
-      ]),
-    );
-  }
-}
-
-class _Historia extends CustomPainter {
-  _Historia(this.l, {required this.linea, required this.tenue, required this.letra});
-  final List<double> l;
-  final Color linea, tenue;
-  final TextStyle letra;
-
-  @override
-  void paint(Canvas canvas, Size s) {
-    const izquierda = 30.0, de = 20.0, a = 120.0;
-    double y(double d) => s.height - (d.clamp(de, a) - de) / (a - de) * s.height;
-    for (var d = 20; d <= 120; d += 20) {
-      canvas.drawLine(Offset(izquierda, y(d.toDouble())), Offset(s.width, y(d.toDouble())), Paint()..color = tenue);
-      final t = TextPainter(text: TextSpan(text: '$d', style: letra), textDirection: TextDirection.ltr)..layout();
-      t.paint(canvas, Offset(izquierda - 6 - t.width, y(d.toDouble()) - t.height / 2));
-    }
-    if (l.length < 2) return;
-    final p = Path();
-    for (final (i, d) in l.indexed) {
-      final x = s.width - (l.length - 1 - i) / 599 * (s.width - izquierda);
-      i == 0 ? p.moveTo(x, y(d)) : p.lineTo(x, y(d));
-    }
-    canvas.drawPath(
-        p,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2
-          ..strokeJoin = StrokeJoin.round
-          ..color = linea);
-  }
-
-  @override
-  bool shouldRepaint(_Historia o) => true;
 }

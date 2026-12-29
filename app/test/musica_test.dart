@@ -67,6 +67,7 @@ void main() {
         ('MaterialIcons', '$f/MaterialIcons-Regular.otf'),
         ('TA simbolos', 'assets/fuentes/simbolos-R.ttf'),
         ('TA normal', 'assets/fuentes/normal-R.ttf'),
+        ('TA clasica', 'assets/fuentes/clasica-BI.ttf'),
       ]) {
         await (FontLoader(n)..addFont(Future.value(ByteData.sublistView(File(a).readAsBytesSync())))).load();
       }
@@ -132,18 +133,15 @@ void main() {
         await t.pump(const Duration(milliseconds: 100));
       }
 
-      /// De una lista desplegada, aunque haya que bajar.
-      Future<void> enLista(Finder f) async {
-        final lista = find.byType(Scrollable).last;
-        for (var i = 0; i < 12 && f.hitTestable().evaluate().isEmpty; i++) {
-          await t.drag(lista, Offset(0, i < 6 ? -90 : 90), warnIfMissed: false);
-          await t.pump(const Duration(milliseconds: 100));
-        }
-        await t.tap(f.last);
+      /// Nada se desplaza: todo está a la vista.
+      void quieta() {
+        final altas = find.byWidgetPredicate((w) => w is Scrollable && w.axis == Axis.vertical);
+        expect(altas, findsNothing);
       }
 
       // Metrónomo
       await foto(t, 'm-metronomo-$n');
+      quieta();
       await tocar(find.text('Empezar'));
       expect((s.metro, s.bpm, s.acentos.join()), (true, 100.0, '3121'));
       s.ahora = (1, 2, 0);
@@ -154,25 +152,75 @@ void main() {
       expect(s.acentos, [2, 1, 2, 1]);
       await tocar(find.text('4/4'));
       await esperar(t);
-      await enLista(find.text('6/8'));
+      await t.tap(find.text('6/8'));
       await esperar(t);
       expect((s.acentos.join(), s.partes), ('31', 3));
       await tocar(find.text('Andantino'));
       await esperar(t);
-      await enLista(find.text('Allegro'));
+      await foto(t, 'm-tempos-$n');
+      await t.tap(find.textContaining('Allegro '));
       await esperar(t);
       expect(s.bpm, 132);
       expect(a.musica.pulso.bpm, 132);
+      // A mano, con el teclado
+      await tocar(find.text('132'));
+      await esperar(t);
+      await t.enterText(find.byType(TextField), '400');
+      await t.pump();
+      expect(find.text('De 20 a 300'), findsOneWidget);
+      await foto(t, 'm-bpm-$n');
+      await t.enterText(find.byType(TextField), '87');
+      await t.pump();
+      await t.tap(find.text('Poner'));
+      await esperar(t);
+      expect((s.bpm, find.text('BPM').evaluate().isNotEmpty), (87.0, true));
+      await tocar(find.byTooltip('Cinco más'));
+      expect(s.bpm, 92);
       await foto(t, 'm-metronomo2-$n');
+      await tocar(find.text('Luces'));
+      await tocar(find.text('Destello'));
+      s.ahora = (2, 0, 0);
+      await t.pump(const Duration(milliseconds: 20));
+      await t.pump(const Duration(milliseconds: 20));
+      await foto(t, 'm-metroluces-$n');
+      // Sube solo: 5 más cada 4 compases
+      await tocar(find.text('Subir solo'));
+      await esperar(t);
+      await foto(t, 'm-subir-$n');
+      await t.tap(find.text('Activar'));
+      await esperar(t);
+      expect(find.text('Hasta 112'), findsOneWidget);
+      for (var i = 0; i < 17; i++) {
+        s.ahora = (10 + i, 0, 0);
+        await t.pump(const Duration(milliseconds: 50));
+      }
+      expect(s.bpm, 112);
+      expect(find.text('Subir solo'), findsOneWidget);
+      await t.tap(find.byTooltip('Pantalla completa'));
+      await esperar(t);
+      quieta();
+      await foto(t, 'm-metroentera-$n');
+      await t.tap(find.byTooltip('Cambiar de vista'));
+      await esperar(t);
+      expect(a.musica.vistaMetronomo, VistaMetronomo.pendulo);
+      await foto(t, 'm-metroentera2-$n');
+      await t.tap(find.byTooltip('Salir de pantalla completa'));
+      await esperar(t);
       await tocar(find.text('Parar'));
       expect(s.metro, isFalse);
 
       // Afinador
       s.tono = 445;
+      s.pico = 0;
       await t.tap(find.byIcon(Icons.speed));
       await esperar(t);
       expect(s.oye, isTrue);
+      quieta();
+      final antes = t.getRect(find.byTooltip('La más alto'));
+      s.pico = 0.1;
+      await esperar(t);
       await t.pump(const Duration(milliseconds: 600));
+      expect(t.getRect(find.byTooltip('La más alto')), antes); // al sonar algo no se mueve nada
       expect(find.textContaining('Está alta'), findsOneWidget);
       expect(find.text('+19,6 cents'), findsOneWidget);
       expect(find.text('A4'), findsOneWidget);
@@ -188,10 +236,6 @@ void main() {
       await esperar(t);
       expect(find.text('Afinada'), findsOneWidget);
       await foto(t, 'm-luces2-$n');
-      await tocar(find.text('Estrobo'));
-      await esperar(t);
-      await foto(t, 'm-estrobo-$n');
-      expect(a.musica.vista, VistaAfinador.estrobo);
       await tocar(find.text('Aguja'));
       await esperar(t);
       await foto(t, 'm-aguja2-$n');
@@ -202,17 +246,20 @@ void main() {
       expect(a.musica.la, closeTo(445, 0.1));
       await esperar(t);
       expect(find.textContaining('Afinada'), findsOneWidget);
-      await tocar(find.text(IndiceAcustico.francoBelga.nombre));
+      await tocar(find.byTooltip('Opciones'));
+      await esperar(t);
+      await t.tap(find.text(IndiceAcustico.francoBelga.nombre));
       await t.pump();
+      await t.tap(find.text(Transpositor.enSib.nombre));
+      await esperar(t);
+      await foto(t, 'm-opciones-$n');
+      await t.tap(find.text('Cerrar'));
+      await esperar(t);
       expect(find.textContaining('La 3', findRichText: true), findsWidgets);
-      await tocar(find.text(Transpositor.enDo.nombre));
-      await esperar(t);
-      await enLista(find.text(Transpositor.enSib.nombre));
-      await esperar(t);
       expect(find.textContaining('se lee Si (B)'), findsOneWidget);
       // El laúd viene puesto, con la primera al aire en el La de 440.
       expect(find.text('1ª La 3'), findsOneWidget); // La 3 en el índice franco-belga
-      await tocar(find.text('Pantalla completa'));
+      await tocar(find.byTooltip('Pantalla completa'));
       await esperar(t);
       expect(s.oye, isTrue);
       expect(find.byType(NavigationBar), findsNothing);
@@ -224,7 +271,7 @@ void main() {
       a.musica.vista = VistaAfinador.aguja;
       await t.binding.handlePopRoute();
       await esperar(t);
-      expect(find.text('Pantalla completa'), findsOneWidget);
+      expect(find.byTooltip('Pantalla completa'), findsOneWidget);
       expect(s.oye, isTrue);
       // Tocar una cuerda la hace sonar, y mientras no se escucha.
       await tocar(find.text('2ª Mi 3'));
@@ -237,7 +284,7 @@ void main() {
       await esperar(t);
       expect((s.suena, s.oye, a.musica.vista), (false, true, VistaAfinador.aguja));
       // Vuelve a sonar la misma, y a pantalla completa hay el mismo botón.
-      await tocar(find.text('Pantalla completa'));
+      await tocar(find.byTooltip('Pantalla completa'));
       await esperar(t);
       await t.tap(find.text('Sonar'));
       await esperar(t);
@@ -302,20 +349,27 @@ void main() {
       await t.tap(find.byIcon(Icons.piano));
       await esperar(t);
       expect(s.oye, isFalse);
-      await tocar(find.byKey(const ValueKey('tecla 9')));
+      quieta();
+      await tocar(find.byKey(const ValueKey('tecla 9')).first);
       expect((s.suena, s.hz), (true, 445.0));
       await tocar(find.byTooltip('Octava más grave'));
       expect(s.hz, 222.5);
-      await tocar(find.byKey(const ValueKey('tecla 1')));
+      await tocar(find.byKey(const ValueKey('tecla 1')).first);
       expect(s.hz, closeTo(NotaMusical(49).hz(445), 0.001));
       await foto(t, 'm-notas-$n');
       await tocar(find.byTooltip('La más alto'));
       expect(s.hz, closeTo(NotaMusical(49).hz(446), 0.001));
       await tocar(find.text('1ª Mi 4'));
       expect(s.hz, closeTo(NotaMusical(76).hz(446), 0.001));
+      await t.tap(find.byTooltip('Pantalla completa'));
+      await esperar(t);
+      expect(s.suena, isTrue);
+      await foto(t, 'm-notasentera-$n');
+      await t.tap(find.byTooltip('Salir de pantalla completa'));
+      await esperar(t);
       await tocar(find.text('Callar'));
       expect(s.suena, isFalse);
-      await tocar(find.byKey(const ValueKey('tecla 0')));
+      await tocar(find.byKey(const ValueKey('tecla 0')).first);
 
       // Decibelios: al cambiar de herramienta se calla la nota
       s
@@ -327,14 +381,59 @@ void main() {
       await esperar(t);
       expect(find.bySemanticsLabel(RegExp('90 dB')), findsOneWidget);
       await foto(t, 'm-sonometro-$n');
-      await t.tap(find.byTooltip('Ver sencillo'));
+      quieta();
+      for (final v in ['Luces', 'Digital', 'Gráfica']) {
+        await tocar(find.text(v));
+        await t.pump(const Duration(milliseconds: 300));
+        await foto(t, 'm-db$v-$n');
+      }
+      // La corrección mueve lo ya medido, sin borrarlo.
+      await tocar(find.byTooltip('Opciones'));
       await esperar(t);
-      expect(find.textContaining('90 dB(A)', findRichText: true), findsOneWidget);
-      await foto(t, 'm-decibelios-$n');
+      await t.tap(find.byType(Slider));
+      a.musica.correccionDb = 5;
+      a.musicaCambiada();
+      await esperar(t);
+      await t.tap(find.text('Cerrar'));
+      await esperar(t);
+      expect(find.bySemanticsLabel(RegExp('95 dB')), findsOneWidget);
+      a.musica.vistaDb = VistaDb.aguja;
+      await t.tap(find.byTooltip('Pantalla completa'));
+      await esperar(t);
+      quieta();
+      await foto(t, 'm-dbentera-$n');
+      await t.tap(find.byTooltip('Salir de pantalla completa'));
+      await esperar(t);
       await tocar(find.text('Empezar de nuevo'));
       await t.binding.handlePopRoute();
       await esperar(t);
       expect(s.oye, isFalse);
+    });
+  }
+
+  // Un móvil pequeño, y uno normal con la letra grande: si algo no cupiera, la prueba falla sola.
+  for (final (tam, letra) in const [(Size(320, 568), 1.0), (Size(568, 320), 1.0), (Size(360, 780), 1.6), (Size(1366, 768), 1.0)]) {
+    testWidgets('todo cabe: ${tam.width.round()}×${tam.height.round()}, letra $letra', (t) async {
+      t.platformDispatcher.textScaleFactorTestValue = letra;
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      final a = Ajustes();
+      await poner(t, Falsos(), a, tam);
+      await t.ensureVisible(find.text('Para tocar'));
+      await t.pump();
+      await t.tap(find.text('Para tocar'));
+      await esperar(t);
+      final n = '${tam.width.round()}-$letra';
+      for (final (i, u) in [Icons.av_timer, Icons.speed, Icons.piano, Icons.graphic_eq].indexed) {
+        await t.tap(find.byIcon(u));
+        await esperar(t);
+        await foto(t, 'c$i-$n');
+        expect(find.byWidgetPredicate((w) => w is Scrollable && w.axis == Axis.vertical), findsNothing);
+        await t.tap(find.byTooltip('Pantalla completa'));
+        await esperar(t);
+        await foto(t, 'c$i-e-$n');
+        await t.tap(find.byTooltip('Salir de pantalla completa'));
+        await esperar(t);
+      }
     });
   }
 

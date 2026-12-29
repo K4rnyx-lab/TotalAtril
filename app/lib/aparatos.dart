@@ -18,7 +18,7 @@ enum Material3D {
   final Color letra;
 }
 
-/// La caja de un aparato: relieve, tornillos y su nombre grabado.
+/// La caja de un aparato: relieve, tornillos y su nombre grabado. Ocupa todo el hueco que tenga.
 class Carcasa extends StatelessWidget {
   const Carcasa({super.key, required this.material, required this.titulo, required this.child, this.luces = const []});
   final Material3D material;
@@ -30,14 +30,14 @@ class Carcasa extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+        padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(26),
           gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: material.colores),
           border: Border.all(color: Color.lerp(material.colores.first, Colors.white, 0.28)!, width: 1.5),
           boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 14, offset: Offset(0, 7))],
         ),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
+        child: Column(children: [
           Row(children: [
             const _Tornillo(0.6),
             Expanded(
@@ -63,8 +63,8 @@ class Carcasa extends StatelessWidget {
             ),
             const _Tornillo(2.1),
           ]),
-          const SizedBox(height: 8),
-          child,
+          const SizedBox(height: 6),
+          Expanded(child: child),
         ]),
       );
 }
@@ -113,26 +113,33 @@ class _Tornillo extends StatelessWidget {
 
 // ---- Metrónomo --------------------------------------------------------------
 
-/// El de siempre, de madera y con péndulo. Tocarlo lo pone en marcha o lo para.
-class MetronomoDeMadera extends StatefulWidget {
-  const MetronomoDeMadera(this.metronomo, {super.key, required this.alTocar, this.alto = 270});
+/// El metrónomo en marcha: de madera con péndulo, o electrónico con luces. Tocarlo lo pone en marcha o lo para.
+class MetronomoVivo extends StatefulWidget {
+  const MetronomoVivo(this.metronomo, {super.key, required this.vista, required this.alTocar, this.destello = false});
   final Metronomo metronomo;
+  final VistaMetronomo vista;
   final VoidCallback alTocar;
-  final double alto;
+
+  /// Todo el hueco se enciende en cada tiempo.
+  final bool destello;
 
   @override
-  State<MetronomoDeMadera> createState() => _MetronomoDeMaderaState();
+  State<MetronomoVivo> createState() => _MetronomoVivoState();
 }
 
-class _MetronomoDeMaderaState extends State<MetronomoDeMadera> with SingleTickerProviderStateMixin {
-  late final Ticker _reloj = createTicker(_paso);
+class _MetronomoVivoState extends State<MetronomoVivo> with SingleTickerProviderStateMixin {
+  late final Ticker _reloj;
   Duration _ahora = Duration.zero, _golpe = Duration.zero;
-  int _ultimo = -1;
+  int _ultimo = -1, _tiempo = -1;
   double _lado = 1, _angulo = 0;
+
+  /// Lo que queda de la luz del último golpe.
+  double _luz = 0;
 
   @override
   void initState() {
     super.initState();
+    _reloj = createTicker(_paso);
     widget.metronomo.addListener(_cambia);
     _cambia();
   }
@@ -157,7 +164,11 @@ class _MetronomoDeMaderaState extends State<MetronomoDeMadera> with SingleTicker
     _ahora = t;
     if (!widget.metronomo.suena) {
       // Se va parando solo.
-      setState(() => _angulo *= math.exp(-(t - antes).inMicroseconds / 1e6 * 4));
+      setState(() {
+        _angulo *= math.exp(-(t - antes).inMicroseconds / 1e6 * 4);
+        _luz = 0;
+        _tiempo = -1;
+      });
       if (_angulo.abs() < 0.004) {
         _angulo = 0;
         _reloj.stop();
@@ -165,28 +176,114 @@ class _MetronomoDeMaderaState extends State<MetronomoDeMadera> with SingleTicker
       return;
     }
     // En cada tiempo está en un extremo: va con lo que se oye, no con un reloj aparte.
-    if (Sonido.actual.golpe() case (final n, _, 0) when n != _ultimo) {
+    if (Sonido.actual.golpe() case (final n, final tiempo, 0) when n != _ultimo) {
       _ultimo = n;
+      _tiempo = tiempo;
       _golpe = t;
       _lado = -_lado;
     }
     final x = math.min(1.0, (t - _golpe).inMicroseconds / 6e7 * widget.metronomo.pulso.bpm);
-    setState(() => _angulo = 0.42 * _lado * math.cos(math.pi * x));
+    setState(() {
+      _angulo = 0.42 * _lado * math.cos(math.pi * x);
+      _luz = _tiempo < 0 ? 0 : math.exp(-(t - _golpe).inMicroseconds / 1e6 * 7);
+    });
   }
 
   @override
-  Widget build(BuildContext context) => Semantics(
-        button: true,
-        label: 'Metrónomo de péndulo',
-        child: GestureDetector(
-          onTap: widget.alTocar,
-          child: SizedBox(
-            height: widget.alto,
-            width: widget.alto * 0.9,
-            child: CustomPaint(painter: _Madera(_angulo, widget.metronomo.pulso.bpm)),
-          ),
+  Widget build(BuildContext context) {
+    final p = widget.metronomo.pulso, acento = _tiempo < 0 || _tiempo >= p.acentos.length ? 0 : p.acentos[_tiempo];
+    final color = colorAcento(acento), luz = acento == 0 ? 0.0 : _luz;
+    return Semantics(
+      button: true,
+      label: widget.vista == VistaMetronomo.pendulo ? 'Metrónomo de péndulo' : 'Metrónomo de luces',
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.alTocar,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(26), color: widget.destello ? color.withValues(alpha: 0.85 * luz) : Colors.transparent),
+          child: widget.vista == VistaMetronomo.pendulo
+              ? Center(child: AspectRatio(aspectRatio: 0.9, child: CustomPaint(painter: _Madera(_angulo, p.bpm))))
+              : Padding(
+                  padding: EdgeInsets.all(widget.destello ? 8 : 0),
+                  child: Carcasa(
+                    material: Material3D.metal,
+                    titulo: 'Metrónomo',
+                    child: CustomPaint(
+                        size: Size.infinite,
+                        painter: _Luces(
+                            bpm: p.bpm, acentos: p.acentos, tiempo: _tiempo, luz: _luz, pendulo: widget.metronomo.suena ? _angulo / 0.42 : null)),
+                  ),
+                ),
         ),
-      );
+      ),
+    );
+  }
+}
+
+/// Fuerte, medio, suave o callado.
+Color colorAcento(int a) => const [Color(0xff4a5561), Color(0xff36a3ff), Color(0xffffb300), Color(0xffff4338)][a];
+
+/// Un metrónomo electrónico: una luz va y viene como el péndulo, y cada tiempo tiene su lámpara.
+class _Luces extends CustomPainter {
+  const _Luces({required this.bpm, required this.acentos, required this.tiempo, required this.luz, required this.pendulo});
+  final int bpm, tiempo;
+  final List<int> acentos;
+  final double luz;
+
+  /// De -1 a 1. null: parado.
+  final double? pendulo;
+
+  void _lampara(Canvas k, Offset c, double r, Color color, double f) {
+    if (f > 0.02) {
+      k.drawCircle(c, r * 1.35, Paint()..color = color.withValues(alpha: 0.6 * f)..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.7));
+    }
+    k.drawCircle(
+        c,
+        r,
+        Paint()
+          ..shader = RadialGradient(center: const Alignment(-0.3, -0.35), colors: [
+            Color.lerp(Color.lerp(color, Colors.black, 0.45), Colors.white, f)!,
+            Color.lerp(Color.lerp(color, Colors.black, 0.78), color, f)!,
+          ]).createShader(Rect.fromCircle(center: c, radius: r)));
+    k.drawCircle(c, r, Paint()..style = PaintingStyle.stroke..strokeWidth = 1..color = const Color(0xff39434d));
+  }
+
+  @override
+  void paint(Canvas k, Size z) {
+    final w = z.width, h = z.height;
+    k.drawRRect(RRect.fromRectAndRadius(Offset.zero & z, const Radius.circular(14)), Paint()..color = const Color(0xff0b1016));
+    // El arco: 13 luces, y la del centro marca el paso.
+    const n = 13;
+    final r = math.min(w / 34, h * 0.05), ancho = w / 2 - r * 2.6;
+    for (var i = 0; i < n; i++) {
+      final t = i / (n - 1) * 2 - 1;
+      final f = pendulo == null ? 0.0 : math.max(0.0, 1 - (t - pendulo!).abs() * (n - 1) / 2 * 0.75);
+      _lampara(k, Offset(w / 2 + t * ancho, r * 2.2 + h * 0.13 * t * t), r, i == n ~/ 2 ? const Color(0xff2bff7a) : const Color(0xffff6a3d), f);
+    }
+    // Los BPM
+    final alto = math.min(h * 0.38, w * 0.27), cifras = Size(alto * 1.8, alto);
+    final sigla = TextPainter(
+        text: TextSpan(text: 'BPM', style: TextStyle(fontFamily: 'TA normal', fontSize: alto * 0.26, fontWeight: FontWeight.w700, color: const Color(0xffff6a3d))),
+        textDirection: TextDirection.ltr)
+      ..layout();
+    final x = (w - cifras.width - alto * 0.12 - sigla.width) / 2, y = math.max(h * 0.27, (r * 3.2 + h * 0.13 + h - math.min(w / (acentos.length + 0.4), h * 0.34) * 0.9 - alto) / 2);
+    k.save();
+    k.translate(x, y);
+    _Segmentos('$bpm'.padLeft(3), const Color(0xffff6a3d), const Color(0x18ff6a3d)).paint(k, cifras);
+    k.restore();
+    sigla.paint(k, Offset(x + cifras.width + alto * 0.12, y + alto - sigla.height));
+    // Los tiempos
+    final m = acentos.length, paso = math.min(w / (m + 0.4), h * 0.34), g = math.min(paso * 0.36, h * 0.12);
+    for (final (i, a) in acentos.indexed) {
+      final c = Offset(w / 2 + (i - (m - 1) / 2) * paso, h - g * 1.35);
+      _lampara(k, c, g * const [0.55, 0.75, 0.88, 1][a], colorAcento(a), i == tiempo ? 0.25 + 0.75 * luz : 0);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Luces o) => o.pendulo != pendulo || o.luz != luz || o.bpm != bpm || o.tiempo != tiempo || o.acentos != acentos;
 }
 
 class _Madera extends CustomPainter {
@@ -298,7 +395,7 @@ class Lcd extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(10),
           border: Border.all(color: const Color(0xff15181b), width: 4),
@@ -318,13 +415,14 @@ class Segmentos extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
         label: texto,
-        child: CustomPaint(size: Size(alto * 0.6 * cifras, alto), painter: _Segmentos(texto.padLeft(cifras))),
+        child: CustomPaint(size: Size(alto * 0.6 * cifras, alto), painter: _Segmentos(texto.padLeft(cifras), Lcd.tinta, Lcd.apagada)),
       );
 }
 
 class _Segmentos extends CustomPainter {
-  const _Segmentos(this.t);
+  const _Segmentos(this.t, this.tinta, this.apagada);
   final String t;
+  final Color tinta, apagada;
 
   // a arriba, b y c a la derecha, d abajo, e y f a la izquierda, g en medio.
   static const _si = {
@@ -352,7 +450,7 @@ class _Segmentos extends CustomPainter {
         canvas.drawPath(
             Path()
               ..addPolygon([a, a + u * (g / 2) + n, b - u * (g / 2) + n, b, b - u * (g / 2) - n, a + u * (g / 2) - n], true),
-            Paint()..color = (_si[c] ?? '').contains(s) ? Lcd.tinta : Lcd.apagada);
+            Paint()..color = (_si[c] ?? '').contains(s) ? tinta : apagada);
       }
       canvas.restore();
     }
@@ -380,6 +478,149 @@ class BarraLcd extends StatelessWidget {
             ),
           ),
       ]);
+}
+
+/// Hasta 78 dB(A), tranquilo; desde 90, fuerte.
+Color colorDb(double d) => d < 78 ? const Color(0xff22a559) : d < 90 ? const Color(0xfff0a000) : const Color(0xffdd3327);
+
+/// Un reloj de aguja, de 20 a 120 dB(A), con la marca roja del máximo.
+class RelojDb extends StatelessWidget {
+  const RelojDb(this.valor, this.maximo, {super.key});
+  final double valor;
+  final double? maximo;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(end: valor),
+        duration: const Duration(milliseconds: 140),
+        builder: (context, v, _) => ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: CustomPaint(size: Size.infinite, painter: _RelojDb(v, maximo)),
+        ),
+      );
+}
+
+void _rotulo(Canvas k, String x, Offset centro, double tam, Color color, {bool fuerte = false}) {
+  final t = TextPainter(
+      text: TextSpan(text: x, style: TextStyle(color: color, fontSize: tam, fontFamily: 'TA normal', fontWeight: fuerte ? FontWeight.w700 : FontWeight.w500)),
+      textDirection: TextDirection.ltr)
+    ..layout();
+  t.paint(k, centro - Offset(t.width / 2, t.height / 2));
+  t.dispose();
+}
+
+class _RelojDb extends CustomPainter {
+  const _RelojDb(this.valor, this.maximo);
+  final double valor;
+  final double? maximo;
+
+  @override
+  void paint(Canvas k, Size z) {
+    const tinta = Color(0xff26211a);
+    k.drawRect(Offset.zero & z, Paint()..shader = const RadialGradient(center: Alignment(0, -0.2), radius: 1.1, colors: [Color(0xfffffaea), Color(0xffe9d9ae)]).createShader(Offset.zero & z));
+    const abre = 0.88;
+    final e = math.max(1.0, math.min(z.width / 330, z.height / 170)), radio = math.min((z.width / 2 - 10) / math.sin(abre), z.height * 1.12);
+    // Si sobra alto, la esfera va en el medio y el número, debajo del eje.
+    final sobra = math.max(0.0, z.height - radio - 10), numero = sobra > 60 * e;
+    final centro = Offset(z.width / 2, radio + 10 + (numero ? sobra * 0.2 : 0));
+    double ang(double d) => -math.pi / 2 + (d.clamp(18, 122) - 70) / 50 * abre;
+    Offset en(double d, double r) => centro + Offset(math.cos(ang(d)), math.sin(ang(d))) * r;
+    for (final (de, a) in const [(20.0, 78.0), (78.0, 90.0), (90.0, 120.0)]) {
+      k.drawArc(Rect.fromCircle(center: centro, radius: radio - 5 * e), ang(de), ang(a) - ang(de), false,
+          Paint()..style = PaintingStyle.stroke..strokeWidth = 8 * e..color = colorDb((de + a) / 2));
+    }
+    for (var d = 20; d <= 120; d += 2) {
+      final l = (d % 10 == 0 ? 14 : 7) * e;
+      k.drawLine(en(d * 1.0, radio - 11 * e), en(d * 1.0, radio - 11 * e - l), Paint()..color = tinta..strokeWidth = (d % 10 == 0 ? 2 : 1) * e);
+      if (d % 10 == 0) _rotulo(k, '$d', en(d * 1.0, radio - 35 * e), 12 * e, d >= 90 ? const Color(0xffb3261e) : tinta, fuerte: true);
+    }
+    _rotulo(k, 'dB(A)', Offset(z.width / 2, math.min(z.height - 26 * e, centro.dy - radio * 0.45)), 15 * e, tinta, fuerte: true);
+    if (maximo case final m? when m.isFinite) {
+      final a = en(m, radio + 4 * e), u = (centro - a) / (centro - a).distance, n = Offset(-u.dy, u.dx);
+      k.drawPath(Path()..addPolygon([a + n * (6 * e), a - n * (6 * e), a + u * (13 * e)], true), Paint()..color = const Color(0xffb3261e));
+    }
+    final punta = en(valor, radio - 8 * e), cola = en(valor, math.max(0, centro.dy - z.height));
+    k.drawLine(cola + Offset(3 * e, 3 * e), punta + Offset(3 * e, 3 * e), Paint()..color = const Color(0x33000000)..strokeWidth = 4 * e);
+    k.drawLine(cola, punta, Paint()..color = const Color(0xff16130f)..strokeWidth = 3 * e..strokeCap = StrokeCap.round);
+    // El eje: entero, o asomando por el borde de abajo.
+    const metal = Color(0xff2a2723);
+    if (centro.dy < z.height) {
+      k.drawCircle(centro, 13 * e, Paint()..color = metal);
+      k.drawCircle(centro, 5 * e, Paint()..color = const Color(0xff8d877d));
+      if (numero) _rotulo(k, '${valor.round()}', Offset(z.width / 2, (centro.dy + 13 * e + z.height) / 2), math.min(64 * e, sobra * 0.5), colorDb(valor), fuerte: true);
+    } else {
+      k.drawOval(Rect.fromCenter(center: Offset(z.width / 2, z.height + 6 * e), width: 110 * e, height: 34 * e), Paint()..color = metal);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RelojDb o) => o.valor != valor || o.maximo != maximo;
+}
+
+/// Una columna de luces junto a ruidos conocidos.
+class ColumnaDb extends StatelessWidget {
+  const ColumnaDb(this.valor, this.maximo, {super.key});
+  final double valor;
+  final double? maximo;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(end: valor),
+        duration: const Duration(milliseconds: 140),
+        builder: (context, v, _) => CustomPaint(size: Size.infinite, painter: _ColumnaDb(v, maximo)),
+      );
+}
+
+class _ColumnaDb extends CustomPainter {
+  const _ColumnaDb(this.valor, this.maximo);
+  final double valor;
+  final double? maximo;
+
+  static const ruidos = [
+    (20, 'Hojas que se mueven'),
+    (30, 'Susurro'),
+    (40, 'Biblioteca'),
+    (50, 'Casa tranquila'),
+    (60, 'Conversación'),
+    (70, 'Aspiradora'),
+    (80, 'Calle con mucho tráfico'),
+    (90, 'Instrumento fuerte'),
+    (100, 'Taladro'),
+    (110, 'Concierto de rock'),
+    (120, 'Sirena de cerca'),
+  ];
+
+  @override
+  void paint(Canvas k, Size z) {
+    k.drawRRect(RRect.fromRectAndRadius(Offset.zero & z, const Radius.circular(12)), Paint()..color = const Color(0xff0b1016));
+    const n = 26;
+    final alto = (z.height - 16) / n, ancho = math.min(z.width * 0.24, 110.0), izq = 40.0;
+    double y(double d) => z.height - 8 - (d - 18) / 4 * alto;
+    for (var i = 0; i < n; i++) {
+      final d = 18.0 + i * 4, si = valor >= d + 1, c = colorDb(d + 2);
+      final r = RRect.fromRectAndRadius(Rect.fromLTRB(izq, y(d + 4) + alto * 0.14, izq + ancho, y(d) - alto * 0.14), Radius.circular(alto * 0.2));
+      if (si) k.drawRRect(r.inflate(1.5), Paint()..color = c.withValues(alpha: 0.5)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
+      final pico = maximo != null && maximo!.isFinite && maximo! >= d && maximo! < d + 4;
+      k.drawRRect(r, Paint()..color = si ? Color.lerp(c, Colors.white, 0.15)! : pico ? c : Color.lerp(const Color(0xff1b232c), c, 0.16)!);
+    }
+    // El ruido conocido que más se parece, encendido.
+    final cerca = ((valor / 10).round() * 10).clamp(20, 120), tam = math.min(15.0, alto * 2.5 * 0.72);
+    for (final (d, x) in ruidos) {
+      final si = d == cerca, color = si ? Colors.white : const Color(0xff8b98a5);
+      _rotulo(k, '$d', Offset(izq / 2 + 2, y(d.toDouble())), tam, color, fuerte: si);
+      final t = TextPainter(
+          text: TextSpan(text: x, style: TextStyle(color: color, fontSize: tam, fontFamily: 'TA normal', fontWeight: si ? FontWeight.w700 : FontWeight.w400)),
+          textDirection: TextDirection.ltr,
+          maxLines: 1,
+          ellipsis: '…')
+        ..layout(maxWidth: math.max(10, z.width - izq - ancho - 24));
+      t.paint(k, Offset(izq + ancho + 14, y(d.toDouble()) - t.height / 2));
+      t.dispose();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ColumnaDb o) => o.valor != valor || o.maximo != maximo;
 }
 
 /// La bola de espuma del micrófono, sobre la caja del sonómetro.

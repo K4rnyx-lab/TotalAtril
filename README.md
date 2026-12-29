@@ -16,7 +16,7 @@ Lector de partituras con anotaciones para Android y Windows. Los archivos origin
 - Carpetas con columnas para ordenar y casillas para elegir; compartir con otras aplicaciones o por Bluetooth y ver la ubicación.
 - Colecciones: partituras numeradas y en orden para tocarlas seguidas, o para sacarlas en un solo PDF con índice.
 - Buscador en todas las carpetas a la vez: por palabras, frases, extensiones, fecha, tamaño, compositor, lo escrito encima o el texto de los PDF. También encuentra duplicados; no borra nada.
-- Metrónomo, afinador cromático (aguja, luces o estroboscopio, también a pantalla completa), notas de referencia y medidor de decibelios.
+- Metrónomo (de péndulo o de luces, con los BPM a mano), afinador cromático (aguja o luces), notas de referencia y medidor de decibelios (aguja, luces, digital o gráfica), todos con pantalla completa.
 - Instrumentos tradicionales y modernos para afinar mirando o de oído, y los que cada uno quiera añadir, con sus bordones.
 
 ## Compilar

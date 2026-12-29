@@ -130,8 +130,11 @@ class AjustesMusica {
   VistaAfinador vista = VistaAfinador.aguja;
   double margen = 3;
 
-  /// Las herramientas se ven como aparatos de verdad.
-  bool aparatos = true;
+  VistaMetronomo vistaMetronomo = VistaMetronomo.pendulo;
+  VistaDb vistaDb = VistaDb.aguja;
+
+  /// Toda la pantalla se enciende en cada tiempo del metrónomo.
+  bool destello = false;
 
   int timbreNota = 1, octava = 4;
   double volumenNota = 0.6;
@@ -156,7 +159,9 @@ class AjustesMusica {
               : m.instrumento
       ..vista = VistaAfinador.values.asNameMap()[j['vista']] ?? VistaAfinador.aguja
       ..margen = const [1.0, 3.0, 5.0].contains(n('margen', 3, 1, 5)) ? n('margen', 3, 1, 5) : 3
-      ..aparatos = j['aparatos'] != false
+      ..vistaMetronomo = VistaMetronomo.values.asNameMap()[j['vistaMetronomo']] ?? VistaMetronomo.pendulo
+      ..vistaDb = VistaDb.values.asNameMap()[j['vistaDb']] ?? VistaDb.aguja
+      ..destello = j['destello'] == true
       ..timbreNota = n('timbreNota', 1, 0, 2).round()
       ..octava = n('octava', 4, 0, 8).round()
       ..volumenNota = n('volumenNota', 0.6, 0, 1)
@@ -174,7 +179,9 @@ class AjustesMusica {
         'instrumentos': [for (final i in propios) i.json],
         'vista': vista.name,
         'margen': margen,
-        'aparatos': aparatos,
+        'vistaMetronomo': vistaMetronomo.name,
+        'vistaDb': vistaDb.name,
+        'destello': destello,
         'timbreNota': timbreNota,
         'octava': octava,
         'volumenNota': volumenNota,

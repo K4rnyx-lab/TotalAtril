@@ -2,9 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 
 import 'abridor.dart' show motivo;
+import 'ajustes.dart';
 import 'aparatos.dart';
+import 'mesa.dart';
 import 'metronomo.dart';
 import 'sonido.dart';
 
@@ -106,26 +109,80 @@ class _TiemposState extends State<Tiempos> with SingleTickerProviderStateMixin {
   }
 }
 
-/// Todo lo del metrónomo. Vale para su pantalla y para el menú de la partitura.
-class PanelMetronomo extends StatefulWidget {
-  const PanelMetronomo(this.metronomo, {super.key, required this.columnas, this.aparato = false});
-  final Metronomo metronomo;
-
-  /// Con el metrónomo de madera delante.
-  final bool aparato;
-
-  /// Una o dos columnas de 300.
-  final int columnas;
-
-  @override
-  State<PanelMetronomo> createState() => _PanelMetronomoState();
+/// Lanza o para el metrónomo, y dice si no hay altavoz.
+void alternarMetronomo(BuildContext context, Metronomo m) {
+  try {
+    m.alternar();
+  } catch (e) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se oye el metrónomo: ${motivo(e)}')));
+  }
 }
 
-class _PanelMetronomoState extends State<PanelMetronomo> {
-  final _toques = Toques();
-  final _reloj = Stopwatch()..start();
-  Timer? _repite;
+/// Escribir los BPM con el teclado.
+Future<void> escribirBpm(BuildContext context, Metronomo m) async {
+  final n = await showDialog<int>(context: context, builder: (_) => _EscribirBpm(m.pulso.bpm));
+  if (n != null) m.pulso = m.pulso.con(bpm: n);
+}
 
+class _EscribirBpm extends StatefulWidget {
+  const _EscribirBpm(this.bpm);
+  final int bpm;
+
+  @override
+  State<_EscribirBpm> createState() => _EscribirBpmState();
+}
+
+class _EscribirBpmState extends State<_EscribirBpm> {
+  late final _c = TextEditingController(text: '${widget.bpm}')..selection = TextSelection(baseOffset: 0, extentOffset: '${widget.bpm}'.length);
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  int? get _vale => switch (int.tryParse(_c.text)) { final n? when n >= Pulso.minimo && n <= Pulso.maximo => n, _ => null };
+
+  @override
+  Widget build(BuildContext context) {
+    final n = _vale;
+    return AlertDialog(
+      insetPadding: const EdgeInsets.all(12),
+      title: const Text('Escribe el tempo'),
+      content: TextField(
+        controller: _c,
+        autofocus: true,
+        keyboardType: TextInputType.number,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)],
+        textAlign: TextAlign.center,
+        style: Theme.of(context).textTheme.headlineMedium,
+        decoration: InputDecoration(
+            suffixText: 'BPM',
+            border: const OutlineInputBorder(),
+            helperText: n == null ? null : nombreTempo(n),
+            errorText: n == null ? 'De ${Pulso.minimo} a ${Pulso.maximo}' : null),
+        onChanged: (_) => setState(() {}),
+        onSubmitted: (_) => n == null ? null : Navigator.pop(context, n),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
+        FilledButton(onPressed: n == null ? null : () => Navigator.pop(context, n), child: const Text('Poner')),
+      ],
+    );
+  }
+}
+
+/// Los BPM en grande, con sus botones. Tocando el número se escribe.
+class NumeroBpm extends StatefulWidget {
+  const NumeroBpm(this.metronomo, {super.key});
+  final Metronomo metronomo;
+
+  @override
+  State<NumeroBpm> createState() => _NumeroBpmState();
+}
+
+class _NumeroBpmState extends State<NumeroBpm> {
+  Timer? _repite;
   Metronomo get m => widget.metronomo;
 
   @override
@@ -137,117 +194,318 @@ class _PanelMetronomoState extends State<PanelMetronomo> {
   void _sumar(int d) => m.pulso = m.pulso.con(bpm: m.pulso.bpm + d);
 
   /// Manteniendo pulsado corre solo.
-  Widget _mas(IconData i, String t, int d) => GestureDetector(
-        onLongPressStart: (_) => _repite = Timer.periodic(const Duration(milliseconds: 70), (_) => _sumar(d)),
+  Widget _mas(String x, String t, int d) => GestureDetector(
+        onLongPressStart: (_) => _repite = Timer.periodic(const Duration(milliseconds: 90), (_) => _sumar(d)),
         onLongPressEnd: (_) => _repite?.cancel(),
         onLongPressCancel: () => _repite?.cancel(),
-        child: IconButton.filledTonal(tooltip: t, onPressed: () => _sumar(d), icon: Icon(i)),
+        child: IconButton.filledTonal(
+            tooltip: t,
+            onPressed: () => _sumar(d),
+            icon: SizedBox.square(
+                dimension: 24, child: Center(child: FittedBox(child: Text(x, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)))))),
       );
 
-  void _alternar() {
-    try {
-      m.alternar();
-    } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se oye el metrónomo: ${motivo(e)}')));
-    }
-  }
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: m,
+        builder: (context, _) {
+          final t = Theme.of(context), p = m.pulso;
+          return Row(children: [
+            _mas('−5', 'Cinco menos', -5),
+            _mas('−', 'Más lento', -1),
+            Expanded(
+              child: Tooltip(
+                message: 'Escribir el tempo',
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => escribirBpm(context, m),
+                  child: SizedBox(
+                    height: 58,
+                    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      Expanded(
+                        child: FittedBox(
+                          child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+                            Text('${p.bpm}', style: t.textTheme.displaySmall?.copyWith(fontWeight: FontWeight.w700, height: 1.05)),
+                            const SizedBox(width: 5),
+                            Text('BPM', style: t.textTheme.titleMedium),
+                            const SizedBox(width: 5),
+                            Icon(Icons.keyboard_outlined, size: 18, color: t.colorScheme.primary),
+                          ]),
+                        ),
+                      ),
+                      FittedBox(child: Text('${p.datos.figura} = ${p.bpm}', style: t.textTheme.bodySmall)),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+            _mas('+', 'Más rápido', 1),
+            _mas('+5', 'Cinco más', 5),
+          ]);
+        },
+      );
+}
+
+/// Empezar o parar, y marcar el tempo con el dedo.
+class MarchaMetronomo extends StatefulWidget {
+  const MarchaMetronomo(this.metronomo, {super.key});
+  final Metronomo metronomo;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(listenable: m, builder: (context, _) => _todo(context));
+  State<MarchaMetronomo> createState() => _MarchaMetronomoState();
+}
 
-  Widget _todo(BuildContext context) {
-    final t = Theme.of(context), p = m.pulso;
-    final tempo = SizedBox(
-      width: 300,
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        if (widget.aparato) ...[
-          MetronomoDeMadera(m, alTocar: _alternar, alto: (MediaQuery.sizeOf(context).height * 0.36).clamp(150, 300)),
-          const SizedBox(height: 10),
-        ],
-        Tiempos(m),
-        const SizedBox(height: 6),
-        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          _mas(Icons.remove, 'Más lento', -1),
-          Expanded(
-            child: Column(children: [
-              FittedBox(child: Text('${p.bpm}', style: t.textTheme.displayMedium)),
-              Text('${p.datos.figura} = ${p.bpm}', style: t.textTheme.bodySmall, textAlign: TextAlign.center),
+class _MarchaMetronomoState extends State<MarchaMetronomo> {
+  final _toques = Toques();
+  final _reloj = Stopwatch()..start();
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: widget.metronomo,
+        builder: (context, _) {
+          final m = widget.metronomo;
+          return Row(children: [
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: () => alternarMetronomo(context, m),
+                icon: Icon(m.suena ? Icons.stop : Icons.play_arrow),
+                label: Text(m.suena ? 'Parar' : 'Empezar'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton(
+                style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8)),
+                onPressed: () {
+                  if (_toques.tocar(_reloj.elapsedMilliseconds) case final b?) m.pulso = m.pulso.con(bpm: b);
+                },
+                child: const FittedBox(child: Text('Marca el tempo aquí')),
+              ),
+            ),
+          ]);
+        },
+      );
+}
+
+/// Compás, subdivisión, sonido y volumen. Vale para su pantalla y para el menú de la partitura.
+class OpcionesMetronomo extends StatelessWidget {
+  const OpcionesMetronomo(this.metronomo, {super.key});
+  final Metronomo metronomo;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: metronomo,
+        builder: (context, _) {
+          final m = metronomo, p = m.pulso;
+          final partes = p.datos.compuesto
+              ? const [(1, 'Ninguna'), (3, 'En 3'), (6, 'En 6')]
+              : const [(1, 'Ninguna'), (2, 'En 2'), (3, 'Tresillo'), (4, 'En 4')];
+          return Column(mainAxisSize: MainAxisSize.min, children: [
+            Row(children: [
+              Expanded(
+                child: Elegir<String>('Tempo', nombreTempo(p.bpm), [
+                  for (final (i, x) in tempos.indexed) (x.$1, '${x.$1}  ${x.$2}–${i + 1 < tempos.length ? tempos[i + 1].$2 - 1 : Pulso.maximo}'),
+                ], (n) => m.pulso = p.con(bpm: tempos.firstWhere((x) => x.$1 == n).$3), texto: nombreTempo(p.bpm)),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Elegir<String>('Compás', p.compas, [for (final c in compases) (c.nombre, c.nombre)],
+                    (n) => m.pulso = p.enCompas(compases.firstWhere((c) => c.nombre == n))),
+              ),
+            ]),
+            const SizedBox(height: 9),
+            Row(children: [
+              Expanded(child: Elegir<int>('Subdivisión', p.partes, partes, (n) => m.pulso = p.con(partes: n))),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Elegir<int>('Sonido', m.timbre, const [(0, 'Madera'), (1, 'Electrónico'), (2, 'Campana')], (i) => m.timbre = i),
+              ),
+            ]),
+            SizedBox(
+              height: 42,
+              child: Row(children: [
+                Tooltip(message: 'Volumen', child: Icon(m.volumen == 0 ? Icons.volume_off : Icons.volume_up, size: 20)),
+                Expanded(child: Slider(value: m.volumen, onChanged: (v) => m.volumen = v)),
+                TextButton.icon(
+                  onPressed: () => showDialog<void>(context: context, builder: (_) => _Subir(m)),
+                  icon: const Icon(Icons.trending_up, size: 20),
+                  label: Text(m.subida == null ? 'Subir solo' : 'Hasta ${m.subida!.hasta}'),
+                ),
+              ]),
+            ),
+          ]);
+        },
+      );
+}
+
+/// Para estudiar un pasaje: el tempo sube poco a poco.
+class _Subir extends StatefulWidget {
+  const _Subir(this.m);
+  final Metronomo m;
+
+  @override
+  State<_Subir> createState() => _SubirState();
+}
+
+class _SubirState extends State<_Subir> {
+  late var _s = widget.m.subida ?? Subida(5, 4, (widget.m.pulso.bpm + 20).clamp(Pulso.minimo, Pulso.maximo));
+
+  Widget _cuanto(String t, int v, String que, void Function(int) f, int paso, int de, int a) => Row(children: [
+        Expanded(child: Text(t)),
+        IconButton(tooltip: '$t: menos', onPressed: v - paso < de ? null : () => setState(() => f(v - paso)), icon: const Icon(Icons.remove)),
+        SizedBox(width: 92, child: Text('$v $que', textAlign: TextAlign.center)),
+        IconButton(tooltip: '$t: más', onPressed: v + paso > a ? null : () => setState(() => f(v + paso)), icon: const Icon(Icons.add)),
+      ]);
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        insetPadding: const EdgeInsets.all(12),
+        title: const Text('Subir el tempo solo'),
+        content: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: SizedBox(
+            width: 290,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              _cuanto('Sube', _s.mas, 'BPM', (v) => _s = Subida(v, _s.cada, _s.hasta), 1, 1, 20),
+              _cuanto('Cada', _s.cada, _s.cada == 1 ? 'compás' : 'compases', (v) => _s = Subida(_s.mas, v, _s.hasta), 1, 1, 32),
+              _cuanto('Hasta', _s.hasta, 'BPM', (v) => _s = Subida(_s.mas, _s.cada, v), 5, Pulso.minimo, Pulso.maximo),
+              Text('Empieza en ${widget.m.pulso.bpm} BPM.', style: Theme.of(context).textTheme.bodySmall),
             ]),
           ),
-          _mas(Icons.add, 'Más rápido', 1),
-        ]),
-        Slider(
-          value: p.bpm.toDouble(),
-          min: Pulso.minimo.toDouble(),
-          max: Pulso.maximo.toDouble(),
-          label: '${p.bpm}',
-          onChanged: (v) => m.pulso = p.con(bpm: v.round()),
         ),
-        Wrap(spacing: 8, runSpacing: 6, alignment: WrapAlignment.center, children: [
-          FilledButton.icon(
-            onPressed: _alternar,
-            icon: Icon(m.suena ? Icons.stop : Icons.play_arrow),
-            label: Text(m.suena ? 'Parar' : 'Empezar'),
-          ),
-          OutlinedButton(
-            onPressed: () {
-              if (_toques.tocar(_reloj.elapsedMilliseconds) case final b?) m.pulso = p.con(bpm: b);
-            },
-            child: const Text('Marca el tempo aquí'),
-          ),
-        ]),
-      ]),
-    );
-    final resto = SizedBox(
-      width: 300,
-      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Expanded(
-            child: listaConTitulo<String>(
-                'Tempo', nombreTempo(p.bpm), [for (final x in tempos) (x.$1, x.$1)],
-                (n) => m.pulso = p.con(bpm: tempos.firstWhere((x) => x.$1 == n).$3)),
-          ),
-          const SizedBox(width: 10),
-          SizedBox(
-            width: 110,
-            child: listaConTitulo<String>('Compás', p.compas, [for (final c in compases) (c.nombre, c.nombre)],
-                (n) => m.pulso = p.enCompas(compases.firstWhere((c) => c.nombre == n))),
-          ),
-        ]),
-        const SizedBox(height: 10),
-        const Text('Subdivisión'),
+        actions: [
+          TextButton(
+              onPressed: () {
+                widget.m.subida = null;
+                Navigator.pop(context);
+              },
+              child: Text(widget.m.subida == null ? 'Cancelar' : 'Quitar')),
+          FilledButton(
+              onPressed: _s.hasta <= widget.m.pulso.bpm
+                  ? null
+                  : () {
+                      widget.m.subida = _s;
+                      Navigator.pop(context);
+                    },
+              child: const Text('Activar')),
+        ],
+      );
+}
+
+/// Tiempos, número y barra.
+class TempoMetronomo extends StatelessWidget {
+  const TempoMetronomo(this.metronomo, {super.key});
+  final Metronomo metronomo;
+
+  @override
+  Widget build(BuildContext context) => Column(mainAxisSize: MainAxisSize.min, children: [
+        Tooltip(message: 'Toca un tiempo para hacerlo fuerte, medio, suave o callarlo', child: Tiempos(metronomo)),
         const SizedBox(height: 4),
-        _opciones([
-          for (final (n, x) in p.datos.compuesto
-              ? const [(1, 'Ninguna'), (3, 'En 3'), (6, 'En 6')]
-              : const [(1, 'Ninguna'), (2, 'En 2'), (3, 'Tresillo'), (4, 'En 4')])
-            (x, p.partes == n, () => m.pulso = p.con(partes: n)),
-        ]),
-        const SizedBox(height: 10),
-        const Text('Sonido'),
-        const SizedBox(height: 4),
-        _opciones([
-          for (final (i, x) in const ['Madera', 'Electrónico', 'Campana'].indexed) (x, m.timbre == i, () => m.timbre = i),
-        ]),
-        Row(children: [
-          const Icon(Icons.volume_down, size: 20),
-          Expanded(child: Slider(value: m.volumen, onChanged: (v) => m.volumen = v)),
-          const Icon(Icons.volume_up, size: 20),
-        ]),
-        Text('Toca un tiempo para hacerlo fuerte, medio, suave o callarlo.', style: t.textTheme.bodySmall),
-      ]),
+        NumeroBpm(metronomo),
+        SizedBox(
+          height: 34,
+          child: ListenableBuilder(
+            listenable: metronomo,
+            builder: (context, _) => Slider(
+              value: metronomo.pulso.bpm.toDouble(),
+              min: Pulso.minimo.toDouble(),
+              max: Pulso.maximo.toDouble(),
+              onChanged: (v) => metronomo.pulso = metronomo.pulso.con(bpm: v.round()),
+            ),
+          ),
+        ),
+      ]);
+}
+
+/// El del menú de la partitura, en una o dos columnas de 320.
+class PanelMetronomo extends StatelessWidget {
+  const PanelMetronomo(this.metronomo, {super.key, required this.columnas});
+  final Metronomo metronomo;
+  final int columnas;
+
+  @override
+  Widget build(BuildContext context) {
+    final tempo = SizedBox(
+      width: 320,
+      child: Column(mainAxisSize: MainAxisSize.min, children: [TempoMetronomo(metronomo), MarchaMetronomo(metronomo)]),
     );
+    final resto = SizedBox(width: 320, child: Padding(padding: const EdgeInsets.only(top: 6), child: OpcionesMetronomo(metronomo)));
     return SizedBox(
-      width: widget.columnas == 2 ? 624 : 300,
-      child: Wrap(spacing: 24, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [tempo, resto]),
+      width: columnas == 2 ? 664 : 320,
+      child: Wrap(spacing: 24, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [tempo, resto]),
     );
   }
+}
 
-  static Widget _opciones(List<(String, bool, VoidCallback)> l) => Wrap(spacing: 6, runSpacing: 4, children: [
-        for (final (t, si, f) in l)
-          ChoiceChip(
-              label: Text(t), selected: si, showCheckmark: false, visualDensity: VisualDensity.compact, onSelected: (_) => f()),
-      ]);
+/// La pantalla del metrónomo: el aparato y todos sus mandos.
+class MesaMetronomo extends StatelessWidget {
+  const MesaMetronomo(this.metronomo, this.ajustes, {super.key, required this.entera});
+  final Metronomo metronomo;
+  final Ajustes ajustes;
+  final bool entera;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: Listenable.merge([ajustes, metronomo]),
+        builder: (context, _) {
+          final m = ajustes.musica;
+          void cambio(VoidCallback f) {
+            f();
+            ajustes.musicaCambiada();
+          }
+
+          final aparato = MetronomoVivo(metronomo, vista: m.vistaMetronomo, destello: m.destello, alTocar: () => alternarMetronomo(context, metronomo));
+          final elegir = Row(children: [
+            Expanded(
+              child: SegmentedButton<VistaMetronomo>(
+                showSelectedIcon: false,
+                style: const ButtonStyle(visualDensity: VisualDensity.compact),
+                segments: [for (final v in VistaMetronomo.values) ButtonSegment(value: v, label: rotulo(v.nombre))],
+                selected: {m.vistaMetronomo},
+                onSelectionChanged: (v) => cambio(() => m.vistaMetronomo = v.single),
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilterChip(
+              avatar: const Icon(Icons.flash_on, size: 18),
+              label: const Text('Destello'),
+              tooltip: 'Toda la pantalla se enciende en cada tiempo',
+              showCheckmark: false,
+              visualDensity: VisualDensity.compact,
+              selected: m.destello,
+              onSelected: (v) => cambio(() => m.destello = v),
+            ),
+          ]);
+          if (entera) {
+            return Column(children: [
+              Expanded(child: Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 6), child: aparato)),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                child: LayoutBuilder(
+                  builder: (context, c) => c.maxWidth > 640
+                      ? Row(children: [
+                          Expanded(child: NumeroBpm(metronomo)),
+                          const SizedBox(width: 16),
+                          Expanded(child: MarchaMetronomo(metronomo)),
+                        ])
+                      : Column(children: [Tiempos(metronomo), NumeroBpm(metronomo), MarchaMetronomo(metronomo)]),
+                ),
+              ),
+            ]);
+          }
+          return Mesa(
+            parte: 0.6,
+            aparato: aparato,
+            bajo: MarchaMetronomo(metronomo),
+            mandos: Column(mainAxisSize: MainAxisSize.min, children: [
+              TempoMetronomo(metronomo),
+              const SizedBox(height: 7),
+              OpcionesMetronomo(metronomo),
+              elegir,
+            ]),
+          );
+        },
+      );
 }
 
 /// Una lista desplegable con su título.

@@ -111,6 +111,13 @@ void main() {
         final x = Sonometro(hz)..oir(seno(f, pico, hz * 2, hz));
         expect(x.actual, closeTo(90 + quita, 1.0), reason: '$f Hz');
       }
+      // Callado y luego fuerte: el medio queda entre el mínimo y el máximo, también nada más empezar de nuevo.
+      final v = Sonometro(hz)..oir(seno(1000, pico / 100, hz, hz));
+      for (var i = 0; i < 6; i++) {
+        if (i == 2) v.empezar();
+        v.oir(seno(1000, i.isEven ? pico : pico / 100, hz ~/ 10, hz));
+        expect(v.medio, inInclusiveRange(v.minimo, v.maximo));
+      }
       expect((Sonometro(hz)..correccion = 5..oir(seno(1000, pico, hz * 2, hz))).actual, closeTo(95, 0.2));
     }
   });

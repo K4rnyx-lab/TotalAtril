@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import 'sonido.dart';
@@ -82,6 +84,20 @@ class Pulso {
   Map<String, Object?> get json => {'bpm': bpm, 'compas': compas, 'acentos': acentos, 'partes': partes};
 }
 
+enum VistaMetronomo {
+  pendulo('Péndulo'),
+  luces('Luces');
+
+  const VistaMetronomo(this.nombre);
+  final String nombre;
+}
+
+/// Subir solo: [mas] BPM cada [cada] compases, [hasta] llegar.
+class Subida {
+  const Subida(this.mas, this.cada, this.hasta);
+  final int mas, cada, hasta;
+}
+
 /// Calcula el tempo tocando varias veces.
 class Toques {
   final _veces = <int>[];
@@ -122,6 +138,7 @@ class Metronomo extends ChangeNotifier {
   /// Cambia de partitura: se calla y pone el tempo de la otra.
   void ponerDe(String? clave, Pulso p) {
     parar();
+    _subida = null;
     _de = clave;
     _pulso = p;
     notifyListeners();
@@ -148,6 +165,35 @@ class Metronomo extends ChangeNotifier {
   bool _suena = false;
   bool get suena => _suena;
 
+  /// Con esto, el tempo sube solo mientras suena. Se quita al llegar.
+  Subida? _subida;
+  Subida? get subida => _subida;
+  set subida(Subida? s) {
+    _subida = s;
+    _vigilar();
+    notifyListeners();
+  }
+
+  Timer? _vigia;
+  void _vigilar() {
+    _vigia?.cancel();
+    _vigia = null;
+    if (!_suena || _subida == null) return;
+    var visto = Sonido.actual.golpe()?.$1 ?? -1, compases = 0;
+    _vigia = Timer.periodic(const Duration(milliseconds: 40), (_) {
+      // Cuenta los compases que se oyen.
+      if (Sonido.actual.golpe() case (final n, 0, 0) when n != visto) {
+        visto = n;
+        final s = _subida!;
+        if (++compases <= s.cada) return;
+        compases = 1;
+        final b = _pulso.bpm + s.mas;
+        pulso = _pulso.con(bpm: b < s.hasta ? b : s.hasta);
+        if (b >= s.hasta) subida = null;
+      }
+    });
+  }
+
   /// Lanza una excepción si no hay altavoz.
   void alternar() {
     // Con la app escondida no sigue sonando.
@@ -159,6 +205,8 @@ class Metronomo extends ChangeNotifier {
       _suena = false;
       notifyListeners();
       rethrow;
+    } finally {
+      _vigilar();
     }
   }
 

@@ -85,4 +85,6 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
 
 - `instrumentos.dart`: los de fábrica. `porComprobar` marca los que no tienen una afinación publicada fiable; los corrige el usuario tocándolos (`instrumentos_ui.dart`) y los suyos mandan sobre los de fábrica con el mismo nombre.
 - Mientras suena una nota de referencia no se escucha: el micrófono la oiría.
-- `aparatos.dart` dibuja las herramientas como aparatos (metrónomo de madera, carcasas, LCD). Un botón de la barra vuelve al aspecto sencillo (`AjustesMusica.aparatos`). El péndulo sigue los golpes del motor de sonido, no un reloj propio.
+- `aparatos.dart` dibuja las herramientas como aparatos: metrónomo de péndulo o de luces, carcasas, LCD, reloj y columna de decibelios. Las luces y el péndulo siguen los golpes del motor de sonido, no un reloj propio.
+- **Las herramientas no se desplazan ni se mueven** (pedido por el usuario): `Mesa` (mesa.dart) reparte la pantalla entre el aparato y los mandos, y encoge lo que no quepa. Lo que se elige una vez va en «Opciones»; para listas, `Elegir`, que enseña todo junto. `musica_test.dart` lo comprueba desde 320×568 y con la letra grande.
+- Todas tienen pantalla completa (`_entera` en `PantallaMusica`). Sin estroboscopio: el usuario no lo quiere.
