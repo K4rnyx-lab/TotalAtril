@@ -24,6 +24,16 @@ enum DosToques {
   final String nombre;
 }
 
+/// Cuándo pone la aplicación el número de la página.
+enum VerNumero {
+  siFalta('Si no se ve'),
+  siempre('Siempre'),
+  nunca('Nunca');
+
+  const VerNumero(this.nombre);
+  final String nombre;
+}
+
 /// Hasta dónde se quitan los márgenes.
 enum Margenes {
   musica('Pentagramas o letra'),
@@ -76,6 +86,7 @@ class Encaje {
 /// Calcula qué se ve. [mitad]: 0 la hoja entera, 1 la mitad de arriba, 2 la de abajo.
 /// [llenar]: 0 sin deformar, 1 llena la pantalla. null: lo normal, que es llenarla mientras la música no salga más de
 /// un [estirarHasta] más ancha o más alta. [ancho]: a lo ancho, y el resto se ve bajando.
+/// [conNumero]: si el número de página impreso cuenta para los márgenes.
 /// [anotado]: lo escrito en la página, que no puede quedarse fuera.
 const estirarHasta = 0.6;
 Encaje encajar({
@@ -87,7 +98,9 @@ Encaje encajar({
   required Size pantalla,
   bool ancho = false,
   Rect? anotado,
+  bool conNumero = true,
 }) {
+  if (!conNumero) analisis = analisis.sinNumero ?? analisis;
   final r = switch (margenes) {
     Margenes.musica => analisis.musica,
     Margenes.impreso => analisis.tinta,

@@ -11,6 +11,7 @@ import 'busqueda.dart';
 import 'esfera.dart';
 import 'coleccion.dart';
 import 'instrumentos.dart';
+import 'mandos.dart';
 import 'metronomo.dart';
 import 'utiles.dart';
 import 'vista.dart';
@@ -287,6 +288,37 @@ class Ajustes extends ChangeNotifier {
     _cambio();
   }
 
+  /// Lo que hace cada pedal.
+  Pedales _pedales = const Pedales();
+  Pedales get pedales => _pedales;
+  set pedales(Pedales v) {
+    _pedales = v;
+    _cambio();
+  }
+
+  /// Lo que hace cada parte de la pantalla con el bloqueo de concierto.
+  Zonas _zonas = const Zonas();
+  Zonas get zonas => _zonas;
+  set zonas(Zonas v) {
+    _zonas = v;
+    _cambio();
+  }
+
+  VerNumero _verNumero = VerNumero.siFalta;
+  VerNumero get verNumero => _verNumero;
+  set verNumero(VerNumero v) {
+    _verNumero = v;
+    _cambio();
+  }
+
+  /// El número impreso cuenta como lo demás al quitar los márgenes.
+  bool _numeroCuenta = false;
+  bool get numeroCuenta => _numeroCuenta;
+  set numeroCuenta(bool v) {
+    _numeroCuenta = v;
+    _cambio();
+  }
+
   /// Abrir por donde se dejó. Si no, por la primera página.
   bool _seguir = false;
   bool get seguir => _seguir;
@@ -425,6 +457,10 @@ class Ajustes extends ChangeNotifier {
     _papel = Papel.values.asNameMap()[j['papel']] ?? Papel.blanco;
     _zoomLibre = j['zoomLibre'] == true;
     _dosToques = DosToques.values.asNameMap()[j['dosToques']] ?? DosToques.ancho;
+    _pedales = Pedales.leer(j['pedales']);
+    _zonas = Zonas.leer(j['zonas']);
+    _verNumero = VerNumero.values.asNameMap()[j['verNumero']] ?? VerNumero.siFalta;
+    _numeroCuenta = j['numeroCuenta'] == true;
     _seguir = j['seguir'] == true;
     _recordarVista = j['recordarVista'] != false;
     _iconosColores = j['iconosColores'] != false;
@@ -584,6 +620,10 @@ class Ajustes extends ChangeNotifier {
       'papel': _papel.name,
       'zoomLibre': _zoomLibre,
       'dosToques': _dosToques.name,
+      'pedales': _pedales.json,
+      'zonas': _zonas.json,
+      'verNumero': _verNumero.name,
+      'numeroCuenta': _numeroCuenta,
       'seguir': _seguir,
       'recordarVista': _recordarVista,
       'iconosColores': _iconosColores,

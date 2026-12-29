@@ -17,6 +17,7 @@ import 'dibujo.dart';
 import 'guardar.dart';
 import 'sesion.dart';
 import 'fondos.dart';
+import 'mandos.dart';
 import 'movible.dart';
 
 /// Lo primero que se ve: abrir, recientes, ubicaciones y unidades conectadas.
@@ -735,6 +736,23 @@ class DialogoAjustes extends StatelessWidget {
             titulo('Si tiene copia anotada, abrir'),
             tira<bool?>(ajustes.abrirAnotada, const [(null, 'Preguntar'), (true, 'La anotada'), (false, 'El original')],
                 (v) => ajustes.abrirAnotada = v),
+            titulo('Para pasar página sin manos o en concierto'),
+            Row(children: [
+              for (final (x, icono, f) in [
+                ('Pedal Bluetooth', Icons.bluetooth, () => configurarPedal(context, ajustes, archivos)),
+                ('Toques en concierto', Icons.touch_app, () => configurarZonas(context, ajustes)),
+              ]) ...[
+                if (icono == Icons.touch_app) const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 8)),
+                    onPressed: () => unawaited(f()),
+                    child: FittedBox(
+                        fit: BoxFit.scaleDown, child: Row(children: [Icon(icono, size: 18), const SizedBox(width: 6), Text(x)])),
+                  ),
+                ),
+              ],
+            ]),
             const SizedBox(height: 4),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
@@ -753,7 +771,15 @@ class DialogoAjustes extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(18, 12, 18, 10),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Text('Ajustes', style: Theme.of(context).textTheme.titleLarge),
+                // Tumbado, el botón va al lado del título: abajo quitaría letra a todo lo demás.
+                if (dos)
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    Text('Ajustes', style: Theme.of(context).textTheme.titleLarge),
+                    const SizedBox(width: 40),
+                    FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Listo')),
+                  ])
+                else
+                  Text('Ajustes', style: Theme.of(context).textTheme.titleLarge),
                 const SizedBox(height: 8),
                 Flexible(
                   child: FittedBox(
@@ -763,8 +789,10 @@ class DialogoAjustes extends StatelessWidget {
                         : columna([...aspecto, const SizedBox(height: 4), ...leer]),
                   ),
                 ),
-                const SizedBox(height: 6),
-                FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Listo')),
+                if (!dos) ...[
+                  const SizedBox(height: 6),
+                  FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Listo')),
+                ],
               ]),
             ),
           );

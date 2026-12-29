@@ -1,0 +1,274 @@
+// Pedal, toques del bloqueo de concierto y números de página. PDFIUM_LIB y CAPTURAS, como en los demás.
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pdfrx/pdfrx.dart';
+import 'package:totalatril/ajustes.dart';
+import 'package:totalatril/analisis.dart';
+import 'package:totalatril/archivos.dart';
+import 'package:totalatril/documento.dart';
+import 'package:totalatril/mandos.dart';
+import 'package:totalatril/utiles.dart';
+import 'package:totalatril/vista.dart';
+import 'package:totalatril/visor.dart';
+
+import 'cabe.dart';
+import 'fuentes_de_prueba.dart';
+import 'herramientas_test.dart' show abrir, esperar, foto, lib;
+
+/// Dos sistemas y lo que se ponga suelto.
+Muestra hoja(List<Rect> mas) {
+  final g = Uint8List(1000 * 1400)..fillRange(0, 1000 * 1400, 250);
+  void punto(int x, int y) => g[y * 1000 + x] = 30;
+  for (final y in const [200, 900]) {
+    for (var x = 100; x < 900; x++) {
+      for (var k = 0; k < 5; k++) {
+        punto(x, y + k * 9);
+        punto(x, y + k * 9 + 1);
+      }
+    }
+  }
+  for (final r in mas) {
+    for (var y = r.top.toInt(); y < r.bottom; y++) {
+      for (var x = r.left.toInt(); x < r.right; x++) {
+        punto(x, y);
+      }
+    }
+  }
+  return Muestra(1000, 1400, g);
+}
+
+/// Un PDF de una página por texto: tres rayas y el texto abajo del todo.
+Uint8List pdf(List<String> pies) {
+  final b = StringBuffer('%PDF-1.4\n'), sitios = <int>[];
+  void obj(String x) {
+    sitios.add(b.length);
+    b.write('${sitios.length} 0 obj\n$x\nendobj\n');
+  }
+
+  obj('<< /Type /Catalog /Pages 2 0 R >>');
+  obj('<< /Type /Pages /Count ${pies.length} /Kids [${[for (var i = 0; i < pies.length; i++) '${4 + i * 2} 0 R'].join(' ')}] >>');
+  obj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+  for (final (i, x) in pies.indexed) {
+    obj('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /Font << /F 3 0 R >> >> /Contents ${5 + i * 2} 0 R >>');
+    final c = 'BT /F 20 Tf 60 700 Td (Vals en La) Tj ET 60 400 480 8 re 60 500 480 8 re f BT /F 12 Tf 290 20 Td ($x) Tj ET';
+    obj('<< /Length ${c.length} >>\nstream\n$c\nendstream');
+  }
+  final x = b.length;
+  b.write('xref\n0 ${sitios.length + 1}\n0000000000 65535 f \n');
+  for (final s in sitios) {
+    b.write('${'$s'.padLeft(10, '0')} 00000 n \n');
+  }
+  b.write('trailer << /Size ${sitios.length + 1} /Root 1 0 R >>\nstartxref\n$x\n%%EOF\n');
+  return Uint8List.fromList(latin1.encode('$b'));
+}
+
+void main() {
+  test('el número de página, por la forma', () {
+    const siete = Rect.fromLTRB(494, 1360, 506, 1378);
+    final a = analizar(hoja([siete]));
+    expect(a.numero, isNotNull);
+    expect(a.numero!.contains(const Offset(0.5, 1369 / 1400)), isTrue);
+    expect(a.musica.bottom, greaterThan(0.98));
+    expect(a.sinNumero!.musica.bottom, lessThan(0.72));
+    expect(a.sinNumero!.tinta.bottom, lessThan(0.72));
+    // Ni «Fine», ni una nota suelta en mitad del ancho, ni lo que va pegado al pentagrama.
+    for (final r in const [
+      Rect.fromLTRB(820, 1360, 880, 1376), Rect.fromLTRB(300, 1360, 312, 1378), Rect.fromLTRB(494, 960, 506, 978), //
+    ]) {
+      expect(analizar(hoja([r])).numero, isNull, reason: '$r');
+    }
+  });
+
+  test('el número de página, por el texto', () {
+    const pie = Rect.fromLTRB(480, 1360, 520, 1378), en = Rect.fromLTRB(0.48, 1360 / 1400, 0.52, 1378 / 1400);
+    expect(analizar(hoja([pie]), textos: const [en]).numero, isNotNull); // «- 3 -», más ancho
+    expect(analizar(hoja([const Rect.fromLTRB(494, 1360, 506, 1378)]), textos: const []).numero, isNull); // el texto dice que no
+    // El número de un compás, encima del pentagrama.
+    expect(analizar(hoja([const Rect.fromLTRB(100, 170, 112, 185)]), textos: const [Rect.fromLTRB(0.1, 170 / 1400, 0.112, 185 / 1400)]).numero,
+        isNull);
+  });
+
+  test('pedales y zonas: qué hacen, y se guardan', () async {
+    const p = Pedales();
+    expect(p.accion(LogicalKeyboardKey.pageDown), Accion.siguiente);
+    expect(p.accion(LogicalKeyboardKey.arrowUp), Accion.anterior);
+    expect(p.accion(LogicalKeyboardKey.f5), isNull);
+    final q = p.con(false, Pedal(Accion.metronomo, tecla: LogicalKeyboardKey.arrowDown.keyId, nombre: 'x'));
+    expect(q.accion(LogicalKeyboardKey.arrowDown), Accion.metronomo);
+    expect(q.accion(LogicalKeyboardKey.arrowUp), Accion.anterior); // el teclado sigue
+    // La misma tecla pasa de un pedal al otro.
+    final r = q.con(true, Pedal(Accion.siguiente, tecla: LogicalKeyboardKey.arrowDown.keyId));
+    expect((r.izquierdo.tecla, r.accion(LogicalKeyboardKey.arrowDown)), (null, Accion.siguiente));
+    expect(jsonEncode(Pedales.leer(jsonDecode(jsonEncode(q.json))).json), jsonEncode(q.json));
+    expect(Pedales.leer('mal').deFabrica, isTrue);
+    expect(Zonas.leer(['nada']).l, const Zonas().l);
+    expect(Zonas.preparadas.map((x) => x.$2.bloques.where((b) => b.$1 != Accion.nada).length), [3, 2, 4]);
+    for (final (_, z) in Zonas.preparadas) {
+      expect(z.bloques.fold(0, (n, b) => n + b.$4 * b.$5), 9);
+      expect(Zonas.leer(jsonDecode(jsonEncode(z.json))).l, z.l);
+    }
+  });
+
+  if (lib == null) return;
+  setUpAll(() async {
+    Pdfrx.pdfiumModulePath = lib;
+    await pdfrxInitialize();
+    await cargarFuentes();
+  });
+
+  testWidgets('números: se recorta el impreso y se pone el de la aplicación', (t) async {
+    t.view
+      ..physicalSize = const Size(384, 780)
+      ..devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final a = Ajustes()..utiles.paso = Paso.sin;
+    final doc = (await t.runAsync(() => DocumentoPdf.deDatos('x', pdf(['7', 'Fine', '- 9 -']))))!;
+    for (final (i, hay) in [(0, true), (1, false), (2, true)]) {
+      expect((await t.runAsync(() => doc.analisis(i)))!.numero, hay ? isNotNull : isNull, reason: 'página $i');
+    }
+    await t.pumpWidget(RepaintBoundary(child: MaterialApp(debugShowCheckedModeBanner: false, home: Visor(inicial: doc, ajustes: a))));
+    await esperar(t, 4);
+    final v = t.state<VisorState>(find.byType(Visor));
+    final sinPie = v.lienzo.encaje!.origen.bottom;
+    expect(sinPie, lessThan(500));
+    expect(find.text('1 / 3'), findsOneWidget);
+    await t.tap(find.byTooltip('Vista'));
+    await esperar(t);
+    await foto(t, 'ma-vista');
+    expect(malCortados(t), isEmpty);
+    await t.tap(find.text('Cuenta'));
+    await esperar(t, 3);
+    expect(v.lienzo.encaje!.origen.bottom, greaterThan(770));
+    expect(find.text('1 / 3'), findsNothing); // ya se ve el impreso
+    await t.tap(find.text('Siempre'));
+    await esperar(t);
+    expect(find.text('1 / 3'), findsOneWidget);
+    await t.tap(find.text('Nunca'));
+    await esperar(t);
+    expect(find.text('1 / 3'), findsNothing);
+    expect((a.numeroCuenta, a.verNumero), (true, VerNumero.nunca));
+  });
+
+  testWidgets('en concierto: cada parte hace lo suyo', (t) async {
+    final a = Ajustes()..utiles.paso = Paso.sin;
+    final v = await abrir(t, const Size(384, 780), a);
+    final ultima = v.documento!.paginas - 1;
+    a.zonas = const Zonas().con(6, Accion.primera).con(8, Accion.ultima);
+    await t.tap(find.byTooltip('Más'));
+    await esperar(t);
+    await t.tap(find.text('Bloqueo de concierto'));
+    await t.pump(const Duration(milliseconds: 600));
+    await foto(t, 'ma-aviso');
+    expect(find.byType(AvisoZonas), findsOneWidget);
+    // Con el aviso puesto ya se puede tocar.
+    await t.tapAt(const Offset(350, 700));
+    await esperar(t, 3);
+    expect((v.pagina, v.enConcierto), (ultima, true));
+    await t.tapAt(const Offset(30, 400));
+    await esperar(t, 3);
+    expect(v.pagina, ultima - 1);
+    await t.tapAt(const Offset(30, 700));
+    await esperar(t, 3);
+    expect(v.pagina, 0);
+    await t.tapAt(const Offset(190, 400));
+    await esperar(t, 3);
+    expect(v.pagina, 0);
+    await t.pump(const Duration(seconds: 4));
+    await t.pump();
+    expect(find.byType(AvisoZonas), findsNothing);
+    // Elegir página sin salir del bloqueo.
+    await t.tapAt(const Offset(190, 60));
+    await esperar(t, 4);
+    await foto(t, 'ma-elegir');
+    await t.tap(find.text('2').last);
+    await esperar(t, 4);
+    expect((v.pagina, v.enConcierto), (1, true));
+    // Manteniendo el dedo se sale aunque el centro haga algo.
+    a.zonas = a.zonas.con(4, Accion.siguiente);
+    final g = await t.startGesture(const Offset(190, 400));
+    await t.pump(const Duration(milliseconds: 1000));
+    await g.up();
+    await esperar(t);
+    expect((v.pagina, v.enConcierto), (1, false));
+  });
+
+  testWidgets('el pedal pasa página y se le enseñan otras teclas', (t) async {
+    final a = Ajustes()..utiles.paso = Paso.sin;
+    final v = await abrir(t, const Size(800, 1232), a);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await esperar(t, 3);
+    expect(v.pagina, 1);
+    a.pedales = Pedales(const Pedal(Accion.primera), Pedal(Accion.siguiente, tecla: LogicalKeyboardKey.f5.keyId, nombre: 'F5'));
+    await t.sendKeyEvent(LogicalKeyboardKey.f5);
+    await esperar(t, 3);
+    expect(v.pagina, 2);
+    await t.sendKeyEvent(LogicalKeyboardKey.pageUp);
+    await esperar(t, 3);
+    expect(v.pagina, 0);
+  });
+
+  for (final (n, z, negrita) in const [('a55', Size(384, 780), true), ('tumbado', Size(780, 340), false), ('tableta', Size(1232, 800), false)]) {
+    testWidgets('configurar el pedal y las zonas: $n', (t) async {
+      t.view
+        ..physicalSize = z
+        ..devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      if (negrita) enNegrita(t);
+      final a = Ajustes();
+      await t.pumpWidget(RepaintBoundary(
+          child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              home: Scaffold(
+                  body: Builder(
+                      builder: (c) => Row(children: [
+                            TextButton(onPressed: () => configurarPedal(c, a, ArchivosAndroid()), child: const Text('P')),
+                            TextButton(onPressed: () => configurarZonas(c, a), child: const Text('Z')),
+                          ]))))));
+      await t.tap(find.text('P'));
+      await t.pumpAndSettle();
+      final sitios = [for (final x in ['Izquierdo', 'Derecho', 'Hecho']) t.getRect(find.text(x))];
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await t.pump();
+      expect(find.textContaining('Manda «Flecha abajo»: página siguiente'), findsOneWidget);
+      await foto(t, 'pe-$n');
+      await t.sendKeyEvent(LogicalKeyboardKey.f5);
+      await t.pump();
+      expect(find.textContaining('aún no es de ninguno'), findsOneWidget);
+      expect(malCortados(t), isEmpty);
+      await t.tap(find.text('Izquierdo'));
+      await t.pump();
+      expect(find.text('Esperando…'), findsOneWidget);
+      await t.sendKeyEvent(LogicalKeyboardKey.enter); // con Intro no se pulsa ningún botón
+      await t.pump();
+      expect((a.pedales.izquierdo.tecla, a.pedales.izquierdo.accion), (LogicalKeyboardKey.enter.keyId, Accion.anterior));
+      expect([for (final x in ['Izquierdo', 'Derecho', 'Hecho']) t.getRect(find.text(x))], sitios);
+      await foto(t, 'pe-$n-2');
+      await t.pump(const Duration(seconds: 1));
+      await t.tap(find.text('Como de fábrica'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Como de fábrica').last);
+      await t.pumpAndSettle();
+      expect(a.pedales.deFabrica, isTrue);
+      await t.tap(find.text('Hecho'));
+      await t.pumpAndSettle();
+
+      await t.tap(find.text('Z'));
+      await t.pumpAndSettle();
+      await foto(t, 'zo-$n');
+      expect(malCortados(t), isEmpty);
+      await t.tap(find.text('Arriba y abajo'));
+      await t.pump();
+      expect(a.zonas.l, Zonas.preparadas[1].$2.l);
+      await t.tap(find.byTooltip('Parte 9: Página siguiente'));
+      await t.pumpAndSettle();
+      await foto(t, 'zo-$n-menu');
+      await t.tap(find.text('Última página'));
+      await t.pumpAndSettle();
+      expect(a.zonas[8], Accion.ultima);
+      expect(t.takeException(), isNull);
+    });
+  }
+}

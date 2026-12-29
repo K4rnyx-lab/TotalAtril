@@ -21,7 +21,7 @@ class Muestra {
 
 /// Resultado del análisis, en fracciones de la página (0 a 1).
 class Analisis {
-  const Analisis(this.musica, this.tinta, this.corte, {this.huecos = const [], this.pentagramas = 0});
+  const Analisis(this.musica, this.tinta, this.corte, {this.huecos = const [], this.pentagramas = 0, this.numero, this.sinNumero});
 
   /// Los lados los marcan los pentagramas que más sobresalen o, si es letra, los renglones.
   final Rect musica;
@@ -38,10 +38,15 @@ class Analisis {
   /// Cuántos se han reconocido.
   final int pentagramas;
 
+  /// Dónde está impreso el número de la página, y el análisis como si no estuviera.
+  final Rect? numero;
+  final Analisis? sinNumero;
+
   static const entera = Analisis(Rect.fromLTWH(0, 0, 1, 1), Rect.fromLTWH(0, 0, 1, 1), 0.5);
 }
 
-Analisis analizar(Muestra m) {
+/// [textos]: lo que en el texto del PDF parece un número de página, en fracciones. null si no tiene texto.
+Analisis analizar(Muestra m, {List<Rect>? textos}) {
   final w = m.ancho, h = m.alto;
   if (w < 20 || h < 20) return Analisis.entera;
   final negro = _tinta(m);
@@ -83,6 +88,83 @@ Analisis analizar(Muestra m) {
     }
   }
 
+  final pentas = _pentagramas(negro, w, h);
+  final todo = _resultado(negro, f, c, w, h, pentas, x0, x1, y0, y1);
+  final numero = _numero(negro, f, w, h, pentas, textos);
+  if (numero == null) return todo;
+  final (nx0, ny0, nx1, ny1) = numero;
+  for (var y = ny0; y < ny1; y++) {
+    for (var x = nx0; x < nx1; x++) {
+      if (negro[y * w + x] == 0) continue;
+      negro[y * w + x] = 0;
+      f[y]--;
+      c[x]--;
+    }
+  }
+  return Analisis(todo.musica, todo.tinta, todo.corte,
+      huecos: todo.huecos,
+      pentagramas: todo.pentagramas,
+      numero: Rect.fromLTRB(nx0 / w, ny0 / h, nx1 / w, ny1 / h),
+      sinNumero: _resultado(negro, f, c, w, h, pentas, x0, x1, y0, y1));
+}
+
+/// El número de la página: unas pocas cifras solas, arriba del todo o abajo del todo y lejos de la música. En píxeles.
+(int, int, int, int)? _numero(Uint8List negro, List<int> filas, int w, int h, List<_Penta> pentas, List<Rect>? textos) {
+  // Un número de compás o una digitación van pegados al pentagrama.
+  bool lejos(int a, int b) => pentas.every((p) {
+        final t = math.min(p.y0, p.y1), u = math.max(p.y0, p.y1) + p.paso * 4;
+        return b < t - p.paso * 5 || a > u + p.paso * 5;
+      });
+  double alBorde((int, int, int, int) r) => math.min(r.$2, h - r.$4).toDouble();
+  final l = <(int, int, int, int)>[];
+  if (textos != null) {
+    for (final r in textos) {
+      final x = (
+        math.max(0, (r.left * w).floor() - 3), math.max(0, (r.top * h).floor() - 3), //
+        math.min(w, (r.right * w).ceil() + 3), math.min(h, (r.bottom * h).ceil() + 3),
+      );
+      if (lejos(x.$2, x.$4)) l.add(x);
+    }
+  } else {
+    // Sin texto que leer, por la forma: una, dos o tres cifras en el centro o en una esquina.
+    final banda = (h * 0.09).round();
+    for (final (desde, hasta) in [(0, banda), (h - banda, h)]) {
+      for (var y = desde; y < hasta; y++) {
+        if (filas[y] == 0) continue;
+        final a = y;
+        while (y < h && filas[y] > 0) {
+          y++;
+        }
+        final alto = y - a;
+        if (a == 0 && desde > 0 || alto < h * 0.005 || alto > h * 0.022 || a > 0 && filas[a - 1] > 0) continue;
+        final trozos = <(int, int)>[];
+        for (var x = 0; x < w; x++) {
+          var hay = false;
+          for (var j = a; j < y && !hay; j++) {
+            hay = negro[j * w + x] != 0;
+          }
+          if (!hay) continue;
+          if (trozos.isNotEmpty && x - trozos.last.$2 < w * 0.02) {
+            trozos.last = (trozos.last.$1, x + 1);
+          } else {
+            trozos.add((x, x + 1));
+          }
+        }
+        for (final (i, (p, q)) in trozos.indexed) {
+          final medio = (p + q) / 2 / w, ancho = q - p;
+          if (ancho > alto * 1.9 || ancho < alto * 0.15) continue;
+          if ((medio - 0.5).abs() > 0.04 && medio > 0.16 && medio < 0.84) continue;
+          if (i > 0 && p - trozos[i - 1].$2 < w * 0.12 || i + 1 < trozos.length && trozos[i + 1].$1 - q < w * 0.12) continue;
+          if (lejos(a, y)) l.add((math.max(0, p - 1), math.max(0, a - 1), math.min(w, q + 1), math.min(h, y + 1)));
+        }
+      }
+    }
+  }
+  return l.isEmpty ? null : l.reduce((a, b) => alBorde(b) < alBorde(a) ? b : a);
+}
+
+Analisis _resultado(
+    Uint8List negro, List<int> f, List<int> c, int w, int h, List<_Penta> pentas, int x0, int x1, int y0, int y1) {
   // Dos líneas seguidas con tinta: así una mota suelta no cuenta.
   int primera(List<int> l, int a, int b) {
     for (var i = a; i < b - 1; i++) {
@@ -107,7 +189,6 @@ Analisis analizar(Muestra m) {
       math.max(0, t - aire) / h, math.min(w.toDouble(), r + aire) / w, math.min(h.toDouble(), b + aire) / h);
   final tinta = con(izq, arr, der, aba, w * 0.008);
 
-  final pentas = _pentagramas(negro, w, h);
   final (a, b, s, i) = _lados(negro, w, h, pentas, arr, aba);
   final musica = b - a < w * 0.15 || i <= s ? tinta : con(a, s, b, i, w * 0.004);
 

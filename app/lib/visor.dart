@@ -18,6 +18,7 @@ import 'figuras.dart';
 import 'guardar.dart';
 import 'letra.dart';
 import 'mesa.dart';
+import 'mandos.dart';
 import 'metronomo.dart';
 import 'miniaturas.dart';
 import 'panel_metronomo.dart';
@@ -158,6 +159,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   bool anotar = false;
   late bool _barra = !enConcierto;
   bool _verPanel = false;
+  bool _verZonas = false;
 
   /// El menú desplegado. Se cierra tocando fuera.
   _Menu? _menu;
@@ -501,7 +503,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     });
     if (si) {
       ajustarZoom();
-      _comoSalir();
+      setState(() => _verZonas = true);
     }
   }
 
@@ -603,6 +605,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
         margenes: margenes,
         ancho: modo == ModoVista.ancho,
         anotado: _anotado(p),
+        conNumero: widget.ajustes?.numeroCuenta ?? false,
         mitad: m,
         llenar: m == 0 ? llenar : llenarMitad,
         pantalla: _pantalla,
@@ -1247,6 +1250,27 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     _capa.value++;
   }
 
+  /// Lo elegido para un pedal o para una parte de la pantalla.
+  void _hace(Accion a) {
+    final n = _doc?.paginas ?? 0, m = _quiereMitades ? 1 : 0;
+    switch (a) {
+      case Accion.nada:
+        break;
+      case Accion.anterior:
+        pasar(-1);
+      case Accion.siguiente:
+        pasar(1);
+      case Accion.primera:
+        if (n > 0) _irA((0, m));
+      case Accion.ultima:
+        if (n > 0) _irA((n - 1, m));
+      case Accion.elegir:
+        unawaited(_verPaginas());
+      case Accion.metronomo:
+        _alternarMetronomo();
+    }
+  }
+
   /// Los lados pasan página. En el centro, un toque enseña u oculta los menús y dos hacen lo elegido en Vista.
   void _tocar(Offset p) {
     if (_mostrada == (pagina, mitad) && lienzo.encaje != null) {
@@ -1256,9 +1280,9 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       }
     }
     final x = p.dx / _pantalla.width;
+    if (enConcierto) return _hace((widget.ajustes?.zonas ?? const Zonas())[Zonas.en(x, p.dy / _pantalla.height)]);
     if (x < 0.3) return pasar(-1);
     if (x > 0.7) return pasar(1);
-    if (enConcierto) return;
     if (_toque?.isActive ?? false) {
       _toque!.cancel();
       if ((p - _toquePrevio!).distance < 60) {
@@ -1586,8 +1610,8 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
 
   /// Teclado y pedales Bluetooth, que funcionan como un teclado.
   KeyEventResult _tecla(FocusNode n, KeyEvent e) {
-    if (e is! KeyDownEvent) return KeyEventResult.ignored;
-    final k = e.logicalKey;
+    final k = e.logicalKey, pedales = widget.ajustes?.pedales ?? const Pedales();
+    if (e is! KeyDownEvent) return pedales.aprendida(k) && _edicion == null ? KeyEventResult.handled : KeyEventResult.ignored;
     if (k == LogicalKeyboardKey.escape && (_menu != null || _edicion != null || _haySeleccion)) {
       _atras();
       return KeyEventResult.handled;
@@ -1596,6 +1620,10 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     if (_edicion != null) return KeyEventResult.ignored;
     if (_haySeleccion && k == LogicalKeyboardKey.delete) {
       _eliminarSeleccion();
+      return KeyEventResult.handled;
+    }
+    if (pedales.accion(k) case final a? when !HardwareKeyboard.instance.isControlPressed) {
+      _hace(a);
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.keyM && !HardwareKeyboard.instance.isControlPressed) {
@@ -1627,20 +1655,8 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       }
       return KeyEventResult.handled;
     }
-    const adelante = [
-      LogicalKeyboardKey.arrowRight, LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.pageDown,
-      LogicalKeyboardKey.space, LogicalKeyboardKey.enter, //
-    ];
-    const atras = [
-      LogicalKeyboardKey.arrowLeft, LogicalKeyboardKey.arrowUp, LogicalKeyboardKey.pageUp,
-      LogicalKeyboardKey.backspace, //
-    ];
     if (k == LogicalKeyboardKey.escape) {
       _salir();
-    } else if (adelante.contains(k)) {
-      pasar(1);
-    } else if (atras.contains(k)) {
-      pasar(-1);
     } else {
       return KeyEventResult.ignored;
     }
@@ -1774,6 +1790,10 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
                         icon: const Icon(Icons.fullscreen_exit),
                       ),
                     ),
+                  if (_verNumero != VerNumero.nunca && !_verPanel) Positioned(right: 8, bottom: 6, child: IgnorePointer(child: _numero())),
+                  if (_verZonas && enConcierto)
+                    Positioned.fill(
+                        child: AvisoZonas(widget.ajustes?.zonas ?? const Zonas(), alAcabar: () => setState(() => _verZonas = false))),
                   if (_salto != null)
                     Positioned(top: 6, left: 8, right: 8, child: Center(child: _barraSalto())),
                   if (_verPanel)
@@ -1817,6 +1837,31 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
             ]),
           ),
         ),
+      );
+
+  VerNumero get _verNumero => widget.ajustes?.verNumero ?? VerNumero.siFalta;
+
+  /// El número de la página, encima de la hoja. No se guarda ni se imprime.
+  Widget _numero() => ListenableBuilder(
+        listenable: lienzo,
+        builder: (context, _) {
+          final e = lienzo.encaje, doc = _doc, p = _mostrada.$1;
+          if (e == null || doc == null || p < 0 || p >= doc.paginas) return const SizedBox();
+          if (_verNumero == VerNumero.siFalta) {
+            // El impreso se ve: no hace falta otro.
+            if (_analisis.numero case final n?) {
+              final t = doc.tamano(p);
+              if (e.origen.contains(Offset(n.center.dx * t.width, n.center.dy * t.height))) return const SizedBox();
+            }
+          }
+          return DecoratedBox(
+            decoration: BoxDecoration(color: const Color(0x99202423), borderRadius: BorderRadius.circular(10)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+              child: Text('${p + 1} / ${doc.paginas}', style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),
+            ),
+          );
+        },
       );
 
   Widget _hoja() => LayoutBuilder(builder: (context, c) {
@@ -2578,12 +2623,21 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
           for (final x in DosToques.values)
             (x.nombre, dosToques == x, () => setState(() => widget.ajustes == null ? _dosSueltos = x : widget.ajustes!.dosToques = x)),
         ]);
+        final numero = _apartado('Número de página', [
+          for (final x in VerNumero.values)
+            (x.nombre, _verNumero == x, () => setState(() => widget.ajustes?.verNumero = x)),
+        ]);
+        final cuenta = widget.ajustes?.numeroCuenta ?? false;
+        final impreso = _apartado('El número impreso, al quitar márgenes', [
+          for (final (si, n) in const [(false, 'No cuenta'), (true, 'Cuenta')])
+            (n, cuenta == si, () => _cambiarVista(() => widget.ajustes?.numeroCuenta = si)),
+        ]);
         // Todo a la vista, sin desplazarse: en las columnas que quepan y, si aún falta sitio, más pequeño.
         final columnas = c.maxWidth >= 780 && c.maxHeight < 560
-            ? [[ver, _estirar()], [quitar, color], [paso, zoom, toques]]
-            : c.maxWidth >= 620 && c.maxHeight < 860
-                ? [[ver, quitar, _estirar()], [color, paso, zoom, toques]]
-                : [[ver, _estirar(), quitar, color, paso, zoom, toques]];
+            ? [[ver, _estirar(), numero], [quitar, impreso, color], [paso, zoom, toques]]
+            : c.maxWidth >= 620
+                ? [[ver, _estirar(), quitar, impreso], [numero, color, paso, zoom, toques]]
+                : [[ver, _estirar(), quitar, impreso, numero, color, paso, zoom, toques]];
         return Card(
           child: FittedBox(
             fit: BoxFit.scaleDown,

@@ -55,6 +55,7 @@ Finder casilla(String nombre) =>
 /// En pantallas estrechas, las listas de Inicio van en pestañas.
 Future<void> pestana(WidgetTester t, String n) async {
   final f = find.byTooltip(n);
+  await esperar(t);
   if (f.evaluate().isNotEmpty) await t.tap(f);
   await t.pump();
 }

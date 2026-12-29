@@ -66,6 +66,10 @@ abstract class Archivos {
   Future<void> soltar(String id) async {}
   Future<List<Unidad>> unidades() async => const [];
   Future<void> expulsar() async {}
+
+  /// Los ajustes de Bluetooth del sistema, para emparejar el pedal.
+  bool get puedeBluetooth => false;
+  Future<void> bluetooth() async {}
   Future<void> pantallaEncendida(bool si) async {}
 
   bool get tieneUnidades => false;
@@ -136,6 +140,11 @@ class ArchivosAndroid extends Archivos {
 
   @override
   Future<void> expulsar() => _canal.invokeMethod('expulsar');
+
+  @override
+  bool get puedeBluetooth => true;
+  @override
+  Future<void> bluetooth() => _canal.invokeMethod('bluetooth');
 
   @override
   Future<void> pantallaEncendida(bool si) => _canal.invokeMethod('pantallaEncendida', {'si': si});

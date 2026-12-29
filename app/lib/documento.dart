@@ -33,15 +33,18 @@ abstract class Documento {
     final img = await dibujar(pagina, ui.Offset.zero & t, w, h);
     try {
       final datos = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
-      return await _enOtroHilo(w, h, datos!.buffer.asUint8List());
+      return await _enOtroHilo(w, h, datos!.buffer.asUint8List(), await numeros(pagina));
     } finally {
       img.dispose();
     }
   }
 
   /// En una tableta modesta tarda lo bastante para que se note en la pantalla.
-  static Future<Analisis> _enOtroHilo(int w, int h, Uint8List px) =>
-      Isolate.run(() => analizar(Muestra.dePixeles(w, h, px)));
+  static Future<Analisis> _enOtroHilo(int w, int h, Uint8List px, List<ui.Rect>? textos) =>
+      Isolate.run(() => analizar(Muestra.dePixeles(w, h, px), textos: textos));
+
+  /// Lo que en el texto de la página parece su número, en fracciones. null si no tiene texto.
+  Future<List<ui.Rect>?> numeros(int pagina) async => null;
 
   static bool esPdf(String ruta) => ruta.toLowerCase().endsWith('.pdf');
 
@@ -107,6 +110,36 @@ class DocumentoPdf extends Documento {
       return await c.future;
     } finally {
       img.dispose();
+    }
+  }
+
+  static final _esNumero =
+      RegExp(r'^[\s\-–—·.]*(?:p[áa]g(?:ina)?\.?|page)?\s*\d{1,4}\s*(?:(?:/|de|of)\s*\d{1,4})?[\s\-–—·.]*$', caseSensitive: false);
+
+  @override
+  Future<List<ui.Rect>?> numeros(int pagina) async {
+    try {
+      final p = _pdf.pages[pagina], t = await colaPdf.hacer(() => p.loadStructuredText());
+      final x = t.fullText, l = <ui.Rect>[];
+      if (x.trim().isEmpty) return null;
+      var i = 0;
+      for (final linea in x.split('\n')) {
+        final desde = i;
+        i += linea.length + 1;
+        if (linea.length > 24 || !_esNumero.hasMatch(linea)) continue;
+        ui.Rect? r;
+        for (var k = desde; k < desde + linea.length && k < t.charRects.length; k++) {
+          if (x[k].trim().isEmpty) continue;
+          final c = t.charRects[k].toRect(page: p);
+          r = r?.expandToInclude(c) ?? c;
+        }
+        if (r == null) continue;
+        final f = ui.Rect.fromLTRB(r.left / p.width, r.top / p.height, r.right / p.width, r.bottom / p.height);
+        if (f.center.dy < 0.12 || f.center.dy > 0.88) l.add(f);
+      }
+      return l;
+    } catch (_) {
+      return null; // sin texto se busca por la forma
     }
   }
 

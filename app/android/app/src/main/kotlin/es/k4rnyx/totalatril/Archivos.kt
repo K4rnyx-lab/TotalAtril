@@ -89,7 +89,8 @@ class Archivos(private val actividad: Activity) {
             "unidades" -> enSegundoPlano(resultado) { unidades() }
             "microfono" -> pedirMicro(resultado)
             "vibrar" -> resultado.success(vibrar(llamada.argument<Int>("fuerza") ?: 1))
-            "expulsar" -> resultado.success(abrirAjustes())
+            "expulsar" -> resultado.success(abrirAjustes(Settings.ACTION_INTERNAL_STORAGE_SETTINGS, Settings.ACTION_MEMORY_CARD_SETTINGS))
+            "bluetooth" -> resultado.success(abrirAjustes(Settings.ACTION_BLUETOOTH_SETTINGS))
             "pantallaEncendida" -> {
                 val f = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
                 if (llamada.argument<Boolean>("si") == true) actividad.window.addFlags(f) else actividad.window.clearFlags(f)
@@ -459,8 +460,8 @@ class Archivos(private val actividad: Activity) {
     }
 
     /** Una app normal no puede desmontar unidades: se abre la pantalla de almacenamiento de Android. */
-    private fun abrirAjustes(): Boolean {
-        for (a in listOf(Settings.ACTION_INTERNAL_STORAGE_SETTINGS, Settings.ACTION_MEMORY_CARD_SETTINGS, Settings.ACTION_SETTINGS)) {
+    private fun abrirAjustes(vararg cuales: String): Boolean {
+        for (a in cuales.toList() + Settings.ACTION_SETTINGS) {
             try {
                 actividad.startActivity(Intent(a))
                 return true
