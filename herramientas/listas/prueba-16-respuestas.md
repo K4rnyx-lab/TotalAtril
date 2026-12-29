@@ -10,4 +10,4 @@
 - 2.7: tumbado se repetía la misma mitad en vez de la otra. Era solo de la versión instalable: la clave de la imagen usaba el texto de un
   `Rect`, y ahí todos ponen «Instance of 'Rect'». Hecho, para la 17: clave con números, pasar arrastrando menos, cada mitad con su número, y
   sitio, tamaño, color y fondo del número a elegir.
-- Pide poder pasar las hojas de arriba abajo, aparte en vertical y en horizontal, sin que venga puesto.
+- Pide poder pasar las hojas de arriba abajo, aparte en vertical y en horizontal, sin que venga puesto. Hecho, para la 17: Vista → Pasar.

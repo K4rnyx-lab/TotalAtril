@@ -9,6 +9,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pdfrx/pdfrx.dart';
+import 'package:totalatril/ajustes.dart';
 import 'package:totalatril/documento.dart';
 import 'package:totalatril/visor.dart';
 import 'package:totalatril/vista.dart';
@@ -19,12 +20,12 @@ import 'fuentes_de_prueba.dart';
 final lib = Platform.environment['PDFIUM_LIB'];
 final capturas = Platform.environment['CAPTURAS'];
 
-Future<VisorState> abrir(WidgetTester t, Size s, {double dpr = 1}) async {
+Future<VisorState> abrir(WidgetTester t, Size s, {double dpr = 1, Ajustes? ajustes}) async {
   t.view.physicalSize = s * dpr;
   t.view.devicePixelRatio = dpr;
   addTearDown(t.view.reset);
   final doc = (await t.runAsync(() => DocumentoPdf.deDatos('Ejemplo', File('assets/ejemplo.pdf').readAsBytesSync())))!;
-  await t.pumpWidget(RepaintBoundary(child: MaterialApp(debugShowCheckedModeBanner: false, home: Visor(inicial: doc))));
+  await t.pumpWidget(RepaintBoundary(child: MaterialApp(debugShowCheckedModeBanner: false, home: Visor(inicial: doc, ajustes: ajustes))));
   await esperar(t);
   final v = t.state<VisorState>(find.byType(Visor));
   // La primera página puede tardar si el ordenador está ocupado.
@@ -173,7 +174,7 @@ void main() {
 
   for (final (n, s) in const [('movil', Size(411, 870)), ('tumbado', Size(860, 387)), ('chico', Size(320, 568)), ('tableta', Size(800, 1232))]) {
     testWidgets('el menú Vista se ve entero: $n', (t) async {
-      await abrir(t, s);
+      await abrir(t, s, ajustes: Ajustes());
       await t.tap(find.byTooltip('Vista'));
       await esperar(t);
       await foto(t, 'vista-$n');
@@ -183,7 +184,7 @@ void main() {
       expect(sitio.width * sitio.height, lessThan(s.width * s.height * (n == 'chico' ? 0.63 : 0.45)), reason: '$sitio');
       for (final (p, l) in const [
         ('Hoja', ['Automático', 'Es lo normal']), ('Márgenes', ['Sin quitar', 'Elegir área…', 'Cuenta']), //
-        ('Página', ['Noche', 'Nunca', 'Sin animación']), ('Toques', ['Libre', 'Nada']),
+        ('Página', ['Noche', 'Nunca', 'Cómo se ve…']), ('Pasar', ['Sin animación', 'Se dobla']), ('Toques', ['Libre', 'Nada']),
       ]) {
         await t.tap(find.text(p));
         await t.pump();

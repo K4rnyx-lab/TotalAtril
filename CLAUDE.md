@@ -32,6 +32,7 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
 - `utiles.dart`: color, grosor y demás de cada herramienta; se guardan en `Ajustes`.
 - `pasar_hoja.dart`: animación con fotos (`ui.Picture`) de las dos páginas. Debajo ya está puesta la nueva.
 - Nunca usar el texto (`toString`, `'$x'`) de `Rect`, `Offset`, `Size` o `Color` como clave ni para comparar: en release todos ponen «Instance of…» y las pruebas no lo ven.
+- Las hojas pueden pasar de abajo arriba (`Utiles.haciaArribaVertical` y `haciaArribaHorizontal`, de fábrica no). Con la página a lo ancho, primero baja y al final pasa.
 - `numero.dart`: el número que pone la aplicación (sitio, tamaño, color…). En medias hojas cada mitad cuenta como una.
 - `area.dart`: elegir con el dedo lo que se ve de la hoja (`Margenes.area`, `VistaPartitura.areas`).
 - Los menús desplegables son fijos; solo se arrastran las ventanas (`dialogo`). El menú Vista va en pestañas.

@@ -894,6 +894,14 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
 
   // ---- Pasar la hoja --------------------------------------------------------
 
+  bool get _haciaArriba => _pantalla.width > _pantalla.height ? utiles.haciaArribaHorizontal : utiles.haciaArribaVertical;
+
+  /// Lo recorrido por el dedo hacia donde pasan las hojas, si va claramente hacia ahí; si no, 0.
+  double _recorrido(Offset d) {
+    final (a, b) = _haciaArriba ? (d.dy, d.dx) : (d.dx, d.dy);
+    return a.abs() > b.abs() * 1.5 ? a : 0;
+  }
+
   bool get _conAnimacion => utiles.paso != Paso.sin && !MediaQuery.disableAnimationsOf(context);
 
   /// Una foto de la página con sus anotaciones, y dónde queda el papel.
@@ -920,7 +928,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     if (_sale case final s?) {
       _sale = null;
       final (f, papel) = _retrato(lienzo, pagina);
-      final g = Giro(sale: s.$1, entra: f, papelSale: s.$2, papelEntra: papel, adelante: s.$3);
+      final g = Giro(sale: s.$1, entra: f, papelSale: s.$2, papelEntra: papel, adelante: s.$3, haciaArriba: _haciaArriba);
       _avance.value = 0;
       setState(() => _giro = g);
       _soltarHoja(1, utiles.paso == Paso.hoja ? 260 : 200);
@@ -954,7 +962,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     WidgetsBinding.instance.addPostFrameCallback((_) => g.soltar());
   }
 
-  /// El dedo arrastra la hoja. [dx]: lo recorrido desde donde se apoyó.
+  /// El dedo arrastra la hoja. [dx]: lo recorrido desde donde se apoyó, de lado o hacia arriba.
   void _seguirDedo(double dx) {
     if (!_siguiendo) {
       if (_giro != null || _sale != null || _mostrada != (pagina, mitad)) return;
@@ -965,20 +973,21 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       final l = Lienzo()
         ..encaje = lista.$1
         ..imagen = lista.$2;
-      _colocarZoom(l);
+      _colocarZoom(l, alFinal: d < 0 && _aLoLargo && _haciaArriba);
       final (g, papel2) = _retrato(l, s.$1);
       l.dispose();
       _siguiendo = true;
       _avance.value = 0;
-      setState(() => _giro = Giro(sale: f, entra: g, papelSale: papel, papelEntra: papel2, adelante: d > 0));
+      setState(() => _giro = Giro(sale: f, entra: g, papelSale: papel, papelEntra: papel2, adelante: d > 0, haciaArriba: _haciaArriba));
     }
-    _avance.value = ((_giro!.adelante ? -dx : dx) / (_pantalla.width * 0.9)).clamp(0.0, 1.0);
+    _avance.value = ((_giro!.adelante ? -dx : dx) / ((_giro!.haciaArriba ? _pantalla.height : _pantalla.width) * 0.9)).clamp(0.0, 1.0);
   }
 
   void _soltarDedo({required bool pasa}) {
     _siguiendo = false;
     final d = _giro!.adelante ? 1 : -1;
     if (pasa) {
+      if (d < 0 && _aLoLargo && _haciaArriba) _alFinal = true;
       _irA(_paso(d)!);
       if (_avance.value == 1) return;
       _soltarHoja(1, 260);
@@ -1139,6 +1148,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       _cancelarTrazo();
     }
     _contactos[e.pointer] = _Contacto(e.localPosition, e.kind, e.timeStamp);
+    if (_contactos.length == 1) _alApoyar = lienzo.zoom.d;
     if (_contactos.length > 1) {
       _huboVarios = true;
       if (_siguiendo) _soltarDedo(pasa: false);
@@ -1273,9 +1283,15 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     if (_contactos.length != 1) return;
     if (lienzo.zoom.z > 1.01 && !_aTodoAncho) return _mover(d);
     final v = e.localPosition - c.inicio;
-    if (_aLoLargo && !_siguiendo && v.dx.abs() <= v.dy.abs() * 1.5) return _mover(Offset(0, d.dy));
-    if (_siguiendo || _leyendo && !_huboVarios && _conAnimacion && v.dx.abs() > 18 && v.dx.abs() > v.dy.abs() * 1.5) {
-      _seguirDedo(v.dx);
+    final va = _recorrido(v);
+    if (_aLoLargo && !_siguiendo && (_haciaArriba || va == 0)) {
+      _mover(Offset(0, d.dy));
+      if (!_haciaArriba || lienzo.zoom.d != _alApoyar) return;
+    }
+    if (_siguiendo) {
+      _seguirDedo(_giro!.haciaArriba ? v.dy : v.dx);
+    } else if (_leyendo && !_huboVarios && _conAnimacion && va.abs() > 18) {
+      _seguirDedo(va);
     }
   }
 
@@ -1332,7 +1348,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     final d = e.localPosition - c.inicio;
     final rapido = e.timeStamp - c.cuando < const Duration(milliseconds: 350);
     if (_siguiendo) {
-      _soltarDedo(pasa: e is! PointerCancelEvent && (_avance.value > 0.18 || rapido && d.dx.abs() > 40));
+      _soltarDedo(pasa: e is! PointerCancelEvent && (_avance.value > 0.18 || rapido && (_giro!.haciaArriba ? d.dy : d.dx).abs() > 40));
       return;
     }
     if (_huboVarios && _contactos.isEmpty) _acomodarMitad();
@@ -1347,8 +1363,10 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     }
     if (d.distance < 18 && rapido) {
       _tocar(e.localPosition);
-    } else if ((lienzo.zoom.z <= 1.01 || _aTodoAncho) && d.dx.abs() > 60 && d.dx.abs() > d.dy.abs() * 1.5) {
-      _pasarPagina(d.dx < 0 ? 1 : -1);
+    } else if ((lienzo.zoom.z <= 1.01 || _aTodoAncho) && _recorrido(d).abs() > 60 && (!_aLoLargo || !_haciaArriba || lienzo.zoom.d == _alApoyar)) {
+      final s = _recorrido(d) < 0 ? 1 : -1;
+      if (s < 0 && _aLoLargo && _haciaArriba && _paso(-1) != null) _alFinal = true;
+      _pasarPagina(s);
     }
   }
 
@@ -1726,6 +1744,9 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       _zoom(e.scale, e.localPosition);
     }
   }
+
+  /// Dónde estaba la página al apoyar el dedo: si al bajar no se mueve, es que ya está al final.
+  Offset _alApoyar = Offset.zero;
 
   double _escalaPanel = 1;
   void _panelTactil(PointerPanZoomUpdateEvent e) {
@@ -2849,6 +2870,11 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
                 }
               ),
           ]),
+        ]
+      ),
+      (
+        'Pasar',
+        [
           _apartado('Al pasar la página', [
             for (final x in Paso.values)
               (
@@ -2860,6 +2886,19 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
                 },
               ),
           ]),
+          for (final (tumbado, titulo) in const [(false, 'Con la pantalla en vertical'), (true, 'Con la pantalla en horizontal')])
+            _apartado(titulo, [
+              for (final (arriba, n) in const [(false, 'De lado'), (true, 'De arriba abajo')])
+                (
+                  n,
+                  (tumbado ? utiles.haciaArribaHorizontal : utiles.haciaArribaVertical) == arriba,
+                  () {
+                    _quitarGiro();
+                    setState(() => tumbado ? utiles.haciaArribaHorizontal = arriba : utiles.haciaArribaVertical = arriba);
+                    widget.ajustes?.utilesCambiados();
+                  },
+                ),
+            ]),
         ]
       ),
       (

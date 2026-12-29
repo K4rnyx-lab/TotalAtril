@@ -65,6 +65,9 @@ class Utiles {
   bool negrita = false, cursiva = false;
   Paso paso = Paso.hoja;
 
+  /// Las hojas pasan de abajo arriba en lugar de lado, según esté la pantalla.
+  bool haciaArribaVertical = false, haciaArribaHorizontal = false;
+
   /// Signos musicales: el elegido, el espacio del pentagrama en puntos, el color y los últimos usados.
   String sello = 'd1';
   double tamanoSello = 9;
@@ -111,6 +114,8 @@ class Utiles {
         'negrita': negrita,
         'cursiva': cursiva,
         'paso': paso.name,
+        'haciaArribaVertical': haciaArribaVertical,
+        'haciaArribaHorizontal': haciaArribaHorizontal,
         'sello': sello,
         'tamanoSello': tamanoSello,
         'colorSello': colorSello.toARGB32(),
@@ -148,6 +153,8 @@ class Utiles {
       ..negrita = si('negrita')
       ..cursiva = si('cursiva')
       ..paso = Paso.values.asNameMap()[j['paso']] ?? u.paso
+      ..haciaArribaVertical = si('haciaArribaVertical')
+      ..haciaArribaHorizontal = si('haciaArribaHorizontal')
       ..sello = sellos.containsKey(j['sello']) ? j['sello'] as String : u.sello
       ..tamanoSello = num0('tamanoSello', u.tamanoSello, 3, 24)
       ..colorSello = color('colorSello', u.colorSello)

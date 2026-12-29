@@ -8,7 +8,7 @@ import 'utiles.dart';
 
 /// Un paso de página en marcha: la foto de la que sale y la de la que entra, con sus anotaciones.
 class Giro {
-  Giro({required this.sale, required this.entra, required this.papelSale, required this.papelEntra, required this.adelante});
+  Giro({required this.sale, required this.entra, required this.papelSale, required this.papelEntra, required this.adelante, this.haciaArriba = false});
 
   /// Fotos de la pantalla ya hechas: volver a dibujar la página en cada cuadro no va fluido en un móvil.
   final ui.Image sale, entra;
@@ -16,6 +16,9 @@ class Giro {
   /// El sitio de cada hoja en la pantalla.
   final Rect papelSale, papelEntra;
   final bool adelante;
+
+  /// Pasa de abajo arriba, como en un bloc, en lugar de lado.
+  final bool haciaArriba;
 
   void soltar() {
     sale.dispose();
@@ -33,11 +36,24 @@ class PintorGiro extends CustomPainter {
   @override
   void paint(Canvas c, Size s) {
     c.clipRect(Offset.zero & s);
+    if (giro.haciaArriba) {
+      // Lo mismo, con el ancho y el alto cambiados.
+      c.transform(_cambia);
+      s = s.flipped;
+    }
     paso == Paso.deslizar ? _deslizar(c, s) : _doblar(c, s);
   }
 
-  void _foto(Canvas c, ui.Image f, Size s) => c.drawImageRect(
-      f, Offset.zero & Size(f.width.toDouble(), f.height.toDouble()), Offset.zero & s, Paint()..filterQuality = FilterQuality.low);
+  static final _cambia = Float64List.fromList([0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+  Rect _papel(Rect r) => giro.haciaArriba ? Rect.fromLTRB(r.top, r.left, r.bottom, r.right) : r;
+
+  void _foto(Canvas c, ui.Image f, Size s) {
+    c.save();
+    if (giro.haciaArriba) c.transform(_cambia);
+    c.drawImageRect(f, Offset.zero & Size(f.width.toDouble(), f.height.toDouble()), Offset.zero & (giro.haciaArriba ? s.flipped : s),
+        Paint()..filterQuality = FilterQuality.low);
+    c.restore();
+  }
 
   void _deslizar(Canvas c, Size s) {
     final x = s.width * avance.value * (giro.adelante ? -1 : 1);
@@ -56,7 +72,7 @@ class PintorGiro extends CustomPainter {
   void _doblar(Canvas c, Size s) {
     final t = giro.adelante ? avance.value : 1 - avance.value;
     final (encima, debajo) = giro.adelante ? (giro.sale, giro.entra) : (giro.entra, giro.sale);
-    final papel = giro.adelante ? giro.papelSale : giro.papelEntra;
+    final papel = _papel(giro.adelante ? giro.papelSale : giro.papelEntra);
     _foto(c, debajo, s);
     if (t >= 1) return;
     if (t <= 0) return _foto(c, encima, s);
@@ -74,7 +90,7 @@ class PintorGiro extends CustomPainter {
     // Sombra de la hoja levantada sobre la de debajo.
     c.save();
     c.clipPath(lado(1));
-    c.clipRect(papel.expandToInclude(giro.adelante ? giro.papelEntra : giro.papelSale));
+    c.clipRect(papel.expandToInclude(_papel(giro.adelante ? giro.papelEntra : giro.papelSale)));
     c.drawPaint(sombra(0, 46, 0.38));
     c.restore();
 

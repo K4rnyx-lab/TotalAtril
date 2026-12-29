@@ -14,6 +14,7 @@ import 'package:totalatril/figuras.dart';
 import 'package:totalatril/pasar_hoja.dart';
 import 'package:totalatril/utiles.dart';
 import 'package:totalatril/visor.dart';
+import 'package:totalatril/vista.dart';
 
 import 'fuentes_de_prueba.dart';
 
@@ -453,6 +454,74 @@ void main() {
     await esperar(t);
     expect(v.pagina, 1);
   });
+
+  for (final paso in Paso.values) {
+    testWidgets('pasar las hojas de arriba abajo, según esté la pantalla: ${paso.name}', (t) async {
+      final a = Ajustes()..utiles.paso = paso;
+      final v = await abrir(t, const Size(832, 384), a);
+      Future<void> va(Offset de, Offset d, [String? n]) async {
+        final g = await t.startGesture(de);
+        for (var i = 1; i <= 6; i++) {
+          await g.moveBy(d / 6, timeStamp: Duration(milliseconds: 60 * i));
+          await t.pump();
+          if (i == 4 && n != null) await foto(t, n);
+        }
+        await g.up(timeStamp: const Duration(milliseconds: 500));
+        await esperar(t, 4);
+      }
+
+      const arriba = Offset(0, -210), lado = Offset(-300, 0);
+      // De fábrica, de lado.
+      await va(const Offset(400, 320), arriba);
+      expect((v.pagina, v.mitad), (0, 1));
+      await t.tap(find.byTooltip('Vista'));
+      await t.pump();
+      await t.tap(find.text('Pasar'));
+      await t.pump();
+      await t.tap(find.text('De arriba abajo').last);
+      await t.pump();
+      expect((a.utiles.haciaArribaVertical, a.utiles.haciaArribaHorizontal), (false, true));
+      expect(Utiles.leer(a.utiles.json).haciaArribaHorizontal, isTrue);
+      await t.tapAt(const Offset(60, 300));
+      await esperar(t);
+      final visto = <(int, int)>[];
+      for (var i = 0; i < 3; i++) {
+        await va(const Offset(400, 320), arriba, i == 0 ? 'arriba-${paso.name}' : null);
+        visto.add((v.pagina, v.mitad));
+      }
+      await esperar(t, 8);
+      for (var i = 0; i < 3; i++) {
+        await va(const Offset(400, 100), -arriba, i == 0 ? 'abajo-${paso.name}' : null);
+        visto.add((v.pagina, v.mitad));
+      }
+      expect(visto, [(0, 2), (1, 1), (1, 2), (1, 1), (0, 2), (0, 1)]);
+      await va(const Offset(600, 200), lado);
+      expect((v.pagina, v.mitad), (0, 1));
+      // A lo ancho: baja, y ya abajo del todo pasa; hacia atrás llega a la anterior por abajo.
+      v.modo = ModoVista.ancho;
+      t.view.physicalSize = const Size(840, 384);
+      await esperar(t, 4);
+      expect(v.mitad, 0);
+      var n = 0;
+      while (v.pagina == 0 && n < 12) {
+        await va(const Offset(400, 320), arriba);
+        n++;
+      }
+      expect((v.pagina, n > 2 && n < 12), (1, true));
+      final d = v.lienzo.zoom.d.dy;
+      await va(const Offset(400, 100), -arriba);
+      expect((v.pagina, v.lienzo.zoom.d.dy < d - 100), (0, true));
+      // En vertical sigue de lado.
+      v.modo = ModoVista.automatico;
+      t.view.physicalSize = const Size(384, 832);
+      await esperar(t, 4);
+      await va(const Offset(200, 600), arriba);
+      expect(v.pagina, 0);
+      await va(const Offset(340, 600), lado);
+      expect(v.pagina, 1);
+      expect(t.takeException(), isNull);
+    });
+  }
 
   testWidgets('pasar la hoja: se dobla, sigue al dedo y se puede arrepentir', (t) async {
     final a = Ajustes();
