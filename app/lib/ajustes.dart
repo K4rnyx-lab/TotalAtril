@@ -130,6 +130,9 @@ class AjustesMusica {
   VistaAfinador vista = VistaAfinador.aguja;
   double margen = 3;
 
+  /// Las herramientas se ven como aparatos de verdad.
+  bool aparatos = true;
+
   int timbreNota = 1, octava = 4;
   double volumenNota = 0.6;
   double correccionDb = 0;
@@ -153,6 +156,7 @@ class AjustesMusica {
               : m.instrumento
       ..vista = VistaAfinador.values.asNameMap()[j['vista']] ?? VistaAfinador.aguja
       ..margen = const [1.0, 3.0, 5.0].contains(n('margen', 3, 1, 5)) ? n('margen', 3, 1, 5) : 3
+      ..aparatos = j['aparatos'] != false
       ..timbreNota = n('timbreNota', 1, 0, 2).round()
       ..octava = n('octava', 4, 0, 8).round()
       ..volumenNota = n('volumenNota', 0.6, 0, 1)
@@ -170,6 +174,7 @@ class AjustesMusica {
         'instrumentos': [for (final i in propios) i.json],
         'vista': vista.name,
         'margen': margen,
+        'aparatos': aparatos,
         'timbreNota': timbreNota,
         'octava': octava,
         'volumenNota': volumenNota,

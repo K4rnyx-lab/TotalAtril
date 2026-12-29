@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import 'abridor.dart';
 import 'afinacion.dart';
+import 'aparatos.dart';
 import 'ajustes.dart';
 import 'archivos.dart' show coincide;
 import 'dibujo.dart';
@@ -91,7 +92,7 @@ class _PantallaMusicaState extends State<PantallaMusica> {
             constraints: BoxConstraints(minHeight: math.max(0, c.maxHeight - 24), minWidth: double.infinity),
             child: Center(
               child: switch (_util) {
-                Util.metronomo => PanelMetronomo(a.metronomo, columnas: c.maxWidth >= 660 ? 2 : 1),
+                Util.metronomo => PanelMetronomo(a.metronomo, columnas: c.maxWidth >= 660 ? 2 : 1, aparato: a.ajustes.musica.aparatos),
                 Util.afinador => afinador,
                 Util.notas => _Notas(a.ajustes, key: const ValueKey('notas')),
                 Util.decibelios => _Decibelios(a.ajustes, key: const ValueKey('decibelios')),
@@ -101,7 +102,16 @@ class _PantallaMusicaState extends State<PantallaMusica> {
         ),
       );
       return Scaffold(
-        appBar: AppBar(title: Text(_util.nombre), toolbarHeight: alLado ? 44 : null),
+        appBar: AppBar(title: Text(_util.nombre), toolbarHeight: alLado ? 44 : null, actions: [
+          IconButton(
+            tooltip: a.ajustes.musica.aparatos ? 'Ver sencillo' : 'Ver como aparatos',
+            icon: Icon(a.ajustes.musica.aparatos ? Icons.view_agenda_outlined : Icons.theater_comedy_outlined),
+            onPressed: () => setState(() {
+              a.ajustes.musica.aparatos = !a.ajustes.musica.aparatos;
+              a.ajustes.musicaCambiada();
+            }),
+          ),
+        ]),
         body: SafeArea(
           child: !alLado
               ? cuerpo
@@ -499,6 +509,19 @@ class _AfinadorState extends State<_Afinador> with _Escucha {
                 _ => cents > 0 ? 'Está alta: bájala' : 'Está baja: súbela',
               },
             );
+        final zona = zonaDe(r?.cents, m.margen), alta = cents > 0;
+        final aparato = !m.aparatos
+            ? pantalla
+            : Carcasa(
+                material: Material3D.metal,
+                titulo: m.actual?.nombre ?? 'Afinador',
+                luces: [
+                  (const Color(0xffff4338), zona != Zona.nada && zona != Zona.justa && !alta),
+                  (const Color(0xff2bff7a), zona == Zona.justa),
+                  (const Color(0xff2bff7a), zona == Zona.justa),
+                  (const Color(0xffff4338), zona != Zona.nada && zona != Zona.justa && alta),
+                ],
+                child: pantalla);
         if (widget.entera) return _completa(pantalla, suena == null ? cerca?.$1 : m.actual?.notas.indexOf(suena));
         // Con el móvil tumbado, la pantalla a un lado y lo demás al otro.
         final z = MediaQuery.sizeOf(context), tumbado = z.height < 560 && z.width > 640;
@@ -506,7 +529,7 @@ class _AfinadorState extends State<_Afinador> with _Escucha {
           width: 620,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             if (!tumbado) ...[
-              pantalla,
+              aparato,
               const SizedBox(height: 10),
             ],
             _modo(false),
@@ -577,7 +600,7 @@ class _AfinadorState extends State<_Afinador> with _Escucha {
             flex: 6,
             child: SizedBox(
               height: math.max(160, z.height - MediaQuery.paddingOf(context).vertical - 80),
-              child: FittedBox(child: SizedBox(width: 400, child: Padding(padding: const EdgeInsets.all(8), child: pantalla))),
+              child: FittedBox(child: SizedBox(width: 400, child: Padding(padding: const EdgeInsets.all(8), child: aparato))),
             ),
           ),
           Expanded(flex: 5, child: mandos),
@@ -712,12 +735,18 @@ class _NotasState extends State<_Notas> {
           final t = Theme.of(context);
           final base = 12 * (m.octava + 1);
           final n = _suena;
+          final nombre = Column(mainAxisSize: MainAxisSize.min, children: [
+            _NombreNota(n == null ? null : NotaMusical(n), m.indice, color: m.aparatos ? Lcd.tinta : n == null ? null : t.colorScheme.primary),
+            Text(n == null ? 'Toca una tecla para oírla' : '${numero(Toca(n, '', _cents).hz(m.la), 2)} Hz'),
+          ]);
+          final teclado = SizedBox(height: 170, child: _Teclado(base, encendida: n, alTocar: _tocar));
           return SizedBox(
             width: 560,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              _NombreNota(n == null ? null : NotaMusical(n), m.indice, color: n == null ? null : t.colorScheme.primary),
-              Text(n == null ? 'Toca una tecla para oírla' : '${numero(Toca(n, '', _cents).hz(m.la), 2)} Hz'),
-              const SizedBox(height: 10),
+              if (!m.aparatos) ...[
+                nombre,
+                const SizedBox(height: 10),
+              ],
               Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                 IconButton.filledTonal(
                     tooltip: 'Octava más grave', onPressed: m.octava > 0 ? () => _octava(m.octava - 1) : null, icon: const Icon(Icons.chevron_left)),
@@ -730,7 +759,20 @@ class _NotasState extends State<_Notas> {
                     tooltip: 'Octava más aguda', onPressed: m.octava < 8 ? () => _octava(m.octava + 1) : null, icon: const Icon(Icons.chevron_right)),
               ]),
               const SizedBox(height: 8),
-              SizedBox(height: 170, child: _Teclado(base, encendida: n, alTocar: _tocar)),
+              if (!m.aparatos)
+                teclado
+              else
+                Carcasa(
+                  material: Material3D.lacado,
+                  titulo: 'TotalAtril',
+                  child: Column(children: [
+                    SizedBox(width: double.infinity, child: Lcd(fondo: const Color(0xff9fc3e6), child: nombre)),
+                    const SizedBox(height: 10),
+                    // El fieltro rojo de los pianos.
+                    Container(height: 5, color: const Color(0xff8c1d26)),
+                    teclado,
+                  ]),
+                ),
               const SizedBox(height: 10),
               Wrap(spacing: 6, runSpacing: 4, alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
                 for (final (i, x) in const ['Puro', 'Lleno', 'Órgano'].indexed)
@@ -872,6 +914,56 @@ class _DecibeliosState extends State<_Decibelios> with _Escucha {
         _ => 'Peligroso para el oído aunque sea poco rato',
       };
 
+  /// Un sonómetro de mano.
+  List<Widget> _aparato(Sonometro? s) {
+    const letra = TextStyle(color: Lcd.tinta, fontSize: 13, fontWeight: FontWeight.w600);
+    Widget dato(String n, double? v) => Column(children: [
+          Text(n, style: letra),
+          const SizedBox(height: 4),
+          Segmentos(v == null || !v.isFinite ? '---' : '${v.round()}', alto: 26),
+        ]);
+    return [
+      const Espuma(),
+      Carcasa(
+        material: Material3D.amarillo,
+        titulo: 'Sonómetro',
+        luces: [(const Color(0xff2bff7a), s != null && _enGrande < 85), (const Color(0xffff4338), _enGrande >= 85)],
+        child: Lcd(
+          child: Column(children: [
+            FittedBox(
+              child: Semantics(
+                label: '${_enGrande.round()} dB(A)',
+                excludeSemantics: true,
+                child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  Segmentos(s == null ? '---' : '${_enGrande.round()}', alto: 96),
+                  const SizedBox(width: 10),
+                  const Text('dB(A)', style: TextStyle(color: Lcd.tinta, fontSize: 24, fontWeight: FontWeight.w700)),
+                ]),
+              ),
+            ),
+            const SizedBox(height: 10),
+            BarraLcd(s == null ? 0 : (s.actual - 20) / 100),
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              for (final x in const ['20', '40', '60', '80', '100', '120']) Text(x, style: letra),
+            ]),
+            const SizedBox(height: 6),
+            Text(s == null ? 'Escuchando…' : _comoQue(_enGrande), style: letra, textAlign: TextAlign.center),
+            const SizedBox(height: 10),
+            Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [dato('MÍN', s?.minimo), dato('MEDIO', s?.medio), dato('MÁX', s?.maximo)]),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 90,
+              width: double.infinity,
+              child: CustomPaint(painter: _Historia(List.of(_historia), linea: Lcd.tinta, tenue: const Color(0x331c2617), letra: letra.copyWith(fontSize: 9, fontFamily: 'TA normal'))),
+            ),
+            const Text('Último minuto', style: letra),
+          ]),
+        ),
+      ),
+      const SizedBox(height: 14),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     if (aviso() case final w?) return w;
@@ -886,6 +978,9 @@ class _DecibeliosState extends State<_Decibelios> with _Escucha {
     return SizedBox(
       width: 520,
       child: Column(mainAxisSize: MainAxisSize.min, children: [
+        if (widget.ajustes.musica.aparatos)
+          ..._aparato(s)
+        else ...[
         Text.rich(
           TextSpan(children: [
             TextSpan(text: s == null ? '–' : '${_enGrande.round()}'),
@@ -903,6 +998,7 @@ class _DecibeliosState extends State<_Decibelios> with _Escucha {
         Text('Último minuto', style: t.textTheme.bodySmall),
         const SizedBox(height: 12),
         Row(children: [dato('Mínimo', s?.minimo), dato('Medio', s?.medio), dato('Máximo', s?.maximo)]),
+        ],
         const SizedBox(height: 8),
         OutlinedButton.icon(
           onPressed: s == null

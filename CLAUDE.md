@@ -85,3 +85,4 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
 
 - `instrumentos.dart`: los de fábrica. `porComprobar` marca los que no tienen una afinación publicada fiable; los corrige el usuario tocándolos (`instrumentos_ui.dart`) y los suyos mandan sobre los de fábrica con el mismo nombre.
 - Mientras suena una nota de referencia no se escucha: el micrófono la oiría.
+- `aparatos.dart` dibuja las herramientas como aparatos (metrónomo de madera, carcasas, LCD). Un botón de la barra vuelve al aspecto sencillo (`AjustesMusica.aparatos`). El péndulo sigue los golpes del motor de sonido, no un reloj propio.

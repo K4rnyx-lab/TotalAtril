@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import 'abridor.dart' show motivo;
+import 'aparatos.dart';
 import 'metronomo.dart';
 import 'sonido.dart';
 
@@ -107,8 +108,11 @@ class _TiemposState extends State<Tiempos> with SingleTickerProviderStateMixin {
 
 /// Todo lo del metrónomo. Vale para su pantalla y para el menú de la partitura.
 class PanelMetronomo extends StatefulWidget {
-  const PanelMetronomo(this.metronomo, {super.key, required this.columnas});
+  const PanelMetronomo(this.metronomo, {super.key, required this.columnas, this.aparato = false});
   final Metronomo metronomo;
+
+  /// Con el metrónomo de madera delante.
+  final bool aparato;
 
   /// Una o dos columnas de 300.
   final int columnas;
@@ -140,6 +144,14 @@ class _PanelMetronomoState extends State<PanelMetronomo> {
         child: IconButton.filledTonal(tooltip: t, onPressed: () => _sumar(d), icon: Icon(i)),
       );
 
+  void _alternar() {
+    try {
+      m.alternar();
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se oye el metrónomo: ${motivo(e)}')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(listenable: m, builder: (context, _) => _todo(context));
 
@@ -148,6 +160,10 @@ class _PanelMetronomoState extends State<PanelMetronomo> {
     final tempo = SizedBox(
       width: 300,
       child: Column(mainAxisSize: MainAxisSize.min, children: [
+        if (widget.aparato) ...[
+          MetronomoDeMadera(m, alTocar: _alternar, alto: (MediaQuery.sizeOf(context).height * 0.36).clamp(150, 300)),
+          const SizedBox(height: 10),
+        ],
         Tiempos(m),
         const SizedBox(height: 6),
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -169,13 +185,7 @@ class _PanelMetronomoState extends State<PanelMetronomo> {
         ),
         Wrap(spacing: 8, runSpacing: 6, alignment: WrapAlignment.center, children: [
           FilledButton.icon(
-            onPressed: () {
-              try {
-                m.alternar();
-              } catch (e) {
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se oye el metrónomo: ${motivo(e)}')));
-              }
-            },
+            onPressed: _alternar,
             icon: Icon(m.suena ? Icons.stop : Icons.play_arrow),
             label: Text(m.suena ? 'Parar' : 'Empezar'),
           ),

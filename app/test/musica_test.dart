@@ -325,6 +325,10 @@ void main() {
       await esperar(t);
       expect(s.suena, isFalse);
       await esperar(t);
+      expect(find.bySemanticsLabel(RegExp('90 dB')), findsOneWidget);
+      await foto(t, 'm-sonometro-$n');
+      await t.tap(find.byTooltip('Ver sencillo'));
+      await esperar(t);
       expect(find.textContaining('90 dB(A)', findRichText: true), findsOneWidget);
       await foto(t, 'm-decibelios-$n');
       await tocar(find.text('Empezar de nuevo'));
