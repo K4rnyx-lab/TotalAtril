@@ -1,0 +1,371 @@
+import 'package:flutter/material.dart';
+
+import 'abridor.dart';
+import 'ajustes.dart';
+import 'archivos.dart';
+import 'carpeta.dart';
+import 'coleccion.dart';
+import 'dibujo.dart';
+
+/// Pide un texto. null si se cancela.
+Future<String?> pedirTexto(BuildContext context, String titulo,
+    {String inicial = '', String si = 'Aceptar', String ayuda = '', bool vacio = false}) async {
+  final c = TextEditingController(text: inicial)..selection = TextSelection(baseOffset: 0, extentOffset: inicial.length);
+  final r = await showDialog<String>(
+    context: context,
+    builder: (d) => ListenableBuilder(
+      listenable: c,
+      builder: (d, _) {
+        final vale = vacio || c.text.trim().isNotEmpty;
+        void aceptar() => vale ? Navigator.pop(d, c.text.trim()) : null;
+        return AlertDialog(
+          title: Text(titulo),
+          content: TextField(
+            controller: c,
+            autofocus: true,
+            maxLength: 120,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: InputDecoration(border: const OutlineInputBorder(), hintText: ayuda, counterText: ''),
+            onSubmitted: (_) => aceptar(),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancelar')),
+            FilledButton(onPressed: vale ? aceptar : null, child: Text(si)),
+          ],
+        );
+      },
+    ),
+  );
+  // La ventana aún se está cerrando y usa el control.
+  WidgetsBinding.instance.addPostFrameCallback((_) => Future.delayed(const Duration(seconds: 1), c.dispose));
+  return r;
+}
+
+Future<Coleccion?> nuevaColeccion(BuildContext context, Ajustes a) async {
+  final n = await pedirTexto(context, 'Nueva colección', si: 'Crear', ayuda: 'Por ejemplo, Concierto de primavera');
+  if (n == null) return null;
+  final c = Coleccion(n);
+  a.colecciones.insert(0, c);
+  a.coleccionesCambiadas();
+  return c;
+}
+
+/// Elige una colección o crea otra. null si se cancela.
+Future<Coleccion?> elegirColeccion(BuildContext context, Ajustes a) async {
+  if (a.colecciones.isEmpty) return nuevaColeccion(context, a);
+  final r = await showDialog<Object>(
+    context: context,
+    builder: (d) => SimpleDialog(title: const Text('Añadir a una colección'), children: [
+      for (final c in a.colecciones)
+        ListTile(
+          leading: const Dibujo('books'),
+          title: Text(c.nombre),
+          subtitle: Text(cuantas(c.piezas.length)),
+          onTap: () => Navigator.pop(d, c),
+        ),
+      ListTile(leading: const Dibujo('plus'), title: const Text('Nueva colección…'), onTap: () => Navigator.pop(d, true)),
+    ]),
+  );
+  if (r is Coleccion) return r;
+  return r == null || !context.mounted ? null : nuevaColeccion(context, a);
+}
+
+String cuantas(int n) => n == 1 ? '1 partitura' : '$n partituras';
+
+/// Las piezas de una colección, numeradas y en el orden en que se tocan.
+class PantallaColeccion extends StatefulWidget {
+  const PantallaColeccion({super.key, required this.abridor, required this.coleccion});
+  final Abridor abridor;
+  final Coleccion coleccion;
+
+  @override
+  State<PantallaColeccion> createState() => _PantallaColeccionState();
+}
+
+class _PantallaColeccionState extends State<PantallaColeccion> {
+  Coleccion get c => widget.coleccion;
+  Ajustes get _ajustes => widget.abridor.ajustes;
+  final Set<Pieza> _elegidas = {};
+  Set<String> _faltan = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _mirar();
+  }
+
+  Future<void> _mirar() async {
+    final faltan = <String>{};
+    await Future.wait([
+      for (final id in {for (final p in c.piezas) ...p.partitura.ids})
+        widget.abridor.archivos.existe(id).then((si) => si ? null : faltan.add(id), onError: (_) => null),
+    ]);
+    if (mounted) setState(() => _faltan = faltan);
+  }
+
+  void _cambiar(VoidCallback f) {
+    setState(f);
+    _ajustes.coleccionesCambiadas();
+  }
+
+  void _tocar(int i) => widget.abridor.abrirColeccion(Navigator.of(context), EnColeccion(c, i));
+
+  void _duplicar(List<Pieza> l) => _cambiar(() {
+        for (final p in l) {
+          c.piezas.insert(c.piezas.indexOf(p) + 1, p.copia());
+        }
+      });
+
+  Future<void> _quitar(List<Pieza> l) async {
+    final que = l.length == 1 ? '«${l.first.partitura.nombre}» dejará' : '${cuantas(l.length)} dejarán';
+    if (!await confirmar(context, '¿Quitar de la colección?',
+        '$que de estar en «${c.nombre}». Los archivos no se borran.', 'Quitar')) {
+      return;
+    }
+    _cambiar(() {
+      c.piezas.removeWhere(l.contains);
+      _elegidas.removeAll(l);
+    });
+    for (final p in l) {
+      p.partitura.ids.forEach(widget.abridor.soltar);
+    }
+  }
+
+  Future<void> _nota(Pieza p) async {
+    final n = await pedirTexto(context, 'Nota de «${p.partitura.nombre}»',
+        inicial: p.nota, ayuda: 'Por ejemplo, Bis', vacio: true);
+    if (n != null) _cambiar(() => p.nota = n);
+  }
+
+  Future<void> _renombrar() async {
+    final n = await pedirTexto(context, 'Cambiar el nombre', inicial: c.nombre);
+    if (n != null) _cambiar(() => c.nombre = n);
+  }
+
+  Future<void> _ordenar() async {
+    if (!await confirmar(context, '¿Ordenar por nombre?', 'Se perderá el orden que tiene ahora la colección.', 'Ordenar')) {
+      return;
+    }
+    _cambiar(() => c.piezas.sort((a, b) => compararNombres(a.partitura.nombre, b.partitura.nombre)));
+  }
+
+  void _copiar() {
+    final otra = Coleccion('${c.nombre} (copia)', [for (final p in c.piezas) p.copia()]);
+    _ajustes.colecciones.insert(_ajustes.colecciones.indexOf(c) + 1, otra);
+    _ajustes.coleccionesCambiadas();
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Creada «${otra.nombre}».')));
+  }
+
+  Future<void> _eliminar() async {
+    if (!await confirmar(context, '¿Eliminar la colección?',
+            'Se eliminará la lista «${c.nombre}». Las partituras no se borran.', 'Eliminar') ||
+        !mounted) {
+      return;
+    }
+    Navigator.of(context).pop();
+    _ajustes.colecciones.remove(c);
+    _ajustes.coleccionesCambiadas();
+    for (final p in c.piezas) {
+      p.partitura.ids.forEach(widget.abridor.soltar);
+    }
+  }
+
+  Future<void> _anadir() async {
+    final nav = Navigator.of(context);
+    final carpetas = [for (final u in _ajustes.ubicaciones) if (u.carpeta) u];
+    final r = await showDialog<Object>(
+      context: context,
+      builder: (d) => SimpleDialog(title: const Text('¿De dónde?'), children: [
+        for (final u in carpetas)
+          ListTile(
+            leading: const Dibujo('file_folder'),
+            title: Text(u.nombre.split(' › ').last),
+            subtitle: Text(u.nombre),
+            onTap: () => Navigator.pop(d, u),
+          ),
+        ListTile(
+          leading: const Dibujo('open_file_folder'),
+          title: const Text('Otra carpeta…'),
+          onTap: () => Navigator.pop(d, 'carpeta'),
+        ),
+        ListTile(
+          leading: const Dibujo('closed_book'),
+          title: const Text('Archivos sueltos…'),
+          onTap: () => Navigator.pop(d, 'archivos'),
+        ),
+      ]),
+    );
+    if (r == null) return;
+    try {
+      if (r == 'archivos') {
+        final l = [...?await widget.abridor.archivos.elegirArchivos()]
+          ..sort((a, b) => compararNombres(a.nombre, b.nombre));
+        if (l.isNotEmpty) _cambiar(() => c.piezas.addAll([for (final e in l) Pieza(Reciente([e.id], e.nombre))]));
+      } else {
+        final raiz = r is Ubicacion
+            ? Elemento(r.id, r.nombre.split(' › ').last, carpeta: true)
+            : await widget.abridor.elegirCarpeta(nav);
+        if (raiz == null) return;
+        await nav.push(MaterialPageRoute<void>(
+            builder: (_) => PantallaCarpeta(abridor: widget.abridor, raiz: raiz, para: c)));
+        if (mounted) setState(() {});
+      }
+      await _mirar();
+    } catch (e) {
+      avisar(nav, 'No se han podido añadir', e);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final elegidas = [for (final p in c.piezas) if (_elegidas.contains(p)) p];
+    return Scaffold(
+      appBar: AppBar(
+        titleSpacing: 0,
+        title: Row(children: [
+          const Dibujo('books', tamano: 28),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(c.nombre, style: t.textTheme.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text(cuantas(c.piezas.length), style: t.textTheme.bodySmall),
+            ]),
+          ),
+        ]),
+        actions: [
+          IconButton(tooltip: 'Añadir partituras', icon: const Dibujo('plus'), onPressed: _anadir),
+          PopupMenuButton<VoidCallback>(
+            tooltip: 'Más opciones',
+            onSelected: (f) => f(),
+            itemBuilder: (_) => [
+              for (final (d, x, f) in [
+                ('pencil', 'Cambiar el nombre', _renombrar),
+                ('dos_hojas', 'Duplicar la colección', _copiar),
+                ('card_index_dividers', 'Ordenar por nombre', _ordenar),
+                ('wastebasket', 'Eliminar la colección', _eliminar),
+              ])
+                PopupMenuItem(value: f, child: Row(children: [Dibujo(d), const SizedBox(width: 12), Text(x)])),
+            ],
+          ),
+        ],
+      ),
+      // Como pie, los avisos salen por encima y no lo tapan.
+      bottomNavigationBar: c.piezas.isEmpty ? null : Material(
+              color: t.colorScheme.surfaceContainerHigh,
+              child: SafeArea(top: false, child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: elegidas.isEmpty
+                        ? [
+                            FilledButton.icon(
+                                onPressed: () => _tocar(0),
+                                icon: const Icon(Icons.play_arrow),
+                                label: const Text('Tocar desde el principio')),
+                          ]
+                        : [
+                            Text('${elegidas.length} de ${c.piezas.length}'),
+                            OutlinedButton.icon(
+                                onPressed: () => _duplicar(elegidas),
+                                icon: const Dibujo('dos_hojas', tamano: 18),
+                                label: const Text('Repetir')),
+                            OutlinedButton.icon(
+                                onPressed: () => _quitar(elegidas),
+                                icon: const Dibujo('wastebasket', tamano: 18),
+                                label: const Text('Quitar')),
+                            TextButton(onPressed: () => setState(_elegidas.clear), child: const Text('Nada elegido')),
+                          ]),
+              ),
+)),
+      body: SafeArea(
+        child: Column(children: [
+          Expanded(
+            child: c.piezas.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        const Text('Todavía no hay partituras.', textAlign: TextAlign.center),
+                        const SizedBox(height: 12),
+                        FilledButton.icon(
+                            onPressed: _anadir, icon: const Dibujo('plus', tamano: 18), label: const Text('Añadir partituras')),
+                      ]),
+                    ),
+                  )
+                : ReorderableListView.builder(
+                    buildDefaultDragHandles: false,
+                    padding: const EdgeInsets.only(bottom: 8),
+                    itemCount: c.piezas.length,
+                    // ignore: deprecated_member_use
+                    onReorder: (de, a) => _cambiar(() => c.piezas.insert(a > de ? a - 1 : a, c.piezas.removeAt(de))),
+                    itemBuilder: (_, i) => _fila(t, i),
+                  ),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _fila(ThemeData t, int i) {
+    final p = c.piezas[i];
+    final falta = p.partitura.ids.any(_faltan.contains);
+    final rojo = t.colorScheme.error;
+    return Material(
+      key: ObjectKey(p),
+      color: _elegidas.contains(p)
+          ? t.colorScheme.secondaryContainer
+          : i.isOdd
+              ? t.colorScheme.surfaceContainerLow
+              : t.colorScheme.surface,
+      child: InkWell(
+        onTap: () => _tocar(i),
+        child: Row(children: [
+          Checkbox(
+              value: _elegidas.contains(p),
+              onChanged: (v) => setState(() => v! ? _elegidas.add(p) : _elegidas.remove(p))),
+          SizedBox(
+            width: 34,
+            child: Text('${i + 1}',
+                textAlign: TextAlign.right, style: t.textTheme.titleMedium?.copyWith(color: t.colorScheme.primary)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(p.partitura.nombre,
+                    maxLines: 2, overflow: TextOverflow.ellipsis, style: t.textTheme.bodyLarge?.copyWith(color: falta ? rojo : null)),
+                if (falta || p.nota.isNotEmpty)
+                  Text([if (falta) 'No se encuentra', if (p.nota.isNotEmpty) p.nota].join(' · '),
+                      style: t.textTheme.bodySmall?.copyWith(color: falta ? rojo : null)),
+              ]),
+            ),
+          ),
+          PopupMenuButton<VoidCallback>(
+            tooltip: 'Opciones de la pieza ${i + 1}',
+            onSelected: (f) => f(),
+            itemBuilder: (_) => [
+              for (final (d, x, f) in [
+                ('dos_hojas', 'Repetir esta pieza', () => _duplicar([p])),
+                ('memo', p.nota.isEmpty ? 'Poner una nota' : 'Cambiar la nota', () => _nota(p)),
+                ('wastebasket', 'Quitar de la colección', () => _quitar([p])),
+              ])
+                PopupMenuItem(value: f, child: Row(children: [Dibujo(d), const SizedBox(width: 12), Text(x)])),
+            ],
+          ),
+          ReorderableDragStartListener(
+            index: i,
+            child: const Tooltip(
+              message: 'Arrastra para cambiar el orden',
+              child: Padding(padding: EdgeInsets.fromLTRB(4, 12, 14, 12), child: Icon(Icons.drag_handle)),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}

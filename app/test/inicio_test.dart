@@ -227,7 +227,8 @@ void main() {
     await foto(t, 'carpeta');
     await t.enterText(find.byType(TextField), 'cuna cancion');
     await t.pump();
-    expect(find.byType(ListTile), findsOneWidget);
+    expect(find.text('Canción de cuna.pdf'), findsOneWidget);
+    expect(find.text('Vals 2.pdf'), findsNothing);
     await t.tap(find.byTooltip('Quitar la búsqueda'));
     await t.pump();
     await t.tap(find.text('Sonatas'));

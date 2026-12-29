@@ -21,7 +21,12 @@ Future<VisorState> abrir(WidgetTester t, Size s, {double dpr = 1}) async {
   final doc = (await t.runAsync(() => DocumentoPdf.deDatos('Ejemplo', File('assets/ejemplo.pdf').readAsBytesSync())))!;
   await t.pumpWidget(RepaintBoundary(child: MaterialApp(debugShowCheckedModeBanner: false, home: Visor(inicial: doc))));
   await esperar(t);
-  return t.state<VisorState>(find.byType(Visor));
+  final v = t.state<VisorState>(find.byType(Visor));
+  // La primera página puede tardar si el ordenador está ocupado.
+  for (var i = 0; i < 20 && v.lienzo.imagen == null; i++) {
+    await esperar(t);
+  }
+  return v;
 }
 
 Future<void> esperar(WidgetTester t) async {

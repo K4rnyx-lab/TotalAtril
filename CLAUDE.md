@@ -32,3 +32,19 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
 - `utiles.dart`: color, grosor y demás de cada herramienta; se guardan en `Ajustes`.
 - `pasar_hoja.dart`: animación con fotos (`ui.Picture`) de las dos páginas. Debajo ya está puesta la nueva.
 - Los menús del visor se cierran tocando fuera (capa «fuera»), con Escape o con Atrás.
+
+## Ajuste a la pantalla
+
+- `analisis.dart` busca los pentagramas (cinco líneas a la misma distancia, por tiras verticales: vale para escaneos torcidos) y pone los márgenes en los que más sobresalen, con lo que lleven pegado (llaves, nombres). Sin pentagramas, manda la letra. Arriba y abajo manda cualquier cosa escrita. Lo suelto en los márgenes laterales no cuenta. Va en otro hilo.
+- `VistaPartitura` (qué se ve, márgenes, deformar) se recuerda por partitura en `Ajustes`; lo nuevo empieza en automático.
+- «Ancho completo»: pasar baja hasta un hueco entre sistemas (`Analisis.huecos`) y, al acabar, cambia de página.
+- `Papel` (día, sepia, noche) es un filtro al pintar; no toca el archivo ni lo que se guarda.
+
+## Colecciones
+
+- `Coleccion` es solo una lista de `Pieza` (dirección del archivo, nombre y nota), dentro de `ajustes.json`. No mueve ni copia archivos. Una partitura puede repetirse.
+- Tocando una colección no se pregunta por la copia anotada: se abre, salvo que en Ajustes se pida el original.
+
+## Pruebas
+
+- Un solo `flutter test` por carpeta a la vez (`-j 3` para ir en paralelo). Varios a la vez estropean `build/test_cache` y el compilador se queda sin memoria.

@@ -8,6 +8,8 @@ import 'abridor.dart';
 import 'ajustes.dart';
 import 'archivos.dart';
 import 'carpeta.dart';
+import 'coleccion.dart';
+import 'colecciones.dart';
 import 'dibujo.dart';
 import 'sesion.dart';
 
@@ -83,23 +85,13 @@ class _InicioState extends State<Inicio> {
   Future<void> _elegirCarpeta({Unidad? unidad}) async {
     final nav = Navigator.of(context);
     try {
-      final c = await _archivos.elegirCarpeta(unidad: unidad);
+      final c = await widget.abridor.elegirCarpeta(nav, unidad: unidad);
       if (c == null) return;
-      final lugar = lugarDe(c.id);
-      final fuera = _ajustes.anotarUbicacion(
-          Ubicacion(c.id, c.id.startsWith('content:') && lugar.isNotEmpty ? _conNombre(lugar, c.nombre) : c.id, carpeta: true));
-      for (final u in fuera) {
-        unawaited(widget.abridor.soltar(u.id));
-      }
       _verCarpeta(nav, c);
     } catch (e) {
       avisar(nav, 'No se ha podido abrir la carpeta', e);
     }
   }
-
-  /// En las nubes el lugar no dice qué carpeta es.
-  static String _conNombre(String lugar, String nombre) =>
-      lugar.contains('›') || lugar == nombre ? lugar : '$lugar › $nombre';
 
   void _verCarpeta(NavigatorState nav, Elemento c) => nav
       .push(MaterialPageRoute<void>(builder: (_) => PantallaCarpeta(abridor: widget.abridor, raiz: c)))
@@ -157,7 +149,7 @@ class _InicioState extends State<Inicio> {
             builder: (context, _) => LayoutBuilder(builder: (context, c) {
               final ancho = c.maxWidth >= 760;
               final bajo = c.maxHeight < 600;
-              final derecha = [_cuadroUbicaciones(), if (_archivos.tieneUnidades) _cuadroUnidades()];
+              final derecha = [_cuadroColecciones(), _cuadroUbicaciones(), if (_archivos.tieneUnidades) _cuadroUnidades()];
               return SingleChildScrollView(
                 padding: EdgeInsets.symmetric(horizontal: ancho ? 24 : 12, vertical: bajo ? 8 : 16),
                 child: Center(
@@ -351,6 +343,32 @@ class _InicioState extends State<Inicio> {
       ],
     );
   }
+
+  void _verColeccion(Coleccion c) => Navigator.of(context)
+      .push(MaterialPageRoute<void>(builder: (_) => PantallaColeccion(abridor: widget.abridor, coleccion: c)));
+
+  Future<void> _nuevaColeccion() async {
+    final c = await nuevaColeccion(context, _ajustes);
+    if (c != null && mounted) _verColeccion(c);
+  }
+
+  Widget _cuadroColecciones() => _cuadro(
+        'books',
+        'Colecciones',
+        vacio: 'Agrupa partituras en orden para un concierto, un ensayo o una clase.',
+        menu: IconButton(tooltip: 'Nueva colección', icon: const Dibujo('plus', tamano: 20), onPressed: _nuevaColeccion),
+        [
+          for (final c in _ajustes.colecciones)
+            ListTile(
+              dense: true,
+              leading: const Dibujo('books'),
+              title: Text(c.nombre, maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodyLarge),
+              subtitle: Text(cuantas(c.piezas.length)),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => _verColeccion(c),
+            ),
+        ],
+      );
 
   Widget _cuadroUbicaciones() => _cuadro(
         'round_pushpin',

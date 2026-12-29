@@ -1,0 +1,216 @@
+// Carpeta con columnas y casillas, y colecciones. CAPTURAS=carpeta guarda imágenes.
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pdfrx/pdfrx.dart';
+import 'package:totalatril/ajustes.dart';
+import 'package:totalatril/archivos.dart';
+import 'package:totalatril/coleccion.dart';
+import 'package:totalatril/visor.dart';
+
+import 'inicio_test.dart' show Falsos, esperar, foto, hastaVer, lib, poner, usb;
+
+class Carpeta extends Falsos {
+  @override
+  Future<List<Elemento>> listar(String carpeta) async => carpeta != usb
+      ? [const Elemento('$usb/document/s1', 'Sonata.pdf', tamano: 500000)]
+      : [
+          Elemento('$usb/document/v10', 'Vals 10.pdf', tamano: 200000, fecha: DateTime(2024, 5, 3)),
+          Elemento('$usb/document/v2', 'Vals 2.pdf', tamano: 90000, fecha: DateTime(2026, 1, 20)),
+          Elemento('$usb/document/c', 'Canción de cuna.pdf', tamano: 1300000, fecha: DateTime(2025, 11, 9)),
+          Elemento('$usb/document/f', 'Foto del himno.jpg', tamano: 3100000, fecha: DateTime(2023, 2, 1)),
+          const Elemento('$usb/document/s', 'Sonatas', carpeta: true),
+        ];
+}
+
+Finder casilla(String nombre) =>
+    find.descendant(of: find.ancestor(of: find.text(nombre), matching: find.byType(InkWell)).first, matching: find.byType(Checkbox));
+
+void main() {
+  setUpAll(() async {
+    if (lib != null) {
+      Pdfrx.pdfiumModulePath = lib;
+      await pdfrxInitialize();
+    }
+    if (Platform.environment['FUENTES'] case final f?) {
+      for (final (n, a) in [('Roboto', 'Roboto-Regular.ttf'), ('MaterialIcons', 'MaterialIcons-Regular.otf')]) {
+        await (FontLoader(n)..addFont(Future.value(ByteData.sublistView(File('$f/$a').readAsBytesSync())))).load();
+      }
+    }
+  });
+
+  List<String> orden(WidgetTester t) {
+    final l = [
+      for (final n in ['Vals 10.pdf', 'Vals 2.pdf', 'Canción de cuna.pdf', 'Foto del himno.jpg', 'Sonatas'])
+        if (find.text(n).evaluate().isNotEmpty) (t.getTopLeft(find.text(n)).dy, n.split('.').first),
+    ]..sort((a, b) => a.$1.compareTo(b.$1));
+    return [for (final x in l) x.$2];
+  }
+
+  for (final (s, nombre) in const [(Size(800, 1232), 'tableta'), (Size(360, 780), 'movil')]) {
+    testWidgets('ordenar por columnas y elegir con casillas: $nombre', (t) async {
+      final a = Ajustes();
+      await poner(t, Carpeta(), a, s);
+      await t.ensureVisible(find.text('Pendrive'));
+      await t.pump();
+      await t.tap(find.text('Pendrive'));
+      await esperar(t);
+      expect(orden(t), ['Sonatas', 'Canción de cuna', 'Foto del himno', 'Vals 2', 'Vals 10']);
+      await t.tap(find.text('Fecha'));
+      await t.pump();
+      expect(orden(t), ['Sonatas', 'Foto del himno', 'Vals 10', 'Canción de cuna', 'Vals 2']);
+      await t.tap(find.text('Fecha'));
+      await t.pump();
+      expect(orden(t), ['Sonatas', 'Vals 2', 'Canción de cuna', 'Vals 10', 'Foto del himno']);
+      await t.tap(find.text('Tamaño'));
+      await t.pump();
+      expect(orden(t), ['Sonatas', 'Vals 2', 'Vals 10', 'Canción de cuna', 'Foto del himno']);
+      await t.tap(find.text('PDF').first);
+      await t.pump();
+      expect(orden(t), ['Sonatas', 'Vals 2', 'Vals 10', 'Canción de cuna']);
+      await t.tap(find.byTooltip('Elegir todas'));
+      await t.pump();
+      expect(find.textContaining('3 elegidas'), findsOneWidget);
+      await t.tap(casilla('Vals 10.pdf'));
+      await t.pump();
+      expect(find.textContaining('2 elegidas'), findsOneWidget);
+      // Lo elegido se conserva al entrar en otra carpeta.
+      await t.tap(find.text('Sonatas'));
+      await esperar(t);
+      await t.longPress(find.text('Sonata.pdf'));
+      await t.pump();
+      expect(find.textContaining('3 elegidas'), findsOneWidget);
+      await t.binding.handlePopRoute();
+      await esperar(t);
+      await foto(t, 'c-carpeta-$nombre');
+      expect(t.takeException(), isNull);
+      await t.tap(find.text('Añadir a una colección'));
+      await esperar(t);
+      await t.enterText(find.byType(TextField).last, 'Concierto de Navidad');
+      await t.pump();
+      await t.tap(find.text('Crear'));
+      await esperar(t);
+      final c = a.colecciones.single;
+      expect(c.piezas.map((p) => p.partitura.nombre), ['Vals 2.pdf', 'Canción de cuna.pdf', 'Sonata.pdf']);
+      expect(c.piezas.last.partitura.sub, ['Sonatas']);
+      expect(find.textContaining('Añadidas 3 partituras a «Concierto de Navidad»'), findsOneWidget);
+      expect(find.textContaining('elegidas'), findsNothing);
+      await t.binding.handlePopRoute();
+      await esperar(t);
+      await foto(t, 'c-inicio-$nombre');
+    });
+  }
+
+  testWidgets('colección: repetir, nota, mover, quitar y tocar seguida', skip: lib == null, (t) async {
+    final a = Ajustes()
+      ..anotarUbicacion(const Ubicacion(usb, 'Tarjeta o USB › Partituras', carpeta: true))
+      ..colecciones.add(Coleccion('Ensayo', [
+        for (final (i, n) in ['Uno.pdf', 'Dos.pdf', 'Tres.pdf'].indexed) Pieza(Reciente(['$usb/document/$i'], n)),
+      ]));
+    final f = Carpeta();
+    await poner(t, f, a, const Size(800, 1232));
+    await t.tap(find.text('Ensayo'));
+    await esperar(t);
+    final c = a.colecciones.single;
+    List<String> nombres() => [for (final p in c.piezas) p.partitura.nombre.split('.').first];
+    await t.tap(find.byTooltip('Opciones de la pieza 1'));
+    await esperar(t);
+    await t.tap(find.text('Repetir esta pieza'));
+    await esperar(t);
+    expect(nombres(), ['Uno', 'Uno', 'Dos', 'Tres']);
+    // La repetida, al final, como bis.
+    final asa = find.byIcon(Icons.drag_handle);
+    final g = await t.startGesture(t.getCenter(asa.at(1)));
+    for (var i = 0; i < 12; i++) {
+      await g.moveBy(const Offset(0, 14));
+      await t.pump(const Duration(milliseconds: 30));
+    }
+    await g.up();
+    await esperar(t);
+    expect(nombres(), ['Uno', 'Dos', 'Tres', 'Uno']);
+    await t.tap(find.byTooltip('Opciones de la pieza 4'));
+    await esperar(t);
+    await t.tap(find.text('Poner una nota'));
+    await esperar(t);
+    await t.enterText(find.byType(TextField), 'Bis');
+    await t.pump();
+    await t.tap(find.text('Aceptar'));
+    await esperar(t);
+    expect(c.piezas.last.nota, 'Bis');
+    // Añadir de una carpeta conocida: allí un toque elige.
+    await t.tap(find.byTooltip('Añadir partituras'));
+    await esperar(t);
+    await t.tap(find.text('Tarjeta o USB › Partituras').last);
+    await esperar(t);
+    await t.tap(find.text('Vals 2.pdf'));
+    await t.pump();
+    await foto(t, 'c-anadir');
+    await t.tap(find.text('Añadir'));
+    await esperar(t);
+    expect(nombres(), ['Uno', 'Dos', 'Tres', 'Uno', 'Vals 2']);
+    await foto(t, 'c-coleccion');
+    // Quitar pregunta antes.
+    await t.tap(casilla('Dos.pdf'));
+    await t.tap(casilla('Tres.pdf'));
+    await t.pump();
+    await t.tap(find.text('Quitar'));
+    await esperar(t);
+    await t.tap(find.text('Quitar').last);
+    await esperar(t);
+    expect(nombres(), ['Uno', 'Uno', 'Vals 2']);
+    // Seguida: tras la última página, la pieza siguiente; hacia atrás, el final de la anterior.
+    await t.tap(find.text('Tocar desde el principio'));
+    await hastaVer(t, find.byType(Visor));
+    VisorState v() => t.state<VisorState>(find.byType(Visor).last);
+    expect(v().widget.titulo, '1 de 3. Uno.pdf');
+    await foto(t, 'c-tocar');
+    for (var i = 0; i < 4; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.pageDown);
+      await esperar(t);
+    }
+    for (var i = 0; i < 8 && v().widget.titulo != '2 de 3. Uno.pdf · Bis'; i++) {
+      await esperar(t);
+    }
+    expect((v().widget.titulo, v().pagina), ('2 de 3. Uno.pdf · Bis', 0));
+    await t.sendKeyEvent(LogicalKeyboardKey.pageUp);
+    for (var i = 0; i < 8 && v().widget.titulo != '1 de 3. Uno.pdf'; i++) {
+      await esperar(t);
+    }
+    await esperar(t);
+    expect((v().widget.titulo, v().pagina), ('1 de 3. Uno.pdf', 3));
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await esperar(t);
+    expect(find.text('Tocar desde el principio'), findsOneWidget);
+    // Eliminar la lista no toca los archivos.
+    await t.tap(find.byTooltip('Más opciones'));
+    await esperar(t);
+    await t.tap(find.text('Eliminar la colección'));
+    await esperar(t);
+    await t.tap(find.text('Eliminar'));
+    await esperar(t);
+    expect(a.colecciones, isEmpty);
+    expect(find.text('Colecciones'), findsOneWidget);
+  });
+
+  testWidgets('se guardan y se vuelven a leer', (t) async {
+    await t.runAsync(() async {
+      final d = Directory.systemTemp.createTempSync('atril');
+      addTearDown(() => d.deleteSync(recursive: true));
+      final f = File('${d.path}/ajustes.json');
+      final a = await Ajustes.cargar(f)
+        ..colecciones.add(Coleccion('Misa', [Pieza(Reciente(['x/1'], 'Kyrie.pdf', sub: ['Misas']), nota: 'En re')]))
+        ..ordenarPor(Columna.fecha)
+        ..ordenarPor(Columna.fecha)
+        ..papel = Papel.noche
+        ..seguir = true;
+      await a.guardar();
+      final b = await Ajustes.cargar(f);
+      expect(b.colecciones.single.json, a.colecciones.single.json);
+      expect((b.orden, b.alReves, b.papel, b.seguir), (Columna.fecha, true, Papel.noche, true));
+      // El permiso de lo que está en una colección no se devuelve.
+      expect(b.usa('x/1'), isTrue);
+    });
+  });
+}

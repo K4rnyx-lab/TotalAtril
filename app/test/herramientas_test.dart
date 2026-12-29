@@ -35,7 +35,12 @@ Future<VisorState> abrir(WidgetTester t, Size s, Ajustes a) async {
   await t.pumpWidget(RepaintBoundary(
       child: MaterialApp(debugShowCheckedModeBanner: false, home: Visor(inicial: doc, ajustes: a, key: UniqueKey()))));
   await esperar(t);
-  return t.state<VisorState>(find.byType(Visor));
+  final v = t.state<VisorState>(find.byType(Visor));
+  // La primera página puede tardar si el ordenador está ocupado.
+  for (var i = 0; i < 20 && v.lienzo.imagen == null; i++) {
+    await esperar(t);
+  }
+  return v;
 }
 
 Future<void> foto(WidgetTester t, String n) async {
@@ -343,16 +348,21 @@ void main() {
     await t.tap(find.byTooltip('Fosforito'));
     await t.pump();
     await arrastrar(t, const Offset(150, 520), const Offset(600, 540));
-    Future<Color> pixel() async {
+    /// La claridad del papel: la de en medio de un trozo, porque en él hay también líneas.
+    Future<double> papel() async {
       final b = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
       return (await t.runAsync(() async {
         final d = (await (await b.toImage()).toByteData(format: ui.ImageByteFormat.rawRgba))!;
-        final i = (1100 * 800 + 20) * 4;
-        return Color.fromARGB(255, d.getUint8(i), d.getUint8(i + 1), d.getUint8(i + 2));
+        final l = [
+          for (var y = 1090; y < 1130; y++)
+            for (var x = 300; x < 340; x++)
+              Color(0xff000000 | d.getUint32((y * 800 + x) * 4) >> 8).computeLuminance(),
+        ]..sort();
+        return l[l.length ~/ 2];
       }))!;
     }
 
-    expect((await pixel()).computeLuminance(), greaterThan(0.95));
+    expect(await papel(), greaterThan(0.95));
     for (final (n, p) in [('Noche', Papel.noche), ('Sepia', Papel.sepia)]) {
       await t.tap(find.byTooltip('Vista'));
       await t.pump();
@@ -362,7 +372,7 @@ void main() {
       await t.pump();
       expect(a.papel, p);
       await foto(t, 'v-$n');
-      final l = (await pixel()).computeLuminance();
+      final l = await papel();
       expect(l, p == Papel.noche ? lessThan(0.03) : inInclusiveRange(0.7, 0.9));
     }
     a.papel = Papel.noche;

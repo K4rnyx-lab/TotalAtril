@@ -97,6 +97,27 @@ void main() {
         closeTo(0.128, 0.008));
   });
 
+  test('arriba y abajo manda lo escrito, aunque sea pequeño y esté lejos del pentagrama', () {
+    const l = [(140, 900, 300), (140, 900, 600), (140, 900, 900)];
+    for (final (r, arriba) in const [
+      (Rect.fromLTRB(500, 240, 512, 250), true), // una nota aguda
+      (Rect.fromLTRB(500, 80, 540, 95), true), // un signo suelto
+      (Rect.fromLTRB(500, 960, 512, 970), false), // una nota grave
+      (Rect.fromLTRB(820, 1290, 870, 1305), false), // «Fine» al pie
+    ]) {
+      final a = analizar(partitura(l, mas: [r]));
+      if (arriba) {
+        expect(a.musica.top, closeTo(r.top / 1400, 0.006), reason: '$r');
+      } else {
+        expect(a.musica.bottom, closeTo(r.bottom / 1400, 0.006), reason: '$r');
+      }
+      expect(a.musica.left, closeTo(0.14, 0.008));
+    }
+    // Lo del margen no se ve, así que tampoco alarga; lo que solo asoma se respeta.
+    expect(analizar(partitura(l, mas: const [Rect.fromLTRB(20, 1300, 60, 1320)])).musica.bottom, lessThan(0.75));
+    expect(analizar(partitura(l, mas: const [Rect.fromLTRB(800, 150, 915, 170)])).musica.right, closeTo(0.915, 0.008));
+  });
+
   test('a lo ancho, y sin dejar fuera lo anotado', () {
     Encaje f(Rect? anotado) => encajar(
           pagina: const Size(600, 800),

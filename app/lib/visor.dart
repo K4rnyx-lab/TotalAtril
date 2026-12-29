@@ -27,7 +27,7 @@ import 'vista.dart';
 enum Dedo { automatico, escribe, mueve }
 
 class Visor extends StatefulWidget {
-  const Visor({super.key, required this.inicial, this.sesion, this.ajustes, this.pagina = 0, this.vista = const VistaPartitura(), this.alCambiarPagina, this.alCambiarVista, this.abrirOtra});
+  const Visor({super.key, required this.inicial, this.sesion, this.ajustes, this.pagina = 0, this.vista = const VistaPartitura(), this.alCambiarPagina, this.alCambiarVista, this.abrirOtra, this.porElFinal = false, this.titulo, this.otraPieza});
 
   /// Documento ya abierto. El visor lo cierra al salir.
   final Documento inicial;
@@ -50,6 +50,13 @@ class Visor extends StatefulWidget {
 
   /// Elegir otra partitura sin volver a Inicio (cambia este visor por otro).
   final Future<void> Function()? abrirOtra;
+
+  /// Se llega desde la pieza siguiente: se empieza por la última página.
+  final bool porElFinal;
+
+  /// En una colección: el puesto y el nombre, y cómo ir a la pieza de al lado (null si no hay).
+  final String? titulo;
+  final Future<void> Function()? Function(int d)? otraPieza;
 
   @override
   State<Visor> createState() => VisorState();
@@ -180,7 +187,11 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     _bajada = AnimationController(vsync: this, duration: const Duration(milliseconds: 260))
       ..addListener(() => _bajar(ui.lerpDouble(_bajaDe, _bajaA, Curves.easeInOut.transform(_bajada.value))!));
     SchedulerBinding.instance.addTimingsCallback(_tiempos);
-    _poner(widget.inicial, widget.pagina);
+    _alFinal = widget.porElFinal;
+    _poner(widget.inicial, widget.porElFinal ? 1 << 30 : widget.pagina);
+    if (widget.titulo case final t?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _avisoCorto(t) : null);
+    }
   }
 
   @override
@@ -214,6 +225,14 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     final otra = widget.abrirOtra;
     if (otra != null && await _puedeSalir('Abrir otra')) await otra();
   }
+
+  void _avisoCorto(String t) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+        content: Text(t, textAlign: TextAlign.center),
+        duration: const Duration(milliseconds: 1800),
+        behavior: SnackBarBehavior.floating,
+        width: math.min(420, MediaQuery.sizeOf(context).width - 32)));
 
   Future<bool> _puedeSalir(String si) async {
     _terminarTexto();
@@ -311,7 +330,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     setState(() {
       f();
       if (_quiereMitades) {
-        if (mitad == 0) mitad = 1;
+        if (mitad == 0) mitad = _alFinal ? 2 : 1;
       } else {
         mitad = 0;
       }
@@ -442,6 +461,22 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     _pasarPagina(d);
   }
 
+  bool _yendo = false;
+
+  /// En una colección, tras la última página viene la pieza siguiente.
+  Future<void> _otraPieza(int d) async {
+    final otra = widget.otraPieza;
+    if (otra == null || _yendo) return;
+    final ir = otra(d);
+    if (ir == null) return _avisoCorto(d > 0 ? 'Fin de la colección' : 'Es la primera de la colección');
+    _yendo = true;
+    try {
+      if (await _puedeSalir('Seguir')) await ir();
+    } finally {
+      _yendo = false;
+    }
+  }
+
   /// La página se ve a lo ancho y sigue por debajo de la pantalla.
   bool get _aLoLargo =>
       modo == ModoVista.ancho && lienzo.encaje != null && lienzo.encaje!.destino.height > _pantalla.height + 1;
@@ -488,7 +523,10 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
 
   void _pasarPagina(int d) {
     final s = _paso(d);
-    if (s == null) return;
+    if (s == null) {
+      unawaited(_otraPieza(d));
+      return;
+    }
     _terminarTexto();
     // Al pasar deprisa se salta lo que quede de la animación.
     if (_giro != null) _quitarGiro();
@@ -1428,7 +1466,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
         visualDensity: VisualDensity.compact,
         padding: EdgeInsets.zero,
         constraints: const BoxConstraints.tightFor(width: 39, height: 40),
-        style: activo ? IconButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.primaryContainer) : null,
+        style: activo ? IconButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.secondaryContainer) : null,
       );
 
   void _alternarMenu(_Menu m) => setState(() => _menu = _menu == m ? null : m);

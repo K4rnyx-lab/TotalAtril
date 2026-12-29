@@ -310,26 +310,22 @@ List<_Penta> _pentagramas(Uint8List negro, int w, int h) {
     if (_largo(col, w, j - y, conMusica: pentas.isNotEmpty) case (final a, final b)) renglones.add((a, b, y, j));
     y = j - 1;
   }
-  for (final (a, b, y, j) in renglones) {
-    final largo = b - a;
-    if (pentas.isEmpty || largo > w * 0.25) {
+  for (final (a, b, _, _) in renglones) {
+    if (pentas.isEmpty || b - a > w * 0.25) {
       izq = math.min(izq, a);
       der = math.max(der, b);
     }
-    // El número de página suelto arriba o abajo no gasta sitio.
-    if (largo < w * 0.1 && (y > h * 0.88 || j < h * 0.1) && _suelto(renglones, deMusica, y, j, h)) continue;
+  }
+  // Arriba y abajo manda cualquier cosa escrita: notas, signos o letra. Si asoma un poco por un lado, no se corta.
+  final asoma = w * 0.03, i0 = izq, d0 = der;
+  for (final (a, b, y, j) in renglones) {
+    if (b <= i0 || a >= d0) continue; // en el margen, fuera de lo que se ve
+    if (i0 - a <= asoma) izq = math.min(izq, a);
+    if (b - d0 <= asoma) der = math.max(der, b);
     if (arriba < 0 || y < arriba) arriba = y;
     abajo = math.max(abajo, j);
   }
   return (izq, der, math.max(arriba, 0), abajo);
-}
-
-bool _suelto(List<(int, int, int, int)> l, Uint8List deMusica, int y, int j, int h) {
-  final d = (h * 0.015).round();
-  for (var k = math.max(0, y - d); k < math.min(h, j + d); k++) {
-    if (deMusica[k] != 0) return false;
-  }
-  return !l.any((r) => r.$3 != y && r.$3 < j + d && r.$4 > y - d);
 }
 
 /// Dónde empieza y acaba un renglón, sin las motas ni lo suelto del margen.
@@ -350,9 +346,10 @@ bool _suelto(List<(int, int, int, int)> l, Uint8List deMusica, int y, int j, int
     }
     x = j;
   }
+  bool esMota((int, int) r) => r.$2 - r.$1 < mota && alto < mota * 2;
   bool sobra((int, int) r, int d) {
     final n = r.$2 - r.$1;
-    return n < mota && alto < mota * 2 || n < mota / 2 && d > hueco || conMusica && n < w * 0.015 && d > hueco;
+    return esMota(r) || n < mota / 2 && d > hueco || conMusica && n < w * 0.015 && d > hueco;
   }
 
   while (l.length > 1 && sobra(l.first, l[1].$1 - l.first.$2)) {
@@ -361,7 +358,8 @@ bool _suelto(List<(int, int, int, int)> l, Uint8List deMusica, int y, int j, int
   while (l.length > 1 && sobra(l.last, l.last.$1 - l[l.length - 2].$2)) {
     l.removeLast();
   }
-  if (l.isEmpty || l.length == 1 && sobra(l.first, w)) return null;
+  // Sola en su altura, solo se descarta si es una mota: puede ser una nota aguda.
+  if (l.isEmpty || l.length == 1 && esMota(l.first)) return null;
   return (l.first.$1, l.last.$2);
 }
 

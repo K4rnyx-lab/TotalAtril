@@ -2,15 +2,16 @@
 
 Lector de partituras con anotaciones para Android y Windows. Los archivos originales no se modifican nunca.
 
-**Estado: prueba mínima (0.1).** Sirve para comprobar en aparatos reales la fluidez y los lápices. Las anotaciones se
-guardan en una copia PDF con la fecha, en una carpeta aparte.
+**Estado: en pruebas (0.3).** Las anotaciones se guardan en una copia PDF con la fecha, en una carpeta aparte.
 
 - Abre PDF e imágenes (JPG, PNG, WebP, BMP, GIF).
-- Quita los márgenes automáticamente.
-- En vertical muestra la hoja entera; en horizontal, media hoja, cortada entre sistemas, con deformación regulable.
-- Zoom con los dedos, el ratón o el teclado.
-- Pasa página tocando los lados, deslizando, con el teclado o con un pedal Bluetooth.
-- Lápiz, marcador y goma, con presión si el lápiz la da. Panel con lo que detecta de cada lápiz.
+- Quita los márgenes solo: a los lados mandan los pentagramas que más sobresalen o, si es letra, los renglones.
+- Automático, hoja entera, media hoja cortada entre sistemas, o ancho completo. Recuerda el ajuste de cada partitura.
+- Pasa página tocando los lados, deslizando, con el teclado o con un pedal Bluetooth; con o sin animación.
+- Página de día, sepia o de noche.
+- Lápiz, fosforito (también recto), figuras, cajas de texto y goma. Todo se puede mover y cambiar después.
+- Carpetas con columnas para ordenar y casillas para elegir.
+- Colecciones: partituras numeradas y en orden para tocarlas seguidas.
 
 ## Compilar
 

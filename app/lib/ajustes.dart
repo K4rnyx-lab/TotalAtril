@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import 'coleccion.dart';
 import 'utiles.dart';
 import 'vista.dart';
 
@@ -66,6 +67,8 @@ class Ubicacion {
   Map<String, Object?> get json => {'id': id, 'nombre': nombre, 'carpeta': carpeta};
 }
 
+enum Columna { nombre, tipo, tamano, fecha }
+
 /// El color de la página al leer. No cambia el archivo.
 enum Papel {
   blanco('Día'),
@@ -125,6 +128,23 @@ class Ajustes extends ChangeNotifier {
   bool? get abrirAnotada => _abrirAnotada;
   set abrirAnotada(bool? v) {
     _abrirAnotada = v;
+    _cambio();
+  }
+
+  /// Listas de partituras: conciertos, clases… La primera es la última creada.
+  final List<Coleccion> colecciones = [];
+  void coleccionesCambiadas() => _cambio();
+
+  /// Cómo se ordenan las carpetas.
+  Columna _orden = Columna.nombre;
+  bool _alReves = false;
+  Columna get orden => _orden;
+  bool get alReves => _alReves;
+
+  /// Pedir la misma columna otra vez le da la vuelta.
+  void ordenarPor(Columna c) {
+    _alReves = c == _orden && !_alReves;
+    _orden = c;
     _cambio();
   }
 
@@ -214,6 +234,9 @@ class Ajustes extends ChangeNotifier {
     _utiles = Utiles.leer(j['utiles']);
     if (j['abrirAnotada'] case final bool v) _abrirAnotada = v;
     _carpetaOfrecida = j['carpetaOfrecida'] == true;
+    if (j['colecciones'] case final List<dynamic> l) colecciones.addAll(l.map(Coleccion.leer).nonNulls);
+    _orden = Columna.values.asNameMap()[j['orden']] ?? Columna.nombre;
+    _alReves = j['alReves'] == true;
     _papel = Papel.values.asNameMap()[j['papel']] ?? Papel.blanco;
     _seguir = j['seguir'] == true;
     _recordarVista = j['recordarVista'] != false;
@@ -268,6 +291,7 @@ class Ajustes extends ChangeNotifier {
         for (final r in recientes) ...r.ids,
         for (final u in ubicaciones) u.id,
         for (final c in _copias.values) c.id,
+        for (final c in colecciones) for (final p in c.piezas) ...p.partitura.ids,
         ?_anotadas?.id,
       ].any((x) => x == id || x.startsWith('$id/'));
 
@@ -307,6 +331,9 @@ class Ajustes extends ChangeNotifier {
       'utiles': _utiles.json,
       'abrirAnotada': ?_abrirAnotada,
       'carpetaOfrecida': _carpetaOfrecida,
+      'colecciones': [for (final c in colecciones) c.json],
+      'orden': _orden.name,
+      'alReves': _alReves,
       'papel': _papel.name,
       'seguir': _seguir,
       'recordarVista': _recordarVista,

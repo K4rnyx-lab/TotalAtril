@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import 'ajustes.dart';
 import 'archivos.dart';
+import 'coleccion.dart';
 import 'dibujo.dart';
 import 'documento.dart';
 import 'recuperacion.dart';
@@ -35,8 +36,32 @@ class Abridor {
     }
   }
 
+  /// Una carpeta nueva para recorrer. Queda en las ubicaciones. null si se cancela.
+  Future<Elemento?> elegirCarpeta(NavigatorState nav, {Unidad? unidad}) async {
+    final c = await archivos.elegirCarpeta(unidad: unidad);
+    if (c == null) return null;
+    final lugar = lugarDe(c.id);
+    // En las nubes el lugar no dice qué carpeta es.
+    final nombre = !c.id.startsWith('content:') || lugar.isEmpty
+        ? c.id
+        : lugar.contains('›') || lugar == c.nombre
+            ? lugar
+            : '$lugar › ${c.nombre}';
+    for (final u in ajustes.anotarUbicacion(Ubicacion(c.id, nombre, carpeta: true))) {
+      unawaited(soltar(u.id));
+    }
+    return c;
+  }
+
+  /// Una pieza de una colección. Al acabarla se pasa a la siguiente.
+  Future<void> abrirColeccion(NavigatorState nav, EnColeccion en, {bool cambiar = false, bool porElFinal = false}) {
+    final p = en.pieza.partitura;
+    return abrir(nav, Reciente(p.ids, p.nombre, sub: p.sub), cambiar: cambiar, en: en, porElFinal: porElFinal);
+  }
+
   /// [cambiar]: ocupa el sitio del visor que ya está abierto.
-  Future<void> abrir(NavigatorState nav, Reciente r, {bool cambiar = false, Pendiente? pendiente}) async {
+  Future<void> abrir(NavigatorState nav, Reciente r, 
+      {bool cambiar = false, Pendiente? pendiente, EnColeccion? en, bool porElFinal = false}) async {
     if (_ocupado) return;
     _ocupado = true;
     try {
@@ -47,7 +72,8 @@ class Abridor {
           // Es la propia copia: se abre sin más.
         } else if (await archivos.existe(c.id)) {
           if (!nav.mounted) return;
-          final seguir = ajustes.abrirAnotada ?? await _cual(nav, c);
+          // En mitad de un concierto no se pregunta: la anotada.
+          final seguir = ajustes.abrirAnotada ?? (en != null ? true : await _cual(nav, c));
           if (seguir == null) return;
           if (seguir) copia = c;
         } else {
@@ -68,7 +94,7 @@ class Abridor {
       for (final id in [for (final f in fuera) ...f.ids, for (final u in sobran) u.id]) {
         unawaited(soltar(id));
       }
-      _mostrar(nav, s.documento, queda, cambiar, s, recuperada: pendiente != null);
+      _mostrar(nav, s.documento, queda, cambiar, s, recuperada: pendiente != null, en: en, porElFinal: porElFinal);
     } catch (e) {
       _aviso(nav, 'No se ha podido abrir «${r.nombre}»', e);
     } finally {
@@ -152,7 +178,8 @@ class Abridor {
     }
   }
 
-  void _mostrar(NavigatorState nav, Documento doc, Reciente? r, bool cambiar, Sesion? sesion, {bool recuperada = false}) {
+  void _mostrar(NavigatorState nav, Documento doc, Reciente? r, bool cambiar, Sesion? sesion, 
+      {bool recuperada = false, EnColeccion? en, bool porElFinal = false}) {
     if (!nav.mounted) return sesion == null ? doc.cerrar() : sesion.cerrar();
     final ruta = MaterialPageRoute<void>(
       builder: (_) => Visor(
@@ -160,7 +187,15 @@ class Abridor {
         sesion: sesion,
         ajustes: ajustes,
         // Lo que se cortó a medias, por donde iba.
-        pagina: ajustes.seguir || recuperada ? r?.pagina ?? 0 : 0,
+        pagina: en == null && ajustes.seguir || recuperada ? r?.pagina ?? 0 : 0,
+        porElFinal: porElFinal,
+        titulo: en?.titulo,
+        otraPieza: en == null
+            ? null
+            : (d) => switch (en.mover(d)) {
+                  final x? => () => abrirColeccion(nav, x, cambiar: true, porElFinal: d < 0),
+                  _ => null,
+                },
         vista: ajustes.vistaDe(r),
         alCambiarVista: r == null ? null : (v) => ajustes.ponerVista(r, v),
         alCambiarPagina: r == null ? null : (p, n) => ajustes.pagina(r, p, n),
