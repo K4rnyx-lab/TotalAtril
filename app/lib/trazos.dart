@@ -1,9 +1,25 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
-/// Un trazo, en puntos de la página: así no se descoloca al cambiar de vista, zoom o deformación.
+import 'figuras.dart';
+
+/// Una anotación (a mano, figura o texto), en puntos de la página: así no se descoloca al cambiar de vista, zoom o deformación.
 class Trazo {
-  Trazo({required this.pagina, required this.color, required this.grosor, this.marcador = false, String? id})
+  Trazo({
+    required this.pagina,
+    required this.color,
+    required this.grosor,
+    this.marcador = false,
+    this.forma,
+    this.relleno,
+    this.texto,
+    this.fuente = 'normal',
+    this.negrita = false,
+    this.cursiva = false,
+    this.ancho = 0,
+    this.alto = 0,
+    String? id,
+  })
       : id = id ?? '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}${_azar.nextInt(1 << 20).toRadixString(36)}';
 
   static final _azar = math.Random();
@@ -13,13 +29,75 @@ class Trazo {
   final int pagina;
   final Color color;
 
-  /// En puntos de la página.
+  /// En puntos de la página. En un texto, el tamaño de la letra.
   final double grosor;
   final bool marcador;
+
+  /// Si es una figura. Entonces los puntos son las dos esquinas, o los dos extremos.
+  final Forma? forma;
+  final Color? relleno;
+
+  /// Si es una caja de texto. Entonces hay un solo punto: su esquina de arriba a la izquierda.
+  final String? texto;
+  final String fuente;
+  final bool negrita, cursiva;
+  final double ancho, alto;
   final List<Offset> puntos = [];
 
   /// Entre 0 y 1; siempre 0,5 si el lápiz no da presión.
   final List<double> presiones = [];
+
+  /// Otra con algo cambiado; sin [id], cuenta como nueva.
+  Trazo copia({
+    Color? color,
+    double? grosor,
+    Forma? forma,
+    Color? relleno,
+    bool sinRelleno = false,
+    String? texto,
+    String? fuente,
+    bool? negrita,
+    bool? cursiva,
+    double? ancho,
+    double? alto,
+    Offset Function(Offset)? mover,
+    String? id,
+  }) {
+    final t = Trazo(
+      pagina: pagina,
+      color: color ?? this.color,
+      grosor: grosor ?? this.grosor,
+      marcador: marcador,
+      forma: forma ?? this.forma,
+      relleno: sinRelleno ? null : relleno ?? this.relleno,
+      texto: texto ?? this.texto,
+      fuente: fuente ?? this.fuente,
+      negrita: negrita ?? this.negrita,
+      cursiva: cursiva ?? this.cursiva,
+      ancho: ancho ?? this.ancho,
+      alto: alto ?? this.alto,
+      id: id,
+    );
+    for (var i = 0; i < puntos.length; i++) {
+      t.anadir(mover == null ? puntos[i] : mover(puntos[i]), presiones[i]);
+    }
+    return t;
+  }
+
+  /// Una recta: se cambia por sus dos extremos.
+  bool get esRecta => forma?.esLinea ?? (texto == null && puntos.length == 2);
+
+  /// Lo que ocupa, sin contar el grosor.
+  Rect get limites {
+    if (texto != null) return puntos.first & Size(ancho, alto);
+    var r = Rect.fromPoints(puntos.first, puntos.last);
+    for (final p in puntos) {
+      r = Rect.fromLTRB(math.min(r.left, p.dx), math.min(r.top, p.dy), math.max(r.right, p.dx), math.max(r.bottom, p.dy));
+    }
+    return r;
+  }
+
+  List<Camino> get contornos => contorno(forma!, puntos.first, puntos.last, grosor);
 
   void anadir(Offset p, double presion) {
     puntos.add(p);
@@ -41,6 +119,16 @@ class Trazo {
       'c': color.toARGB32(),
       'g': (grosor * escala * 1000).round() / 1000,
       if (marcador) 'm': 1,
+      if (forma case final f?) 'f': f.name,
+      if (relleno case final r?) 'r': r.toARGB32(),
+      if (texto case final t?) ...{
+        't': t,
+        'l': fuente,
+        if (negrita) 'b': 1,
+        if (cursiva) 'k': 1,
+        'w': r(ancho * escala),
+        'h': r(alto * escala),
+      },
       'p': [
         for (var i = 0; i < puntos.length; i++) ...[r(puntos[i].dx * escala), r(puntos[i].dy * escala), r(presiones[i])],
       ],
@@ -51,7 +139,25 @@ class Trazo {
   static Trazo? leer(Object? j, {int? pagina}) {
     if (j case {'i': final String i, 'n': final int n, 'c': final int c, 'g': final num g, 'p': final List<dynamic> p}
         when p.length >= 3 && p.length % 3 == 0 && p.every((x) => x is num)) {
-      final t = Trazo(pagina: pagina ?? n, color: Color(c), grosor: g.toDouble(), marcador: j['m'] == 1, id: i);
+      // Una figura de una versión más nueva: no se toca.
+      final forma = j['f'] == null ? null : Forma.values.asNameMap()[j['f']];
+      if (j['f'] != null && (forma == null || p.length != 6)) return null;
+      double num0(Object? x) => x is num ? x.toDouble() : 0;
+      final t = Trazo(
+        pagina: pagina ?? n,
+        color: Color(c),
+        grosor: g.toDouble(),
+        marcador: j['m'] == 1,
+        forma: forma,
+        relleno: j['r'] is int ? Color(j['r'] as int) : null,
+        texto: j['t'] is String ? j['t'] as String : null,
+        fuente: j['l'] is String ? j['l'] as String : 'normal',
+        negrita: j['b'] == 1,
+        cursiva: j['k'] == 1,
+        ancho: num0(j['w']),
+        alto: num0(j['h']),
+        id: i,
+      );
       double v(int k) => (p[k] as num).toDouble();
       for (var k = 0; k < p.length; k += 3) {
         t.anadir(Offset(v(k), v(k + 1)), v(k + 2));
@@ -65,6 +171,19 @@ class Trazo {
   bool toca(Offset p, double radio, double ex, double ey) {
     Offset e(Offset o) => Offset(o.dx * ex, o.dy * ey);
     final q = e(p);
+    if (texto != null) return Rect.fromPoints(e(limites.topLeft), e(limites.bottomRight)).inflate(radio / 2).contains(q);
+    if (forma != null) {
+      for (final c in contornos) {
+        final l = c.puntos;
+        if (relleno != null && c.cerrado && (Path()..addPolygon(l, true)).contains(p)) return true;
+        if (_cerca(l, e, q, radio)) return true;
+      }
+      return false;
+    }
+    return _cerca(puntos, e, q, radio);
+  }
+
+  static bool _cerca(List<Offset> puntos, Offset Function(Offset) e, Offset q, double radio) {
     for (var i = 0; i < puntos.length; i++) {
       final a = e(puntos[i]), b = e(puntos[i + 1 < puntos.length ? i + 1 : i]);
       final ab = b - a, l2 = ab.distanceSquared;
@@ -106,6 +225,8 @@ class Anotaciones {
   void quitar(List<Trazo> l) {
     if (l.isNotEmpty) _hacer(_Accion([], l));
   }
+
+  void cambiar(Trazo viejo, Trazo nuevo) => _hacer(_Accion([nuevo], [viejo]));
 
   /// Repite un cambio leído del archivo de recuperación.
   void repetir(List<Trazo> puestos, Set<String> quitados) {

@@ -18,6 +18,18 @@ Future<void> main() async {
     yield LicenseEntryWithLineBreaks(
         ['Fluent Emoji (iconos)'], await rootBundle.loadString('assets/emoji/LICENSE-fluentui-emoji'));
   });
+  LicenseRegistry.addLicense(() async* {
+    for (final (n, f) in const [
+      ('Roboto y Roboto Condensed', 'Roboto-LICENSE'),
+      ('Tinos', 'Tinos-OFL'),
+      ('Comic Neue', 'ComicNeue-OFL'),
+      ('Courier Prime', 'CourierPrime-OFL'),
+      ('Caveat', 'Caveat-OFL'),
+      ('DejaVu Sans', 'DejaVu-LICENSE'),
+    ]) {
+      yield LicenseEntryWithLineBreaks(['$n (fuente)'], await rootBundle.loadString('assets/fuentes/$f.txt'));
+    }
+  });
   final carpeta = await getApplicationSupportDirectory();
   final ajustes = await Ajustes.cargar(File('${carpeta.path}${Platform.pathSeparator}ajustes.json'));
   runApp(TotalAtril(

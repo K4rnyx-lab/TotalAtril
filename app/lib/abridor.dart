@@ -158,6 +158,7 @@ class Abridor {
       builder: (_) => Visor(
         inicial: doc,
         sesion: sesion,
+        ajustes: ajustes,
         pagina: r?.pagina ?? 0,
         alCambiarPagina: r == null ? null : (p, n) => ajustes.pagina(r, p, n),
         abrirOtra: () => elegir(nav, cambiar: true),

@@ -4,11 +4,15 @@ import 'dart:ffi' hide Size;
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' show Offset, Size;
 
 import 'package:ffi/ffi.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdfrx/pdfrx.dart';
 
+import 'figuras.dart';
+import 'letra.dart';
 import 'trazos.dart';
 
 /// Cola para PDFium, que no admite dos tareas a la vez: ni al dibujar, ni al abrir, ni al guardar.
@@ -27,11 +31,19 @@ final colaPdf = Cola();
 
 /// Escribe en [salida] el PDF [base] con [trazos] como anotaciones estándar de tinta. [base] no se toca.
 /// [tamanos]: el de cada página en el que están medidos los trazos.
-Future<void> escribirNotas(String base, String salida, List<Trazo> trazos, List<Size> tamanos) {
+Future<void> escribirNotas(String base, String salida, List<Trazo> trazos, List<Size> tamanos) async {
   final lib = Pdfrx.pdfiumModulePath;
-  final datos = [for (final t in trazos) jsonEncode(t.json())];
+  final datos = [
+    for (final t in trazos) (jsonEncode(t.json()), t.texto == null ? const <Renglon>[] : renglones(t)),
+  ];
+  final letras = <String, Uint8List>{};
+  for (final (_, l) in datos) {
+    for (final r in l) {
+      letras[r.$2] ??= Uint8List.sublistView(await rootBundle.load(r.$2));
+    }
+  }
   final t = [for (final s in tamanos) (s.width, s.height)];
-  return colaPdf.hacer(() => Isolate.run(() => _Pdfium(lib).escribir(base, salida, datos, t)));
+  await colaPdf.hacer(() => Isolate.run(() => _Pdfium(lib).escribir(base, salida, datos, t, letras)));
 }
 
 /// Los trazos de TotalAtril que hay en [ruta]. Si hay, deja en [limpio] el PDF sin ellos (y con las anotaciones de otros
@@ -42,6 +54,9 @@ Future<List<Trazo>?> leerNotas(String ruta, String limpio) async {
   if (l == null) return null;
   return [for (final (n, s) in l) ?Trazo.leer(jsonDecode(s), pagina: n)];
 }
+
+/// Texto, archivo de la fuente y sitio, en puntos de la página desde la esquina de la caja.
+typedef Renglon = (String, String, double, double);
 
 const _clave = 'TotalAtril';
 
@@ -157,6 +172,19 @@ class _Pdfium {
   late final _union = _l.lookupFunction<Int Function(_P, Int), int Function(_P, int)>('FPDFPageObj_SetLineJoin');
   late final _mezcla =
       _l.lookupFunction<Void Function(_P, Pointer<Utf8>), void Function(_P, Pointer<Utf8>)>('FPDFPageObj_SetBlendMode');
+  late final _ir = _l.lookupFunction<Int Function(_P, Float, Float), int Function(_P, double, double)>('FPDFPath_MoveTo');
+  late final _juntar = _l.lookupFunction<Int Function(_P), int Function(_P)>('FPDFPath_Close');
+  late final _colorDentro = _l.lookupFunction<Int Function(_P, UnsignedInt, UnsignedInt, UnsignedInt, UnsignedInt),
+      int Function(_P, int, int, int, int)>('FPDFPageObj_SetFillColor');
+  late final _letra = _l.lookupFunction<_P Function(_P, Pointer<Uint8>, Uint32, Int, Int),
+      _P Function(_P, Pointer<Uint8>, int, int, int)>('FPDFText_LoadFont');
+  late final _soltarLetra = _l.lookupFunction<Void Function(_P), void Function(_P)>('FPDFFont_Close');
+  late final _objetoTexto =
+      _l.lookupFunction<_P Function(_P, _P, Float), _P Function(_P, _P, double)>('FPDFPageObj_CreateTextObj');
+  late final _ponerTexto =
+      _l.lookupFunction<Int Function(_P, Pointer<Utf16>), int Function(_P, Pointer<Utf16>)>('FPDFText_SetText');
+  late final _colocar = _l.lookupFunction<Void Function(_P, Double, Double, Double, Double, Double, Double),
+      void Function(_P, double, double, double, double, double, double)>('FPDFPageObj_Transform');
   late final _guardar = _l.lookupFunction<Int Function(_P, Pointer<_Escritor>, UnsignedLong),
       int Function(_P, Pointer<_Escritor>, int)>('FPDF_SaveAsCopy');
 
@@ -194,13 +222,23 @@ class _Pdfium {
     if (r == 0) throw StateError('No se ha podido guardar una anotación ($que).');
   }
 
-  void escribir(String base, String salida, List<String> datos, List<(double, double)> tamanos) {
-    final porPagina = <int, List<Trazo>>{};
-    for (final s in datos) {
+  void escribir(String base, String salida, List<(String, List<Renglon>)> datos, List<(double, double)> tamanos,
+      Map<String, Uint8List> letras) {
+    final porPagina = <int, List<(Trazo, List<Renglon>)>>{};
+    for (final (s, r) in datos) {
       final t = Trazo.leer(jsonDecode(s))!;
-      (porPagina[t.pagina] ??= []).add(t);
+      (porPagina[t.pagina] ??= []).add((t, r));
     }
     final hojas = _conDocumento(base, (doc) {
+      final cargadas = {
+        for (final MapEntry(:key, :value) in letras.entries)
+          key: using((a) {
+            final m = a<Uint8>(value.length)..asTypedList(value.length).setAll(0, value);
+            final f = _letra(doc, m, value.length, 2, 1); // TrueType, con todas sus letras
+            if (f == nullptr) _bien(0, 'fuente');
+            return f;
+          }),
+      };
       for (final MapEntry(key: n, value: l) in porPagina.entries) {
         _conPagina(doc, n, (p) => using((a) {
               // Del tamaño en que se midieron los trazos al sistema del PDF, con su giro y su recorte.
@@ -212,11 +250,12 @@ class _Pdfium {
 
               final (w, h) = tamanos[n];
               final o = esquina(0, 0), ux = (esquina(10000, 0) - o) / w, uy = (esquina(0, 10000) - o) / h;
-              for (final t in l) {
-                _escribirTrazo(a, p, t, (q) => o + ux * q.dx + uy * q.dy, ux.distance, _ancho(p) / w);
+              for (final (t, r) in l) {
+                _escribirTrazo(a, doc, p, t, r, cargadas, o, ux, uy, _ancho(p) / w);
               }
             }));
       }
+      cargadas.values.forEach(_soltarLetra);
       _grabar(doc, salida);
       return _paginas(doc);
     });
@@ -230,16 +269,25 @@ class _Pdfium {
     });
   }
 
-  void _escribirTrazo(Arena a, _P p, Trazo t, Offset Function(Offset) aPdf, double escala, double tamano) {
-    final q = [for (final o in t.puntos) aPdf(o)];
-    final gordo = t.grosor * escala;
-    final nota = _nota(p, 15); // tinta
+  void _escribirTrazo(Arena a, _P doc, _P p, Trazo t, List<Renglon> texto, Map<String, _P> letras, Offset origen,
+      Offset ux, Offset uy, double tamano) {
+    Offset aPdf(Offset q) => origen + ux * q.dx + uy * q.dy;
+    final gordo = t.grosor * ux.distance;
+    final figura = [if (t.forma != null) for (final c in t.contornos) c.pasar(aPdf)];
+    final l = t.limites;
+    final q = t.texto != null
+        ? [aPdf(l.topLeft), aPdf(l.topRight), aPdf(l.bottomLeft), aPdf(l.bottomRight)]
+        : t.forma != null
+            ? [for (final c in figura) ...c.puntos]
+            : [for (final o in t.puntos) aPdf(o)];
+    // Tinta, o sello si es texto: son las dos que admiten llevar dibujo propio.
+    final nota = _nota(p, t.texto == null ? 15 : 13);
     if (nota == nullptr) _bien(0, 'crear');
     try {
       final c = t.color.toARGB32();
       final (al, r, g, b) = (c >> 24 & 255, c >> 16 & 255, c >> 8 & 255, c & 255);
-      _bien(_color(nota, 0, r, g, b, al), 'color');
-      _bien(_borde(nota, 0, 0, t.marcador ? gordo : gordo * Trazo.factor(t.presiones.first)), 'grosor');
+      if (t.texto == null) _bien(_color(nota, 0, r, g, b, al), 'color');
+      if (t.texto == null) _bien(_borde(nota, 0, 0, t.marcador || t.forma != null ? gordo : gordo * Trazo.factor(t.presiones.first)), 'grosor');
       final m = gordo * 1.6 + 1;
       final rect = a<_Rect>();
       rect.ref
@@ -249,14 +297,27 @@ class _Pdfium {
         ..top = q.map((o) => o.dy).reduce(math.max) + m;
       _bien(_rect(nota, rect), 'sitio');
       _avisos(nota, 4); // que también se imprima
-      final puntos = a<_Punto>(q.length);
-      for (var i = 0; i < q.length; i++) {
-        puntos[i]
-          ..x = q[i].dx
-          ..y = q[i].dy;
+      for (final q in t.texto != null ? const <List<Offset>>[] : t.forma == null ? [q] : [for (final c in figura) c.puntos]) {
+        final puntos = a<_Punto>(q.length);
+        for (var i = 0; i < q.length; i++) {
+          puntos[i]
+            ..x = q[i].dx
+            ..y = q[i].dy;
+        }
+        if (_tinta(nota, puntos, q.length) < 0) _bien(0, 'trazo');
       }
-      if (_tinta(nota, puntos, q.length) < 0) _bien(0, 'trazo');
-      if (t.marcador) {
+      if (t.texto != null) {
+        for (final (s, f, x, y) in texto) {
+          final o = _objetoTexto(doc, letras[f]!, t.grosor);
+          _bien(_ponerTexto(o, s.toNativeUtf16(allocator: a)), 'texto');
+          _colorDentro(o, r, g, b, al);
+          final d = aPdf(t.puntos.first + Offset(x, y));
+          _colocar(o, ux.dx, ux.dy, -uy.dx, -uy.dy, d.dx, d.dy);
+          _bien(_anadir(nota, o), 'texto');
+        }
+      } else if (t.forma != null) {
+        _figura(nota, figura, t, gordo, r, g, b, al);
+      } else if (t.marcador) {
         _marcador(a, nota, q, gordo, r, g, b, al);
       } else {
         _bien(_dibujo(nota, 0, _lapiz(t, q, gordo, r, g, b).toNativeUtf16(allocator: a)), 'dibujo');
@@ -324,6 +385,27 @@ class _Pdfium {
     _union(c, 1);
     _mezcla(c, 'Multiply'.toNativeUtf8(allocator: a));
     _bien(_anadir(nota, c), 'marcador');
+  }
+
+  void _figura(_P nota, List<Camino> l, Trazo t, double gordo, int r, int g, int b, int al) {
+    final o = _camino(l.first.inicio.dx, l.first.inicio.dy);
+    for (final c in l) {
+      if (c != l.first) _ir(o, c.inicio.dx, c.inicio.dy);
+      for (final x in c.tramos) {
+        x.length == 1
+            ? _linea(o, x[0].dx, x[0].dy)
+            : _curva(o, x[0].dx, x[0].dy, x[1].dx, x[1].dy, x[2].dx, x[2].dy);
+      }
+      if (c.cerrado) _juntar(o);
+    }
+    final dentro = t.forma!.cerrada ? t.relleno?.toARGB32() : null;
+    _modo(o, dentro == null ? 0 : 1, 1);
+    if (dentro != null) _colorDentro(o, dentro >> 16 & 255, dentro >> 8 & 255, dentro & 255, dentro >> 24 & 255);
+    _colorLinea(o, r, g, b, al);
+    _grosor(o, gordo);
+    _punta(o, 1);
+    _union(o, 1);
+    _bien(_anadir(nota, o), 'figura');
   }
 
   /// Índice y datos de las anotaciones de TotalAtril de una página.

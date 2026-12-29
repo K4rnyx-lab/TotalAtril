@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import 'utiles.dart';
+
 /// Colores principales que se pueden elegir. El primero es el de fábrica.
 const coloresTema = <(String, String, Color)>[
   ('azul', 'Azul', Color(0xff2f6fd0)),
@@ -83,6 +85,11 @@ class Ajustes extends ChangeNotifier {
     _cambio();
   }
 
+  /// Los colores, grosores y demás de las herramientas.
+  Utiles _utiles = Utiles();
+  Utiles get utiles => _utiles;
+  void utilesCambiados() => _cambio();
+
   /// Con una copia anotada: true la abre, false abre el original, null pregunta.
   bool? _abrirAnotada;
   bool? get abrirAnotada => _abrirAnotada;
@@ -142,6 +149,7 @@ class Ajustes extends ChangeNotifier {
     if (coloresTema.any((c) => c.$1 == j['color'])) _color = j['color'] as String;
     if (j['recientes'] case final List<dynamic> l) recientes.addAll(l.map(Reciente.leer).nonNulls);
     _anotadas = Ubicacion.leer(j['anotadas']);
+    _utiles = Utiles.leer(j['utiles']);
     if (j['abrirAnotada'] case final bool v) _abrirAnotada = v;
     _carpetaOfrecida = j['carpetaOfrecida'] == true;
     if (j['copias'] case final Map<dynamic, dynamic> m) {
@@ -226,6 +234,7 @@ class Ajustes extends ChangeNotifier {
       'tema': _tema.name,
       'color': _color,
       'anotadas': _anotadas?.json,
+      'utiles': _utiles.json,
       'abrirAnotada': ?_abrirAnotada,
       'carpetaOfrecida': _carpetaOfrecida,
       'copias': {for (final MapEntry(:key, :value) in _copias.entries) key: value.json},

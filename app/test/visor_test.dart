@@ -147,8 +147,15 @@ void main() {
   testWidgets('cabe en la pantalla de un móvil', (t) async {
     await abrir(t, const Size(360, 780));
     await t.tap(find.byTooltip('Anotar'));
-    await t.tap(find.byTooltip('Datos del lápiz'));
     await t.pump();
+    // Todo en una fila cada barra.
+    expect(t.getRect(find.byTooltip('Inicio (Esc)')).top, t.getRect(find.byTooltip('Más')).top);
+    expect(t.getRect(find.byTooltip('Lápiz')).top, t.getRect(find.byTooltip('Rehacer')).top);
+    await t.tap(find.byTooltip('Más'));
+    await esperar(t);
+    await foto(t, 'movil-mas');
+    await t.tap(find.text('Datos del lápiz'));
+    await esperar(t);
     expect(t.takeException(), isNull);
     await foto(t, 'movil');
   });

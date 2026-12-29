@@ -1,0 +1,337 @@
+// Herramientas, menús, texto, figuras y paso de hoja, con PDFium de verdad (PDFIUM_LIB). CAPTURAS guarda imágenes.
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pdfrx/pdfrx.dart';
+import 'package:totalatril/ajustes.dart';
+import 'package:totalatril/documento.dart';
+import 'package:totalatril/figuras.dart';
+import 'package:totalatril/pasar_hoja.dart';
+import 'package:totalatril/utiles.dart';
+import 'package:totalatril/visor.dart';
+
+import 'fuentes_de_prueba.dart';
+
+final lib = Platform.environment['PDFIUM_LIB'];
+final capturas = Platform.environment['CAPTURAS'];
+
+Future<void> esperar(WidgetTester t, [int n = 8]) async {
+  for (var i = 0; i < n; i++) {
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+    await t.pump(const Duration(milliseconds: 90));
+  }
+}
+
+Future<VisorState> abrir(WidgetTester t, Size s, Ajustes a) async {
+  t.view.physicalSize = s;
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+  final doc = (await t.runAsync(() => DocumentoPdf.deDatos('Ejemplo', File('assets/ejemplo.pdf').readAsBytesSync())))!;
+  await t.pumpWidget(RepaintBoundary(
+      child: MaterialApp(debugShowCheckedModeBanner: false, home: Visor(inicial: doc, ajustes: a, key: UniqueKey()))));
+  await esperar(t);
+  return t.state<VisorState>(find.byType(Visor));
+}
+
+Future<void> foto(WidgetTester t, String n) async {
+  if (capturas == null) return;
+  final b = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+  await t.runAsync(() async {
+    final d = await (await b.toImage()).toByteData(format: ui.ImageByteFormat.png);
+    File('$capturas/$n.png').writeAsBytesSync(d!.buffer.asUint8List());
+  });
+}
+
+Future<void> arrastrar(WidgetTester t, Offset a, Offset b, {PointerDeviceKind k = PointerDeviceKind.touch}) async {
+  final g = await t.createGesture(kind: k);
+  await g.down(a);
+  for (var i = 1; i <= 10; i++) {
+    await g.moveTo(Offset.lerp(a, b, i / 10)! + Offset(0, i == 5 ? 5 : 0), timeStamp: Duration(milliseconds: i * 30));
+  }
+  await g.up(timeStamp: const Duration(milliseconds: 400));
+  await t.pump();
+}
+
+void main() {
+  test('los útiles se recuerdan, y lo dañado no estorba', () {
+    final u = Utiles()
+      ..lapiz = const Color(0xff123456)
+      ..grosorMarcador = 25
+      ..recto = true
+      ..forma = Forma.crescendo
+      ..fuente = 'mano'
+      ..paso = Paso.deslizar
+      ..anadirPropio(const Color(0xffabcdef));
+    expect(Utiles.leer(u.json).json, u.json);
+    expect(Utiles.leer({'lapiz': 'x', 'tamano': 9999, 'forma': 'nada', 'propios': 3}).json, (Utiles()..tamano = 72).json);
+  });
+  if (lib == null) return;
+  setUpAll(() async {
+    Pdfrx.pdfiumModulePath = lib;
+    await pdfrxInitialize();
+    await cargarFuentes();
+    if (Platform.environment['FUENTES'] case final f?) {
+      for (final (n, a) in [('Roboto', 'Roboto-Regular.ttf'), ('MaterialIcons', 'MaterialIcons-Regular.otf')]) {
+        await (FontLoader(n)..addFont(Future.value(ByteData.sublistView(File('$f/$a').readAsBytesSync())))).load();
+      }
+    }
+  });
+
+  testWidgets('los menús se cierran tocando fuera, con Escape o con otro botón, sin hacer nada más', (t) async {
+    final v = await abrir(t, const Size(800, 1232), Ajustes());
+    bool abierto() => find.text('Qué se ve').evaluate().isNotEmpty;
+    Future<void> menu() async {
+      await t.tap(find.byTooltip('Vista'));
+      await t.pump();
+    }
+
+    await menu();
+    expect(abierto(), isTrue);
+    await foto(t, 'h-vista');
+    await t.tapAt(const Offset(780, 900)); // el lado que pasaría la página
+    await esperar(t, 3);
+    expect((abierto(), v.pagina), (false, 0));
+    await menu();
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pump();
+    expect(abierto(), isFalse);
+    await menu();
+    await menu();
+    expect(abierto(), isFalse);
+    await menu();
+    await t.tap(find.byTooltip('Anotar'));
+    await t.pump();
+    expect((abierto(), v.anotar), (false, true));
+    await t.tap(find.byTooltip('Color y grosor'));
+    await t.pump();
+    expect(find.textContaining('Grosor:'), findsOneWidget);
+    await t.tapAt(const Offset(100, 1100));
+    await t.pump();
+    expect(find.textContaining('Grosor:'), findsNothing);
+    expect(v.anotaciones.todos, isEmpty); // cerrar no escribe
+  });
+
+  testWidgets('colores, grosores y fosforito recto', (t) async {
+    final a = Ajustes();
+    final v = await abrir(t, const Size(800, 1232), a);
+    await t.tap(find.byTooltip('Anotar'));
+    await t.pump();
+    await t.tap(find.byTooltip('Fosforito'));
+    await t.pump();
+    await t.tap(find.byTooltip('Fosforito'));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('color ffff80ab')));
+    await t.pump();
+    await t.tap(find.text('Línea recta'));
+    await t.pump();
+    await t.drag(find.byType(Slider), const Offset(300, 0));
+    await t.pump();
+    await foto(t, 'h-fosforito');
+    await t.tapAt(const Offset(100, 1100));
+    await t.pump();
+    await arrastrar(t, const Offset(150, 420), const Offset(600, 440));
+    final m = v.anotaciones.todos.single;
+    expect((m.marcador, m.color, m.puntos.length), (true, const Color(0x99ff80ab), 2));
+    expect(m.puntos[0].dy, m.puntos[1].dy); // recto del todo
+    expect(m.grosor, 40);
+    // Se recuerda en los ajustes.
+    expect((a.utiles.recto, a.utiles.grosorMarcador), (true, 40.0));
+  });
+
+  testWidgets('figuras: dibujar, seleccionar, mover, estirar, cambiar y eliminar', (t) async {
+    final a = Ajustes();
+    final v = await abrir(t, const Size(800, 1232), a);
+    await t.tap(find.byTooltip('Anotar'));
+    await t.pump();
+    await t.tap(find.byTooltip('Figuras'));
+    await t.pump();
+    await t.tap(find.byTooltip('Figuras'));
+    await t.pump();
+    await t.tap(find.byTooltip('Rectángulo'));
+    await t.pump();
+    await t.tap(find.text('Suave'));
+    await t.pump();
+    await foto(t, 'h-figuras');
+    await t.tapAt(const Offset(100, 1100));
+    await t.pump();
+    await t.tapAt(const Offset(500, 900)); // un toque no deja nada
+    expect(v.anotaciones.todos, isEmpty);
+    await arrastrar(t, const Offset(200, 500), const Offset(400, 600));
+    final uno = v.anotaciones.todos.single;
+    expect((uno.forma, uno.relleno != null), (Forma.rectangulo, true));
+    await t.tap(find.byTooltip('Seleccionar y mover'));
+    await t.pump();
+    await arrastrar(t, const Offset(300, 550), const Offset(350, 650)); // desde dentro, por el relleno
+    var x = v.anotaciones.todos.single;
+    final z = v.lienzo.encaje!;
+    expect((x.limites.left - uno.limites.left) * z.ex, closeTo(50, 0.5));
+    expect(v.seleccion, x);
+    final esquina = v.lienzo.aPantalla(x.limites.bottomRight);
+    final fuera = v.lienzo.aPantalla(x.limites.topLeft);
+    final sitio = t.getTopLeft(find.byWidgetPredicate((w) => w is Listener && w.onPointerHover != null));
+    await arrastrar(t, sitio + esquina, sitio + esquina + const Offset(60, 30));
+    x = v.anotaciones.todos.single;
+    expect(x.limites.width * z.ex, closeTo(260, 1));
+    expect((v.lienzo.aPantalla(x.limites.topLeft) - fuera).distance, lessThan(0.5));
+    // Cambiar de forma y color lo seleccionado.
+    await t.tap(find.byTooltip('Cambiar color y grosor'));
+    await t.pump();
+    await t.tap(find.byTooltip('Estrella'));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('color ff2e7d32')));
+    await t.pump();
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pump();
+    x = v.anotaciones.todos.single;
+    expect((x.forma, x.color), (Forma.estrella, const Color(0xff2e7d32)));
+    await t.tap(find.byTooltip('Duplicar'));
+    await t.pump();
+    expect(v.anotaciones.todos.length, 2);
+    await foto(t, 'h-seleccion');
+    await t.tap(find.byTooltip('Eliminar'));
+    await esperar(t, 3);
+    await t.tap(find.text('Eliminar'));
+    await esperar(t, 3);
+    expect(v.anotaciones.todos.length, 1);
+    await t.tap(find.byTooltip('Deshacer'));
+    await t.pump();
+    expect(v.anotaciones.todos.length, 2);
+  });
+
+  testWidgets('texto con teclado: escribir, mover, cambiar letra y volver a editar', (t) async {
+    final a = Ajustes();
+    final v = await abrir(t, const Size(800, 1232), a);
+    await t.tap(find.byTooltip('Anotar'));
+    await t.pump();
+    await t.tap(find.byTooltip('Texto'));
+    await t.pump();
+    await t.tapAt(const Offset(250, 560));
+    await esperar(t, 2);
+    expect(find.byType(TextField), findsOneWidget);
+    await t.enterText(find.byType(TextField), 'Repetir ♭ dos veces 😀 y seguir hasta el final');
+    await t.pump();
+    // Cambiar la letra mientras se escribe no cierra la caja.
+    await t.tap(find.byTooltip('Texto'));
+    await t.pump();
+    await t.tap(find.text('Infantil'));
+    await t.pump();
+    await t.tap(find.byTooltip('Negrita'));
+    await t.pump();
+    await foto(t, 'h-texto-panel');
+    await t.tapAt(const Offset(100, 1150));
+    await t.pump();
+    expect(find.byType(TextField), findsOneWidget);
+    await t.drag(find.byKey(const ValueKey('Mover el texto')), const Offset(40, 90));
+    await t.pump();
+    // Las flechas y espacios son del texto, no pasan página.
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await foto(t, 'h-texto-escribiendo');
+    await t.tapAt(const Offset(100, 1150));
+    await t.pump();
+    await foto(t, 'h-texto');
+    var x = v.anotaciones.todos.single;
+    expect((x.texto, x.fuente, x.negrita, v.pagina), ('Repetir ♭ dos veces  y seguir hasta el final', 'infantil', true, 0));
+    expect(x.alto, greaterThan(x.grosor * 1.5));
+    // Arrastrarlo lo mueve; tocarlo lo edita.
+    final sitio = t.getTopLeft(find.byWidgetPredicate((w) => w is Listener && w.onPointerHover != null));
+    final c = sitio + v.lienzo.aPantalla(x.limites.topLeft + const Offset(20, 8));
+    await arrastrar(t, c, c + const Offset(0, 100));
+    final y = v.anotaciones.todos.single;
+    expect(y.puntos.single.dy, greaterThan(x.puntos.single.dy + 20));
+    await t.tapAt(c + const Offset(0, 100));
+    await esperar(t, 2);
+    await t.enterText(find.byType(TextField), 'Fin');
+    await t.tap(find.byTooltip('Goma'));
+    await esperar(t, 2);
+    x = v.anotaciones.todos.single;
+    expect((x.texto, find.byType(TextField).evaluate().length), ('Fin', 0));
+    // Vaciarla la quita, y Deshacer la recupera.
+    await t.tap(find.byTooltip('Texto'));
+    await t.pump();
+    await t.tapAt(sitio + v.lienzo.aPantalla(x.limites.topLeft + const Offset(10, 8)));
+    await esperar(t, 2);
+    await t.enterText(find.byType(TextField), '  ');
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await esperar(t, 2);
+    expect(v.anotaciones.todos, isEmpty);
+    await t.tap(find.byTooltip('Deshacer'));
+    await t.pump();
+    expect(v.anotaciones.todos.single.texto, 'Fin');
+  });
+
+  testWidgets('el teclado del móvil no tapa lo que se escribe ni recoloca la hoja', (t) async {
+    final v = await abrir(t, const Size(360, 780), Ajustes());
+    await t.tap(find.byTooltip('Anotar'));
+    await t.pump();
+    await t.tap(find.byTooltip('Texto'));
+    await t.pump();
+    final antes = v.lienzo.encaje!.destino;
+    await t.tapAt(const Offset(120, 620));
+    await esperar(t, 2);
+    t.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await t.enterText(find.byType(TextField), 'Aquí');
+    await esperar(t, 3);
+    expect(v.lienzo.encaje!.destino, antes);
+    expect(t.getRect(find.byType(TextField)).bottom, lessThan(480));
+    await foto(t, 'h-teclado');
+    await t.tap(find.byTooltip('Texto'));
+    await t.pump();
+    expect(t.takeException(), isNull);
+    expect(t.getRect(find.byType(Card)).bottom, lessThanOrEqualTo(480));
+    await foto(t, 'h-teclado-panel');
+  });
+
+  testWidgets('pasar la hoja: se dobla, sigue al dedo y se puede arrepentir', (t) async {
+    final a = Ajustes();
+    final v = await abrir(t, const Size(800, 1232), a);
+    Finder giro() => find.byWidgetPredicate((w) => w is CustomPaint && w.painter is PintorGiro);
+    await t.tapAt(const Offset(760, 600));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 60));
+    await t.pump(const Duration(milliseconds: 170));
+    expect(giro(), findsOneWidget);
+    await foto(t, 'h-hoja');
+    await esperar(t);
+    expect((giro().evaluate().length, v.pagina), (0, 1));
+    // Con el dedo: poco, vuelve; bastante, pasa.
+    final g = await t.startGesture(const Offset(600, 700));
+    await g.moveBy(const Offset(-60, 0), timeStamp: const Duration(milliseconds: 200));
+    await g.moveBy(const Offset(-60, 0), timeStamp: const Duration(milliseconds: 500));
+    await t.pump();
+    expect(giro(), findsOneWidget);
+    await g.up(timeStamp: const Duration(milliseconds: 700));
+    await esperar(t);
+    expect((giro().evaluate().length, v.pagina), (0, 1));
+    final h = await t.startGesture(const Offset(200, 700));
+    await h.moveBy(const Offset(100, 0), timeStamp: const Duration(milliseconds: 200));
+    await h.moveBy(const Offset(320, 0), timeStamp: const Duration(milliseconds: 600));
+    await t.pump();
+    await foto(t, 'h-hoja-atras');
+    await h.up(timeStamp: const Duration(milliseconds: 700));
+    await esperar(t);
+    expect((giro().evaluate().length, v.pagina), (0, 0));
+    // Deprisa con el pedal no se pierde ninguna.
+    for (var i = 0; i < 3; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.pageDown);
+      await t.pump(const Duration(milliseconds: 20));
+    }
+    await esperar(t, 16);
+    expect((giro().evaluate().length, v.pagina), (0, 3));
+    // En la última no hay hoja que pasar.
+    await arrastrar(t, const Offset(600, 700), const Offset(200, 700));
+    await esperar(t, 3);
+    expect(v.pagina, 3);
+    a.utiles.paso = Paso.sin;
+    await t.sendKeyEvent(LogicalKeyboardKey.pageUp);
+    await t.pump();
+    expect(giro(), findsNothing);
+    await esperar(t);
+    expect(v.pagina, 2);
+  });
+}

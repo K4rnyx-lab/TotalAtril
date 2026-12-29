@@ -11,25 +11,32 @@ import 'package:flutter/services.dart';
 import 'analisis.dart';
 import 'documento.dart';
 import 'dibujo.dart';
+import 'ajustes.dart';
+import 'figuras.dart';
 import 'guardar.dart';
+import 'letra.dart';
+import 'panel_utiles.dart';
+import 'pasar_hoja.dart';
 import 'pintores.dart';
 import 'sesion.dart';
 import 'trazos.dart';
+import 'utiles.dart';
 import 'vista.dart';
-
-enum Herramienta { lapiz, marcador, goma }
 
 /// Quién escribe: automático (el dedo escribe hasta que se detecta un lápiz de verdad), siempre o nunca.
 enum Dedo { automatico, escribe, mueve }
 
 class Visor extends StatefulWidget {
-  const Visor({super.key, required this.inicial, this.sesion, this.pagina = 0, this.alCambiarPagina, this.abrirOtra});
+  const Visor({super.key, required this.inicial, this.sesion, this.ajustes, this.pagina = 0, this.alCambiarPagina, this.abrirOtra});
 
   /// Documento ya abierto. El visor lo cierra al salir.
   final Documento inicial;
 
   /// Para guardar las anotaciones. Sin ella (el ejemplo) no se guardan.
   final Sesion? sesion;
+
+  /// Donde se recuerdan los colores y grosores.
+  final Ajustes? ajustes;
 
   /// Página por la que se abre.
   final int pagina;
@@ -53,7 +60,35 @@ class _Contacto {
   Offset pos;
 }
 
-class VisorState extends State<Visor> {
+/// Mover o estirar algo ya puesto.
+class _Arrastre {
+  _Arrastre(this.original, this.tirador, this.desde, this.estaba) : actual = original;
+  final Trazo original;
+
+  /// El tirador del que se estira; null si se mueve entero.
+  final int? tirador;
+  final Offset desde;
+
+  /// Ya estaba seleccionado antes de tocarlo.
+  final bool estaba;
+  Trazo actual;
+  bool movido = false;
+}
+
+/// La caja de texto que se está escribiendo.
+class _Edicion {
+  _Edicion(this.original, this.borrador) : control = TextEditingController(text: borrador.texto);
+  final Trazo? original;
+  Trazo borrador;
+  final TextEditingController control;
+  final foco = FocusNode();
+
+  Trazo get trazo => medir(borrador.copia(texto: control.text, id: borrador.id));
+}
+
+enum _Menu { vista, opciones }
+
+class VisorState extends State<Visor> with SingleTickerProviderStateMixin {
   final lienzo = Lienzo();
   final _foco = FocusNode();
   final _capa = ValueNotifier(0); // trazos terminados
@@ -73,14 +108,27 @@ class VisorState extends State<Visor> {
   bool anotar = false;
   bool _barra = true;
   bool _verPanel = false;
-  bool _verVista = false;
+
+  /// El menú desplegado. Se cierra tocando fuera.
+  _Menu? _menu;
   Dedo dedo = Dedo.automatico;
   bool hayLapiz = false;
 
   Herramienta herramienta = Herramienta.lapiz;
-  Color _color = const Color(0xffd32f2f);
-  static const _colores = [Color(0xffd32f2f), Color(0xff1565c0), Color(0xff000000)];
-  double _grosor = 1.6;
+  final _sueltos = Utiles();
+  Utiles get utiles => widget.ajustes?.utiles ?? _sueltos;
+
+  Trazo? seleccion;
+  _Arrastre? _arrastre;
+  _Edicion? _edicion;
+  final _textoVivo = ValueNotifier(0);
+
+  // Pasar la hoja
+  late final AnimationController _avance;
+  Giro? _giro;
+  bool _siguiendo = false; // la hoja va con el dedo
+  (ui.Picture, Rect, bool)? _sale; // la que se va, mientras se prepara la otra
+  final Map<int, (Encaje, ui.Image)> _listas = {}; // la siguiente (1) y la anterior (-1)
 
   Size _pantalla = Size.zero;
   double _dpr = 1;
@@ -117,6 +165,7 @@ class VisorState extends State<Visor> {
   @override
   void initState() {
     super.initState();
+    _avance = AnimationController(vsync: this)..addStatusListener(_finPaso);
     SchedulerBinding.instance.addTimingsCallback(_tiempos);
     _poner(widget.inicial, widget.pagina);
   }
@@ -126,6 +175,11 @@ class VisorState extends State<Visor> {
     SchedulerBinding.instance.removeTimingsCallback(_tiempos);
     _reposo?.cancel();
     _toque?.cancel();
+    _avance.dispose();
+    _giro?.soltar();
+    _sale?.$1.dispose();
+    _edicion?.control.dispose();
+    _edicion?.foco.dispose();
     _vaciarCache();
     lienzo.quitarDetalle();
     lienzo.dispose();
@@ -148,6 +202,7 @@ class VisorState extends State<Visor> {
   }
 
   Future<bool> _puedeSalir(String si) async {
+    _terminarTexto();
     if (!anotaciones.sinGuardar) return true;
     if (widget.sesion case final s?) {
       final puede = await preguntarAlSalir(context, s);
@@ -164,6 +219,7 @@ class VisorState extends State<Visor> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('El ejemplo no se guarda.')));
       return;
     }
+    _terminarTexto();
     if (_punteroVivo != null || !como && !anotaciones.sinGuardar) return;
     await guardar(context, s, como: como);
     if (mounted) setState(() {});
@@ -175,7 +231,11 @@ class VisorState extends State<Visor> {
       await proponerCarpeta(context, s);
       if (!mounted) return;
     }
-    setState(() => anotar = !anotar);
+    _terminarTexto();
+    setState(() {
+      anotar = !anotar;
+      seleccion = null;
+    });
   }
 
   Future<void> _salir() async {
@@ -227,6 +287,7 @@ class VisorState extends State<Visor> {
 
   /// Cambia algo de la vista y la vuelve a colocar, sin perder la página.
   void _cambiarVista(VoidCallback f, {bool ajustar = true}) {
+    _quitarGiro();
     setState(() {
       f();
       if (_quiereMitades) {
@@ -242,6 +303,7 @@ class VisorState extends State<Visor> {
     final doc = _doc;
     if (doc == null || _pantalla.isEmpty) return;
     final turno = ++_turno;
+    _listas.clear();
     final reloj = Stopwatch()..start();
     try {
       final a = await doc.analisis(pagina);
@@ -259,12 +321,14 @@ class VisorState extends State<Visor> {
       if (ajustar) lienzo.zoom.ajustar();
       lienzo.zoom.limitar(e.destino, _pantalla);
       _msHoja = reloj.elapsedMilliseconds;
+      _empezarPaso();
       lienzo.avisar();
       _capa.value++;
       _panel.value++;
       _pedirDetalle();
       unawaited(_vecinas(doc, turno));
     } catch (e) {
+      if (turno == _turno) _quitarGiro();
       if (turno == _turno) _error('No se ha podido mostrar la página ${pagina + 1}', e);
     }
   }
@@ -287,14 +351,16 @@ class VisorState extends State<Visor> {
   /// Prepara la siguiente y la anterior para que pasen al instante, y suelta las demás.
   Future<void> _vecinas(Documento doc, int turno) async {
     final quedan = {_clave(pagina, lienzo.encaje!)};
-    for (final s in [_paso(1), _paso(-1)]) {
+    for (final d in const [1, -1]) {
+      final s = _paso(d);
       if (s == null) continue;
       final a = await doc.analisis(s.$1);
       if (turno != _turno) return;
       final e = _encaje(doc, s.$1, s.$2, a);
       quedan.add(_clave(s.$1, e));
       try {
-        await _imagen(doc, s.$1, e);
+        final img = await _imagen(doc, s.$1, e);
+        if (turno == _turno) _listas[d] = (e, img);
       } catch (_) {
         // Ya dará el error al llegar a esa página.
       }
@@ -308,6 +374,7 @@ class VisorState extends State<Visor> {
   static void _soltar(Future<ui.Image> f) => unawaited(f.then((i) => i.dispose(), onError: (_) {}));
 
   void _vaciarCache() {
+    _listas.clear();
     _cache.values.forEach(_soltar);
     _cache.clear();
   }
@@ -337,11 +404,106 @@ class VisorState extends State<Visor> {
   void pasar(int d) {
     final s = _paso(d);
     if (s == null) return;
+    _terminarTexto();
+    // Al pasar deprisa se salta lo que quede de la animación.
+    if (_giro != null) _quitarGiro();
+    if (_conAnimacion && _sale == null && lienzo.imagen != null && lienzo.encaje != null) {
+      final (f, papel) = _retrato(lienzo, _mostrada.$1);
+      _sale = (f, papel, d > 0);
+    }
+    _irA(s);
+  }
+
+  void _irA((int, int) s) {
     setState(() {
+      seleccion = null;
       pagina = s.$1;
       mitad = s.$2;
     });
     _colocar(ajustar: true);
+  }
+
+  // ---- Pasar la hoja --------------------------------------------------------
+
+  bool get _conAnimacion => utiles.paso != Paso.sin && !MediaQuery.disableAnimationsOf(context);
+
+  /// Una foto de la página con sus anotaciones, y dónde queda el papel.
+  (ui.Picture, Rect) _retrato(Lienzo l, int p) {
+    final g = ui.PictureRecorder();
+    final c = Canvas(g)..drawRect(Offset.zero & _pantalla, Paint()..color = _fondo);
+    PintorHoja(l).paint(c, _pantalla);
+    PintorTrazos(l, () => anotaciones.dePagina(p)).paint(c, _pantalla);
+    final d = l.encaje!.destino, z = l.zoom;
+    final papel = Rect.fromPoints(z.d + d.topLeft * z.z, z.d + d.bottomRight * z.z);
+    return (g.endRecording(), papel.intersect(Offset.zero & _pantalla));
+  }
+
+  /// La página nueva ya está debajo: empieza la animación.
+  void _empezarPaso() {
+    if (_sale case final s?) {
+      _sale = null;
+      final (f, papel) = _retrato(lienzo, pagina);
+      final g = Giro(sale: s.$1, entra: f, papelSale: s.$2, papelEntra: papel, adelante: s.$3);
+      _avance.value = 0;
+      setState(() => _giro = g);
+      _soltarHoja(1, utiles.paso == Paso.hoja ? 420 : 260);
+    } else if (_giro != null && !_siguiendo && _avance.value == 1) {
+      _quitarGiro();
+    }
+  }
+
+  void _soltarHoja(double hasta, int ms) =>
+      _avance.animateTo(hasta, duration: Duration(milliseconds: ms), curve: Curves.easeInOut);
+
+  void _finPaso(AnimationStatus s) {
+    if (_siguiendo || _giro == null || _avance.isAnimating) return;
+    // Si la página de debajo aún no está puesta, la quita _empezarPaso.
+    if (_avance.value == 0 || _mostrada == (pagina, mitad)) _quitarGiro();
+  }
+
+  void _quitarGiro() {
+    _siguiendo = false;
+    _sale?.$1.dispose();
+    _sale = null;
+    final g = _giro;
+    if (g == null) return;
+    _giro = null;
+    _avance.stop();
+    if (mounted) setState(() {});
+    // El último cuadro aún puede estar usándolas.
+    WidgetsBinding.instance.addPostFrameCallback((_) => g.soltar());
+  }
+
+  /// El dedo arrastra la hoja. [dx]: lo recorrido desde donde se apoyó.
+  void _seguirDedo(double dx) {
+    if (!_siguiendo) {
+      if (_giro != null || _sale != null || _mostrada != (pagina, mitad)) return;
+      final d = dx < 0 ? 1 : -1;
+      final lista = _listas[d], s = _paso(d);
+      if (lista == null || s == null) return;
+      final (f, papel) = _retrato(lienzo, pagina);
+      final l = Lienzo()
+        ..encaje = lista.$1
+        ..imagen = lista.$2;
+      final (g, papel2) = _retrato(l, s.$1);
+      l.dispose();
+      _siguiendo = true;
+      _avance.value = 0;
+      setState(() => _giro = Giro(sale: f, entra: g, papelSale: papel, papelEntra: papel2, adelante: d > 0));
+    }
+    _avance.value = ((_giro!.adelante ? -dx : dx) / (_pantalla.width * 0.9)).clamp(0.0, 1.0);
+  }
+
+  void _soltarDedo({required bool pasa}) {
+    _siguiendo = false;
+    final d = _giro!.adelante ? 1 : -1;
+    if (pasa) {
+      _irA(_paso(d)!);
+      if (_avance.value == 1) return;
+      _soltarHoja(1, 320);
+    } else {
+      _avance.value == 0 ? _quitarGiro() : _soltarHoja(0, 220);
+    }
   }
 
   /// Con zoom, vuelve a dibujar a tamaño real lo que se ve, para que no salga borroso.
@@ -435,6 +597,9 @@ class VisorState extends State<Visor> {
   }
 
   void _baja(PointerDownEvent e) {
+    // Tocar fuera de la caja de texto la da por terminada.
+    if (_edicion != null) return _terminarTexto();
+    if (_giro != null && !_siguiendo && _mostrada == (pagina, mitad)) _quitarGiro();
     _foco.requestFocus();
     _anotarDatos(e);
     if (_esLapiz(e.kind)) {
@@ -465,11 +630,13 @@ class VisorState extends State<Visor> {
     _contactos[e.pointer] = _Contacto(e.localPosition, e.kind, e.timeStamp);
     if (_contactos.length > 1) {
       _huboVarios = true;
+      if (_siguiendo) _soltarDedo(pasa: false);
       return;
     }
     // Mientras llega la página nueva no se escribe: el trazo caería en la que se ve aún.
     if (!anotar || lienzo.encaje == null || _mostrada != (pagina, mitad)) return;
 
+    if (herramienta == Herramienta.seleccionar || herramienta == Herramienta.texto) return _bajaSeleccion(e);
     final escribe = _esLapiz(e.kind) ||
         (e.kind == PointerDeviceKind.touch && dedoEscribe) ||
         (e.kind == PointerDeviceKind.mouse && e.buttons & kPrimaryMouseButton != 0);
@@ -483,16 +650,37 @@ class VisorState extends State<Visor> {
       _borrar(e.localPosition);
     } else {
       final marca = herramienta == Herramienta.marcador;
-      // Las imágenes tienen «puntos» más pequeños que un PDF: el grosor es relativo al ancho de la hoja.
-      final u = _doc!.tamano(pagina).width / 595;
-      trazoVivo = Trazo(
+      final figura = herramienta == Herramienta.figuras;
+      final u = utiles, p = lienzo.aPagina(e.localPosition);
+      final t = Trazo(
         pagina: pagina,
-        color: marca ? const Color(0x99ffeb3b) : _color,
-        grosor: (marca ? 12 : _grosor) * u,
+        color: marca ? fosforito(u.marcador) : figura ? u.figura : u.lapiz,
+        grosor: (marca ? u.grosorMarcador : figura ? u.grosorFigura : u.grosorLapiz) * _unidad,
         marcador: marca,
-      )..anadir(lienzo.aPagina(e.localPosition), _presion(e));
+        forma: figura ? u.forma : null,
+        relleno: figura && u.forma.cerrada ? Utiles.conRelleno(u.figura, u.relleno) : null,
+      )..anadir(p, _presion(e));
+      _aDosPuntos = figura || marca && u.recto;
+      if (_aDosPuntos) t.anadir(p, 0.5);
+      trazoVivo = t;
       _vivo.value++;
     }
+  }
+
+  /// El trazo vivo va de un punto a otro (figuras y fosforito recto).
+  bool _aDosPuntos = false;
+
+  /// Las imágenes tienen «puntos» más pequeños que un PDF: los grosores son relativos al ancho de la hoja.
+  double get _unidad => _doc!.tamano(pagina).width / 595;
+
+  /// El segundo punto de una figura, con lo que se haya pedido de recta o proporcionada.
+  Offset _segundo(Trazo t, Offset p) {
+    final a = t.puntos.first;
+    if (t.forma == null) return enderezar(a, p, 12);
+    if (t.forma!.esLinea) return enderezar(a, p, 4);
+    if (!utiles.proporcion) return p;
+    final d = p - a, l = math.max(d.dx.abs(), d.dy.abs());
+    return a + Offset(d.dx < 0 ? -l : l, d.dy < 0 ? -l : l);
   }
 
   void _mueve(PointerMoveEvent e) {
@@ -504,14 +692,25 @@ class VisorState extends State<Visor> {
       // Si se aprieta el botón con el lápiz ya apoyado, también borra.
       if (!_borrando && _esLapiz(e.kind) && e.buttons & ~kPrimaryButton != 0) {
         trazoVivo = null;
+        _arrastre = null;
         _vivo.value++;
+        _capa.value++;
         _borrando = true;
       }
       c.pos = e.localPosition;
       if (_borrando) {
         _borrar(e.localPosition);
+      } else if (_arrastre case final a?) {
+        if (!a.movido && (e.localPosition - c.inicio).distance < 6) return;
+        if (!a.movido) {
+          a.movido = true;
+          _capa.value++;
+        }
+        a.actual = _arrastrado(a, lienzo.aPagina(e.localPosition));
+        _vivo.value++;
       } else if (trazoVivo case final t?) {
-        t.anadir(lienzo.aPagina(e.localPosition), _presion(e));
+        final p = lienzo.aPagina(e.localPosition);
+        _aDosPuntos ? t.puntos[1] = _segundo(t, p) : t.anadir(p, _presion(e));
         _vivo.value++;
       }
       return;
@@ -527,7 +726,12 @@ class VisorState extends State<Visor> {
     }
     final d = e.localPosition - c.pos;
     c.pos = e.localPosition;
-    if (_contactos.length == 1 && lienzo.zoom.z > 1.01) _mover(d);
+    if (_contactos.length != 1) return;
+    if (lienzo.zoom.z > 1.01) return _mover(d);
+    final v = e.localPosition - c.inicio;
+    if (_siguiendo || !anotar && !_huboVarios && _conAnimacion && v.dx.abs() > 18 && v.dx.abs() > v.dy.abs() * 1.5) {
+      _seguirDedo(v.dx);
+    }
   }
 
   void _sube(PointerEvent e) {
@@ -542,8 +746,19 @@ class VisorState extends State<Visor> {
       } else if (_borrando) {
         anotaciones.quitar(List.of(_borrados));
         _borrados.clear();
+      } else if (_arrastre case final a?) {
+        _arrastre = null;
+        if (a.movido) {
+          anotaciones.cambiar(a.original, a.actual);
+          seleccion = a.actual;
+        } else if (a.original.texto != null && a.tirador == null && (a.estaba || herramienta == Herramienta.texto)) {
+          _escribir(a.original);
+        }
       } else if (trazoVivo case final t?) {
-        anotaciones.poner(t);
+        // Una figura sin arrastrar es un toque sin querer.
+        if (t.forma == null || (lienzo.aPantalla(t.puntos[1]) - lienzo.aPantalla(t.puntos[0])).distance > 8) {
+          anotaciones.poner(t);
+        }
         trazoVivo = null;
       }
       _borrando = false;
@@ -553,9 +768,18 @@ class VisorState extends State<Visor> {
       return;
     }
     _pedirDetalle();
-    if (e is PointerCancelEvent || _huboVarios || anotar || _contactos.isNotEmpty) return;
     final d = e.localPosition - c.inicio;
-    if (d.distance < 18 && e.timeStamp - c.cuando < const Duration(milliseconds: 350)) {
+    final rapido = e.timeStamp - c.cuando < const Duration(milliseconds: 350);
+    if (_siguiendo) {
+      _soltarDedo(pasa: e is! PointerCancelEvent && (_avance.value > 0.3 || rapido && d.dx.abs() > 60));
+      return;
+    }
+    if (e is PointerCancelEvent || _huboVarios || _contactos.isNotEmpty) return;
+    if (anotar) {
+      if (herramienta == Herramienta.texto && d.distance < 18) _nuevoTexto(e.localPosition);
+      return;
+    }
+    if (d.distance < 18 && rapido) {
       _tocar(e.localPosition);
     } else if (lienzo.zoom.z <= 1.01 && d.dx.abs() > 60 && d.dx.abs() > d.dy.abs() * 1.5) {
       pasar(d.dx < 0 ? 1 : -1);
@@ -564,6 +788,7 @@ class VisorState extends State<Visor> {
 
   void _cancelarTrazo() {
     trazoVivo = null;
+    _arrastre = null;
     _punteroVivo = null;
     _borrando = false;
     _borrados.clear();
@@ -602,6 +827,149 @@ class VisorState extends State<Visor> {
     }
   }
 
+  // ---- Seleccionar, mover y estirar -----------------------------------------
+
+  Trazo? _tocado(Offset pantalla, {bool soloTexto = false}) {
+    final e = lienzo.encaje!, p = lienzo.aPagina(pantalla);
+    for (final t in anotaciones.dePagina(pagina).toList().reversed) {
+      if (soloTexto && t.texto == null) continue;
+      final radio = 14 / lienzo.zoom.z + (t.texto == null ? t.grosor * (e.ex + e.ey) / 4 : 0);
+      if (t.toca(p, radio, e.ex, e.ey)) return t;
+    }
+    return null;
+  }
+
+  void _bajaSeleccion(PointerDownEvent e) {
+    if (e.kind == PointerDeviceKind.mouse && e.buttons & kPrimaryMouseButton == 0) return;
+    final s = seleccion;
+    int? tirador;
+    if (s != null) {
+      var cerca = 26.0;
+      for (final (i, p) in tiradores(s).indexed) {
+        final d = (lienzo.aPantalla(p) - e.localPosition).distance;
+        if (d < cerca) (tirador, cerca) = (i, d);
+      }
+    }
+    final t = tirador != null ? s : _tocado(e.localPosition, soloTexto: herramienta == Herramienta.texto);
+    if (t == null) {
+      if (s != null) setState(() => seleccion = null);
+      return; // con zoom, arrastrar mueve la hoja
+    }
+    _punteroVivo = e.pointer;
+    _arrastre = _Arrastre(t, tirador, lienzo.aPagina(e.localPosition), s == t);
+    setState(() => seleccion = t);
+  }
+
+  Trazo _arrastrado(_Arrastre a, Offset p) {
+    final t = a.original, i = a.tirador;
+    if (i == null) return t.copia(mover: (o) => o + (p - a.desde));
+    if (t.texto != null) return medir(t.copia(ancho: math.max(t.grosor * 2, p.dx - t.puntos.first.dx)));
+    if (t.esRecta) {
+      final otro = t.puntos[1 - i], q = enderezar(otro, p, 4);
+      return t.copia(mover: (o) => o == t.puntos[i] ? q : o);
+    }
+    final l = tiradores(t), fijo = l[3 - i], c = l[i];
+    double e(double x, double de, double a) => (a - de).abs() < 0.01 ? 1 : (x - de) / (a - de);
+    final sx = e(p.dx, fijo.dx, c.dx), sy = e(p.dy, fijo.dy, c.dy);
+    return t.copia(mover: (o) => fijo + Offset((o.dx - fijo.dx) * sx, (o.dy - fijo.dy) * sy));
+  }
+
+  /// Cambia algo de lo seleccionado (o del texto que se escribe).
+  void _retocar(Trazo Function(Trazo) f) {
+    if (_edicion case final x?) {
+      setState(() => x.borrador = f(x.borrador));
+      _textoVivo.value++;
+    } else if (seleccion case final s?) {
+      final n = medir(f(s));
+      _hacer(() {
+        anotaciones.cambiar(s, n);
+        seleccion = n;
+      });
+    }
+  }
+
+  void _duplicar() {
+    final s = seleccion!;
+    final n = s.copia(mover: (o) => o + const Offset(14, 14) * _unidad);
+    _hacer(() {
+      anotaciones.poner(n);
+      seleccion = n;
+    });
+  }
+
+  Future<void> _eliminarSeleccion() async {
+    final s = seleccion;
+    if (s == null) return;
+    if (await _confirmar('¿Eliminar lo seleccionado?', 'Puedes recuperarlo con Deshacer.', 'Eliminar') &&
+        seleccion == s) {
+      _hacer(() {
+        anotaciones.quitar([s]);
+        seleccion = null;
+      });
+    }
+  }
+
+  // ---- Cajas de texto -------------------------------------------------------
+
+  void _nuevoTexto(Offset pantalla) {
+    final u = utiles, o = lienzo.encaje!.origen, m = _unidad;
+    final p = lienzo.aPagina(pantalla);
+    // Cerca del borde se corre a la izquierda para que quepa algo.
+    final x = math.max(o.left, math.min(p.dx, o.right - 90 * m));
+    final t = Trazo(
+      pagina: pagina,
+      color: u.letra,
+      grosor: u.tamano * m,
+      texto: '',
+      fuente: u.fuente,
+      negrita: u.negrita,
+      cursiva: u.cursiva,
+      ancho: math.min(240 * m, o.right - x),
+    )..anadir(Offset(x, p.dy - u.tamano * m * interlineado / 2), 0.5);
+    _abrirTexto(_Edicion(null, t));
+  }
+
+  void _escribir(Trazo t) => _abrirTexto(_Edicion(t, t));
+
+  void _abrirTexto(_Edicion x) {
+    _terminarTexto();
+    x.control.addListener(() => _textoVivo.value++);
+    setState(() {
+      _edicion = x;
+      seleccion = null;
+      _menu = null;
+    });
+    _capa.value++;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_edicion == x) x.foco.requestFocus();
+    });
+  }
+
+  void _terminarTexto() {
+    final x = _edicion;
+    if (x == null) return;
+    final n = medir(x.borrador.copia(texto: x.control.text.trimRight()));
+    final o = x.original, vacio = n.texto!.trim().isEmpty;
+    _hacer(() {
+      _edicion = null;
+      seleccion = vacio ? null : n;
+      if (o == null) {
+        if (!vacio) anotaciones.poner(n);
+      } else if (vacio) {
+        anotaciones.quitar([o]);
+      } else if ('${o.json()..remove('i')}' != '${n.json()..remove('i')}') {
+        anotaciones.cambiar(o, n);
+      } else {
+        seleccion = o;
+      }
+    });
+    _foco.requestFocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      x.control.dispose();
+      x.foco.dispose();
+    });
+  }
+
   void _senal(PointerSignalEvent e) {
     if (e is PointerScrollEvent) {
       if (HardwareKeyboard.instance.isControlPressed) {
@@ -627,11 +995,21 @@ class VisorState extends State<Visor> {
   KeyEventResult _tecla(FocusNode n, KeyEvent e) {
     if (e is! KeyDownEvent) return KeyEventResult.ignored;
     final k = e.logicalKey;
+    if (k == LogicalKeyboardKey.escape && (_menu != null || _edicion != null || seleccion != null)) {
+      _atras();
+      return KeyEventResult.handled;
+    }
+    // Las teclas son para el texto.
+    if (_edicion != null) return KeyEventResult.ignored;
+    if (seleccion != null && k == LogicalKeyboardKey.delete) {
+      _eliminarSeleccion();
+      return KeyEventResult.handled;
+    }
     if (HardwareKeyboard.instance.isControlPressed) {
       if (k == LogicalKeyboardKey.keyZ) {
-        _hacer(anotaciones.deshacer);
+        _deshacer();
       } else if (k == LogicalKeyboardKey.keyY) {
-        _hacer(anotaciones.rehacer);
+        _rehacer();
       } else if (k == LogicalKeyboardKey.add || k == LogicalKeyboardKey.numpadAdd || k == LogicalKeyboardKey.equal) {
         _zoomCentro(1.25);
       } else if (k == LogicalKeyboardKey.minus || k == LogicalKeyboardKey.numpadSubtract) {
@@ -667,17 +1045,47 @@ class VisorState extends State<Visor> {
     return KeyEventResult.handled;
   }
 
+  /// Cierra lo último que se ha abierto. false si no hay nada.
+  bool _atras() {
+    if (_menu != null) {
+      setState(() => _menu = null);
+    } else if (_edicion != null) {
+      _terminarTexto();
+    } else if (seleccion != null) {
+      setState(() => seleccion = null);
+    } else {
+      return false;
+    }
+    return true;
+  }
+
+  void _deshacer() {
+    _terminarTexto();
+    seleccion = null;
+    _hacer(anotaciones.deshacer);
+  }
+
+  void _rehacer() {
+    _terminarTexto();
+    seleccion = null;
+    _hacer(anotaciones.rehacer);
+  }
+
   void _hacer(VoidCallback f) {
     setState(f);
     _capa.value++;
   }
 
   Future<void> _borrarPagina() async {
+    _terminarTexto();
     final l = anotaciones.dePagina(pagina).toList();
     if (l.isEmpty) return;
     if (await _confirmar('¿Borrar las anotaciones de esta página?',
         'Se quitarán ${l.length} de la página ${pagina + 1}. Puedes recuperarlas con Deshacer.', 'Borrar')) {
-      _hacer(() => anotaciones.quitar(l));
+      _hacer(() {
+        anotaciones.quitar(l);
+        seleccion = null;
+      });
     }
   }
 
@@ -685,16 +1093,21 @@ class VisorState extends State<Visor> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-        canPop: !anotaciones.sinGuardar,
+        canPop: !anotaciones.sinGuardar && _menu == null && _edicion == null && seleccion == null,
         onPopInvokedWithResult: (salio, _) {
-          if (!salio) _salir();
+          if (!salio && !_atras()) _salir();
         },
         child: _pantallaEntera(),
       );
 
+  static const _fondo = Color(0xff2b2f2e);
+
   Widget _pantallaEntera() => Scaffold(
-        backgroundColor: const Color(0xff2b2f2e),
+        backgroundColor: _fondo,
+        // El teclado no encoge la hoja: ya se sube la caja que se escribe.
+        resizeToAvoidBottomInset: false,
         body: SafeArea(
+          maintainBottomViewPadding: true,
           child: Focus(
             focusNode: _foco,
             autofocus: true,
@@ -705,7 +1118,8 @@ class VisorState extends State<Visor> {
               Expanded(
                 child: Stack(children: [
                   Positioned.fill(child: _hoja()),
-                  if (_verVista) Positioned(right: 8, top: 8, child: _panelVista()),
+                  if (seleccion != null && _edicion == null && _menu == null)
+                    Positioned(top: 6, left: 0, right: 0, child: Center(child: _barraSeleccion())),
                   if (_verPanel)
                     Positioned(
                       left: 8,
@@ -713,6 +1127,26 @@ class VisorState extends State<Visor> {
                       bottom: 8,
                       child: IgnorePointer(child: Align(alignment: Alignment.bottomLeft, child: _panelLapiz())),
                     ),
+                  if (_menu != null) ...[
+                    // Tocar fuera cierra el menú y no hace nada más.
+                    Positioned.fill(
+                      child: Listener(
+                        key: const ValueKey('fuera'),
+                        behavior: HitTestBehavior.opaque,
+                        onPointerDown: (_) => setState(() => _menu = null),
+                      ),
+                    ),
+                    Positioned(
+                      left: 8,
+                      right: 8,
+                      top: 4,
+                      bottom: 8 + MediaQuery.viewInsetsOf(context).bottom,
+                      child: Align(
+                        alignment: _menu == _Menu.vista ? Alignment.topRight : Alignment.topCenter,
+                        child: _menu == _Menu.vista ? _panelVista() : _panelOpciones(),
+                      ),
+                    ),
+                  ],
                 ]),
               ),
             ]),
@@ -722,7 +1156,26 @@ class VisorState extends State<Visor> {
 
   Widget _hoja() => LayoutBuilder(builder: (context, c) {
         _medidas(c.biggest, MediaQuery.devicePixelRatioOf(context));
-        return MouseRegion(
+        return ListenableBuilder(
+          listenable: _textoVivo,
+          builder: (context, hoja) => ClipRect(
+              child: Transform.translate(offset: Offset(0, -_subida(context, c.maxHeight)), child: hoja)),
+          child: _hojaTocable(),
+        );
+      });
+
+  /// Lo que hay que subir la hoja para que el teclado no tape lo que se escribe.
+  double _subida(BuildContext context, double alto) {
+    final x = _edicion;
+    if (x == null || lienzo.encaje == null) return 0;
+    final m = MediaQuery.of(context);
+    final teclado = math.max(0.0, m.viewInsets.bottom - m.viewPadding.bottom);
+    if (teclado == 0) return 0;
+    return math.max(0, lienzo.aPantalla(x.trazo.limites.bottomLeft).dy + 20 - (alto - teclado));
+  }
+
+  Widget _hojaTocable() => Stack(fit: StackFit.expand, children: [
+        MouseRegion(
           cursor: anotar ? SystemMouseCursors.precise : MouseCursor.defer,
           child: Listener(
             behavior: HitTestBehavior.opaque,
@@ -745,30 +1198,154 @@ class VisorState extends State<Visor> {
               RepaintBoundary(
                 child: CustomPaint(
                   painter: PintorTrazos(
-                      lienzo, () => anotaciones.dePagina(_mostrada.$1).where((t) => !_borrados.contains(t)),
+                      lienzo, () => anotaciones.dePagina(_mostrada.$1).where((t) =>
+                          !_borrados.contains(t) &&
+                          t != _edicion?.original &&
+                          !(_arrastre != null && _arrastre!.movido && t == _arrastre!.original)),
                       repintar: Listenable.merge([lienzo, _capa])),
                 ),
               ),
               RepaintBoundary(
                 child: CustomPaint(
-                  painter: PintorTrazos(lienzo, () => [if (trazoVivo case final t?) t],
+                  painter: PintorTrazos(
+                      lienzo,
+                      () => [
+                            if (trazoVivo case final t?) t,
+                            if (_arrastre case final a? when a.movido) a.actual,
+                          ],
                       repintar: Listenable.merge([lienzo, _vivo])),
                 ),
               ),
+              if (seleccion case final s? when _edicion == null)
+                IgnorePointer(
+                  child: CustomPaint(
+                    painter: PintorSeleccion(lienzo, () => _arrastre?.actual ?? s,
+                        color: Theme.of(context).colorScheme.primary, repintar: Listenable.merge([lienzo, _vivo])),
+                  ),
+                ),
+              if (_giro case final g?)
+                IgnorePointer(
+                  child: RepaintBoundary(child: CustomPaint(painter: PintorGiro(g, _avance, utiles.paso))),
+                ),
             ]),
           ),
+        ),
+        if (_edicion case final x?)
+          ListenableBuilder(
+            listenable: Listenable.merge([lienzo, _textoVivo]),
+            builder: (context, _) => _cajaTexto(context, x),
+          ),
+      ]);
+
+  /// Se escribe en la propia hoja, con el tamaño y los renglones que tendrá.
+  Widget _cajaTexto(BuildContext context, _Edicion x) {
+    final e = lienzo.encaje;
+    if (e == null) return const SizedBox();
+    final z = lienzo.zoom.z, sx = e.ex * z, sy = e.ey * z;
+    final t = x.trazo, l = t.limites;
+    final a = lienzo.aPantalla(l.topLeft), b = lienzo.aPantalla(l.bottomRight);
+    final tinta = Theme.of(context).colorScheme.primary;
+    final cursor = 1.6 / sx;
+    Widget asa(Offset p, IconData i, String que, void Function(Offset) f) => Positioned(
+          left: p.dx - 18,
+          top: p.dy - 18,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onPanUpdate: (d) {
+              x.borrador = medir(x.borrador);
+              f(Offset(d.delta.dx / sx, d.delta.dy / sy));
+              _textoVivo.value++;
+            },
+            child: Semantics(
+              label: que,
+              child: Container(
+                key: ValueKey(que),
+                width: 36,
+                height: 36,
+                alignment: Alignment.center,
+                child: Container(
+                  width: 26,
+                  height: 26,
+                  decoration: BoxDecoration(color: tinta, shape: BoxShape.circle),
+                  child: Icon(i, size: 18, color: Theme.of(context).colorScheme.onPrimary),
+                ),
+              ),
+            ),
+          ),
         );
+    return Stack(children: [
+      Positioned.fromRect(
+        rect: Rect.fromPoints(a, b).inflate(3),
+        child: IgnorePointer(child: DecoratedBox(decoration: BoxDecoration(border: Border.all(color: tinta, width: 1.4)))),
+      ),
+      Positioned(
+        left: a.dx,
+        top: a.dy,
+        child: Transform(
+          transform: Matrix4.diagonal3Values(sx, sy, 1),
+          child: SizedBox(
+            // El campo se guarda sitio para el cursor.
+            width: t.ancho + cursor + 1,
+            child: TextField(
+              controller: x.control,
+              focusNode: x.foco,
+              maxLines: null,
+              keyboardType: TextInputType.multiline,
+              textCapitalization: TextCapitalization.sentences,
+              style: estiloDe(t),
+              strutStyle: StrutStyle.fromTextStyle(estiloDe(t), forceStrutHeight: true),
+              cursorWidth: cursor,
+              cursorColor: tinta,
+              decoration: const InputDecoration.collapsed(hintText: null),
+              inputFormatters: [SoloEscribibles()],
+              onTapOutside: (_) {}, // elegir color o letra no quita el teclado
+            ),
+          ),
+        ),
+      ),
+      asa(a + const Offset(-4, -18), Icons.open_with, 'Mover el texto',
+          (d) => x.borrador = x.borrador.copia(mover: (o) => o + d, id: x.borrador.id)),
+      asa(Offset(b.dx + 6, (a.dy + b.dy) / 2), Icons.swap_horiz, 'Ancho del texto',
+          (d) => x.borrador = x.borrador.copia(ancho: math.max(t.grosor * 2, x.borrador.ancho + d.dx), id: x.borrador.id)),
+    ]);
+  }
+
+  /// Los botones de las barras cierran el menú que haya; los que lo abren, con [menu], lo alternan.
+  Widget _boton(IconData i, String t, VoidCallback? f, {bool activo = false, _Menu? menu}) => IconButton(
+        icon: Icon(i),
+        tooltip: t,
+        onPressed: f == null
+            ? null
+            : () {
+                if (_menu != null && menu == null) setState(() => _menu = null);
+                f();
+              },
+        isSelected: activo,
+        visualDensity: VisualDensity.compact,
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints.tightFor(width: 39, height: 40),
+        style: activo ? IconButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.primaryContainer) : null,
+      );
+
+  void _alternarMenu(_Menu m) => setState(() => _menu = _menu == m ? null : m);
+
+  void _alternarDatos() => setState(() {
+        _verPanel = !_verPanel;
+        _ultimo = null;
+        _presMin = 1;
+        _presMax = 0;
+        _botones.clear();
+        _flota = false;
       });
 
-  Widget _boton(IconData i, String t, VoidCallback? f, {bool activo = false}) =>
-      IconButton(icon: Icon(i), tooltip: t, onPressed: f, isSelected: activo, visualDensity: VisualDensity.compact,
-          style: activo ? IconButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.primaryContainer) : null);
+  bool get _estrecha => MediaQuery.sizeOf(context).width < 600;
 
   Widget _barraArriba() {
     final d = _doc;
     final sitio = d == null
         ? ''
         : '${pagina + 1}/${d.paginas}${mitad == 0 ? '' : mitad == 1 ? ' arriba' : ' abajo'}';
+    final estrecha = _estrecha;
     return Material(
       color: Theme.of(context).colorScheme.surface,
       child: SizedBox(
@@ -778,83 +1355,275 @@ class VisorState extends State<Visor> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             _boton(Icons.home, 'Inicio (Esc)', _salir),
-            if (widget.abrirOtra != null) _boton(Icons.folder_open, 'Abrir (Ctrl+O)', _abrir),
+            if (widget.abrirOtra != null && !estrecha) _boton(Icons.folder_open, 'Abrir (Ctrl+O)', _abrir),
             _boton(Icons.chevron_left, 'Anterior', () => pasar(-1)),
             Text(sitio),
             _boton(Icons.chevron_right, 'Siguiente', () => pasar(1)),
-            _boton(Icons.zoom_out, 'Reducir (Ctrl y -)', () => _zoomCentro(0.8)),
-            _boton(Icons.zoom_in, 'Ampliar (Ctrl y +)', () => _zoomCentro(1.25)),
-            _boton(Icons.fit_screen, 'Ajustar (Ctrl y 0)', ajustarZoom),
-            _boton(Icons.crop, 'Quitar márgenes', () => _cambiarVista(() => recortar = !recortar), activo: recortar),
-            _boton(Icons.tune, 'Vista', () => setState(() => _verVista = !_verVista), activo: _verVista),
+            if (!estrecha) ...[
+              _boton(Icons.zoom_out, 'Reducir (Ctrl y -)', () => _zoomCentro(0.8)),
+              _boton(Icons.zoom_in, 'Ampliar (Ctrl y +)', () => _zoomCentro(1.25)),
+              _boton(Icons.fit_screen, 'Ajustar (Ctrl y 0)', ajustarZoom),
+              _boton(Icons.crop, 'Quitar márgenes', () => _cambiarVista(() => recortar = !recortar), activo: recortar),
+            ],
+            _boton(Icons.tune, 'Vista', () => _alternarMenu(_Menu.vista), activo: _menu == _Menu.vista, menu: _Menu.vista),
             _boton(Icons.edit, anotar ? 'Dejar de anotar' : 'Anotar', _alternarAnotar, activo: anotar),
             if (widget.sesion != null) ...[
-              _boton(Icons.save, 'Guardar (Ctrl+S)', anotaciones.sinGuardar ? _guardar : null),
-              _boton(Icons.save_as, 'Guardar como… (Ctrl+Mayús+S)', () => _guardar(como: true)),
+              _boton(Icons.save, 'Guardar (Ctrl+S)', anotaciones.sinGuardar || _edicion != null ? _guardar : null),
+              if (!estrecha) _boton(Icons.save_as, 'Guardar como… (Ctrl+Mayús+S)', () => _guardar(como: true)),
             ],
-            _boton(Icons.info_outline, 'Datos del lápiz', () {
-              setState(() {
-                _verPanel = !_verPanel;
-                _ultimo = null;
-                _presMin = 1;
-                _presMax = 0;
-                _botones.clear();
-                _flota = false;
-              });
-            }, activo: _verPanel),
+            if (estrecha) _masOpciones() else _boton(Icons.info_outline, 'Datos del lápiz', _alternarDatos, activo: _verPanel),
           ],
         ),
       ),
     );
   }
 
-  Widget _barraAnotar() => Material(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        child: SizedBox(
-          width: double.infinity,
-          child: Wrap(
-            alignment: WrapAlignment.center,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              for (final c in _colores)
-                IconButton(
-                  icon: Icon(
-                      herramienta == Herramienta.lapiz && _color == c ? Icons.radio_button_checked : Icons.circle,
-                      color: c),
-                  tooltip: 'Lápiz',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => setState(() {
-                    herramienta = Herramienta.lapiz;
-                    _color = c;
-                  }),
+  /// En un móvil en vertical, lo que no cabe en una fila.
+  Widget _masOpciones() => PopupMenuButton<VoidCallback>(
+        tooltip: 'Más',
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints(minWidth: 220),
+        style: const ButtonStyle(visualDensity: VisualDensity.compact),
+        onOpened: () => setState(() => _menu = null),
+        onSelected: (f) => f(),
+        itemBuilder: (_) => [
+          for (final (i, t, f, si) in <(IconData, String, VoidCallback, bool)>[
+            if (widget.abrirOtra != null) (Icons.folder_open, 'Abrir otra', _abrir, false),
+            if (widget.sesion != null) (Icons.save_as, 'Guardar como…', () => _guardar(como: true), false),
+            (Icons.fit_screen, 'Ajustar a la pantalla', ajustarZoom, false),
+            (Icons.zoom_in, 'Ampliar', () => _zoomCentro(1.25), false),
+            (Icons.zoom_out, 'Reducir', () => _zoomCentro(0.8), false),
+            (Icons.crop, 'Quitar márgenes', () => _cambiarVista(() => recortar = !recortar), recortar),
+            if (anotar) (Icons.touch_app, _textoDedo, _cambiarDedo, false),
+            if (anotar) (Icons.delete_outline, 'Borrar la página', _borrarPagina, false),
+            (Icons.info_outline, 'Datos del lápiz', _alternarDatos, _verPanel),
+          ])
+            PopupMenuItem(
+              value: f,
+              height: 44,
+              child: Row(children: [
+                Icon(i),
+                const SizedBox(width: 12),
+                Expanded(child: Text(t)),
+                if (si) const Icon(Icons.check, size: 20),
+              ]),
+            ),
+        ],
+      );
+
+  String get _textoDedo => switch (dedo) {
+        Dedo.automatico => 'Dedo: automático (${hayLapiz ? 'mueve' : 'escribe'})',
+        Dedo.escribe => 'Dedo: escribe',
+        Dedo.mueve => 'Dedo: mueve',
+      };
+
+  void _cambiarDedo() => setState(() => dedo = Dedo.values[(dedo.index + 1) % Dedo.values.length]);
+
+  /// Tocar la herramienta que ya está puesta abre sus colores y grosores.
+  void _usar(Herramienta h) {
+    if (herramienta == h && h != Herramienta.goma && h != Herramienta.seleccionar) {
+      return _alternarMenu(_Menu.opciones);
+    }
+    _terminarTexto();
+    setState(() {
+      herramienta = h;
+      seleccion = null;
+      _menu = null;
+    });
+  }
+
+  Widget _barraAnotar() {
+    Widget util(IconData i, String t, Herramienta h) =>
+        _boton(i, t, () => _usar(h), activo: herramienta == h, menu: _Menu.opciones);
+    final tipo = _tipoPanel;
+    return Material(
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      child: SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            util(Icons.edit, 'Lápiz', Herramienta.lapiz),
+            util(Icons.border_color, 'Fosforito', Herramienta.marcador),
+            util(Icons.category_outlined, 'Figuras', Herramienta.figuras),
+            util(Icons.title, 'Texto', Herramienta.texto),
+            util(Icons.cleaning_services, 'Goma', Herramienta.goma),
+            util(Icons.highlight_alt, 'Seleccionar y mover', Herramienta.seleccionar),
+            IconButton(
+              tooltip: 'Color y grosor',
+              onPressed: tipo == null ? null : () => _alternarMenu(_Menu.opciones),
+              padding: EdgeInsets.zero,
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints.tightFor(width: 44, height: 40),
+              icon: Row(mainAxisSize: MainAxisSize.min, children: [
+                Container(
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: tipo == null ? Colors.transparent : _valorColor(tipo).withAlpha(255),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Theme.of(context).colorScheme.outline),
+                  ),
                 ),
-              _boton(Icons.line_weight, 'Grosor: ${_grosor < 2 ? 'fino' : 'grueso'}',
-                  () => setState(() => _grosor = _grosor < 2 ? 3 : 1.6), activo: _grosor > 2),
-              _boton(Icons.brush, 'Marcador', () => setState(() => herramienta = Herramienta.marcador),
-                  activo: herramienta == Herramienta.marcador),
-              _boton(Icons.cleaning_services, 'Goma', () => setState(() => herramienta = Herramienta.goma),
-                  activo: herramienta == Herramienta.goma),
-              _boton(Icons.undo, 'Deshacer', anotaciones.puedeDeshacer ? () => _hacer(anotaciones.deshacer) : null),
-              _boton(Icons.redo, 'Rehacer', anotaciones.puedeRehacer ? () => _hacer(anotaciones.rehacer) : null),
+                const Icon(Icons.arrow_drop_down, size: 18),
+              ]),
+            ),
+            _boton(Icons.undo, 'Deshacer', anotaciones.puedeDeshacer ? _deshacer : null),
+            _boton(Icons.redo, 'Rehacer', anotaciones.puedeRehacer ? _rehacer : null),
+            if (!_estrecha) ...[
               _boton(Icons.delete_outline, 'Borrar la página', _borrarPagina),
               TextButton.icon(
                 icon: Icon(dedoEscribe ? Icons.touch_app : Icons.pan_tool_alt),
-                label: Text(switch (dedo) {
-                  Dedo.automatico => 'Dedo: automático (${hayLapiz ? 'mueve' : 'escribe'})',
-                  Dedo.escribe => 'Dedo: escribe',
-                  Dedo.mueve => 'Dedo: mueve',
-                }),
-                onPressed: () => setState(() => dedo = Dedo.values[(dedo.index + 1) % Dedo.values.length]),
+                label: Text(_textoDedo),
+                onPressed: _cambiarDedo,
               ),
             ],
-          ),
+          ],
         ),
+      ),
+    );
+  }
+
+  Widget _barraSeleccion() => Card(
+        elevation: 4,
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (seleccion!.texto != null) _boton(Icons.edit_note, 'Editar el texto', () => _escribir(seleccion!)),
+          _boton(Icons.palette_outlined, 'Cambiar color y grosor', () => _alternarMenu(_Menu.opciones),
+              menu: _Menu.opciones),
+          _boton(Icons.copy, 'Duplicar', _duplicar),
+          _boton(Icons.delete_outline, 'Eliminar', _eliminarSeleccion),
+        ]),
       );
+
+  /// Lo que cambia el panel de opciones: lo seleccionado, el texto que se escribe o la herramienta.
+  Trazo? get _enPanel => _edicion?.borrador ?? seleccion;
+
+  TipoPanel? get _tipoPanel {
+    if (_enPanel case final t?) {
+      return t.texto != null
+          ? TipoPanel.texto
+          : t.forma != null
+              ? TipoPanel.figura
+              : t.marcador
+                  ? TipoPanel.marcador
+                  : TipoPanel.lapiz;
+    }
+    return switch (herramienta) {
+      Herramienta.lapiz => TipoPanel.lapiz,
+      Herramienta.marcador => TipoPanel.marcador,
+      Herramienta.figuras => TipoPanel.figura,
+      Herramienta.texto => TipoPanel.texto,
+      _ => null,
+    };
+  }
+
+  Color _valorColor(TipoPanel t) =>
+      _enPanel?.color ??
+      switch (t) {
+        TipoPanel.lapiz => utiles.lapiz,
+        TipoPanel.marcador => utiles.marcador,
+        TipoPanel.figura => utiles.figura,
+        TipoPanel.texto => utiles.letra,
+      };
+
+  Widget _panelOpciones() {
+    final tipo = _tipoPanel;
+    if (tipo == null) return const SizedBox();
+    final u = utiles, x = _enPanel;
+
+    /// En la herramienta queda también para lo siguiente que se haga.
+    void poner(VoidCallback enUtil, Trazo Function(Trazo) enTrazo) {
+      setState(enUtil);
+      widget.ajustes?.utilesCambiados();
+      if (x != null) _retocar(enTrazo);
+    }
+
+    void color(Color c) => poner(() {
+          switch (tipo) {
+            case TipoPanel.lapiz:
+              u.lapiz = c;
+            case TipoPanel.marcador:
+              u.marcador = c;
+            case TipoPanel.figura:
+              u.figura = c;
+            case TipoPanel.texto:
+              u.letra = c;
+          }
+        },
+            (t) => t.copia(
+                color: tipo == TipoPanel.marcador ? fosforito(c) : c,
+                relleno: t.relleno == null ? null : c.withAlpha((t.relleno!.a * 255).round())));
+
+    final cuanto = _doc == null ? 1.0 : _unidad;
+    return PanelUtiles(
+      titulo: switch (tipo) {
+        TipoPanel.lapiz => 'Lápiz',
+        TipoPanel.marcador => 'Fosforito',
+        TipoPanel.figura => (x?.forma ?? u.forma).nombre,
+        TipoPanel.texto => 'Texto',
+      },
+      tipo: tipo,
+      color: _valorColor(tipo),
+      propios: u.propios,
+      alColor: color,
+      alPropio: (c) {
+        u.anadirPropio(c);
+        color(c);
+      },
+      grosor: x != null
+          ? x.grosor / cuanto
+          : switch (tipo) {
+              TipoPanel.lapiz => u.grosorLapiz,
+              TipoPanel.marcador => u.grosorMarcador,
+              TipoPanel.figura => u.grosorFigura,
+              TipoPanel.texto => u.tamano,
+            },
+      alGrosor: (v) => poner(() {
+        switch (tipo) {
+          case TipoPanel.lapiz:
+            u.grosorLapiz = v;
+          case TipoPanel.marcador:
+            u.grosorMarcador = v;
+          case TipoPanel.figura:
+            u.grosorFigura = v;
+          case TipoPanel.texto:
+            u.tamano = v;
+        }
+      }, (t) => t.copia(grosor: v * cuanto)),
+      recto: tipo == TipoPanel.marcador && x == null ? u.recto : null,
+      alRecto: (v) => poner(() => u.recto = v, (t) => t),
+      forma: tipo == TipoPanel.figura ? x?.forma ?? u.forma : null,
+      alForma: (f) => poner(
+          () => u.forma = f,
+          (t) => t.copia(
+              forma: f, relleno: Utiles.conRelleno(t.color, u.relleno), sinRelleno: !f.cerrada || u.relleno == 0)),
+      relleno: tipo != TipoPanel.figura
+          ? null
+          : x == null
+              ? u.relleno
+              : x.relleno == null
+                  ? 0
+                  : x.relleno!.a < 0.9
+                      ? 1
+                      : 2,
+      alRelleno: (r) => poner(() => u.relleno = r,
+          (t) => t.copia(relleno: Utiles.conRelleno(t.color, r), sinRelleno: r == 0)),
+      proporcion: tipo == TipoPanel.figura && x == null ? u.proporcion : null,
+      alProporcion: (v) => poner(() => u.proporcion = v, (t) => t),
+      fuente: x?.fuente ?? u.fuente,
+      negrita: x?.negrita ?? u.negrita,
+      cursiva: x?.cursiva ?? u.cursiva,
+      alFuente: (f) => poner(() => u.fuente = f, (t) => t.copia(fuente: f)),
+      alNegrita: (v) => poner(() => u.negrita = v, (t) => t.copia(negrita: v)),
+      alCursiva: (v) => poner(() => u.cursiva = v, (t) => t.copia(cursiva: v)),
+    );
+  }
 
   Widget _panelVista() => Card(
         child: SizedBox(
           width: 300,
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(12),
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Text('Qué se ve'),
@@ -873,6 +1642,20 @@ class VisorState extends State<Visor> {
               Slider(value: llenar, divisions: 20, onChanged: (v) => _cambiarVista(() => llenar = v)),
               if (lienzo.encaje case final e?)
                 Text('Ahora, ${_deformacion(e)}.', style: Theme.of(context).textTheme.bodySmall),
+              const SizedBox(height: 12),
+              const Text('Al pasar la página'),
+              const SizedBox(height: 6),
+              Wrap(spacing: 6, runSpacing: 6, children: [
+                for (final p in Paso.values)
+                  ChoiceChip(
+                    label: Text(p.nombre),
+                    selected: utiles.paso == p,
+                    onSelected: (_) {
+                      setState(() => utiles.paso = p);
+                      widget.ajustes?.utilesCambiados();
+                    },
+                  ),
+              ]),
             ]),
           ),
         ),

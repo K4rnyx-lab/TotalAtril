@@ -22,3 +22,13 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
 - PDFium no admite dos tareas a la vez: todo pasa por `colaPdf`. Guardado incremental no: pierde las anotaciones en páginas ya existentes.
 - `imagen_pdf.dart`: las fotos pasan a PDF con el JPEG tal cual y su orientación EXIF.
 - Android 11+ no deja elegir en el selector la raíz de la memoria ni Descargas.
+
+## Herramientas de escritura
+
+- Todo es un `Trazo`: a mano, figura (`forma`, dos puntos) o caja de texto (`texto`, un punto y `ancho`). Son inmutables al retocar: `copia()` da otro.
+- `figuras.dart` da el contorno en rectas y curvas; lo usan igual la pantalla y el PDF. Los nombres de `Forma` van en los archivos: no se cambian.
+- `letra.dart`: las fuentes de `assets/fuentes` van recortadas e incrustadas en cada PDF. Las genera `herramientas/fuentes.py`, junto con `cobertura.dart`. Solo se deja escribir lo que tienen.
+- En el PDF, figuras y trazos son anotaciones Ink; los textos, Stamp (las dos únicas a las que PDFium deja añadir objetos).
+- `utiles.dart`: color, grosor y demás de cada herramienta; se guardan en `Ajustes`.
+- `pasar_hoja.dart`: animación con fotos (`ui.Picture`) de las dos páginas. Debajo ya está puesta la nueva.
+- Los menús del visor se cierran tocando fuera (capa «fuera»), con Escape o con Atrás.

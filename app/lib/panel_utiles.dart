@@ -1,0 +1,348 @@
+import 'package:flutter/material.dart';
+
+import 'figuras.dart';
+import 'letra.dart';
+import 'utiles.dart';
+
+/// Lo que se puede cambiar de una herramienta, o de lo que está seleccionado.
+enum TipoPanel { lapiz, marcador, figura, texto }
+
+/// Cada valor a null no se enseña.
+class PanelUtiles extends StatelessWidget {
+  const PanelUtiles({
+    super.key,
+    required this.titulo,
+    required this.tipo,
+    required this.color,
+    required this.grosor,
+    required this.propios,
+    required this.alColor,
+    required this.alPropio,
+    required this.alGrosor,
+    this.recto,
+    this.alRecto,
+    this.forma,
+    this.alForma,
+    this.relleno,
+    this.alRelleno,
+    this.proporcion,
+    this.alProporcion,
+    this.fuente = 'normal',
+    this.negrita = false,
+    this.cursiva = false,
+    this.alFuente,
+    this.alNegrita,
+    this.alCursiva,
+  });
+
+  final String titulo;
+  final TipoPanel tipo;
+  final Color color;
+  final double grosor;
+  final List<Color> propios;
+  final ValueChanged<Color> alColor, alPropio;
+  final ValueChanged<double> alGrosor;
+  final bool? recto, proporcion;
+  final ValueChanged<bool>? alRecto, alProporcion, alNegrita, alCursiva;
+  final Forma? forma;
+  final ValueChanged<Forma>? alForma;
+  final int? relleno;
+  final ValueChanged<int>? alRelleno;
+  final String fuente;
+  final bool negrita, cursiva;
+  final ValueChanged<String>? alFuente;
+
+  static bool _igual(Color a, Color b) => a.toARGB32() & 0xffffff == b.toARGB32() & 0xffffff;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final base = tipo == TipoPanel.marcador ? coloresMarcador : coloresEscritura;
+    final (min, max) = switch (tipo) {
+      TipoPanel.marcador => (4.0, 40.0),
+      TipoPanel.texto => (6.0, 72.0),
+      _ => (0.4, 12.0),
+    };
+    return Card(
+      elevation: 6,
+      child: SizedBox(
+        width: 316,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(12),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(titulo, style: tema.textTheme.titleMedium),
+            const SizedBox(height: 6),
+            if (forma case final f?)
+              Wrap(children: [
+                for (final x in Forma.values)
+                  Tooltip(
+                    message: x.nombre,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => alForma!(x),
+                      child: Container(
+                        width: 36,
+                        height: 34,
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 8),
+                        decoration: x == f
+                            ? BoxDecoration(
+                                color: tema.colorScheme.primaryContainer, borderRadius: BorderRadius.circular(8))
+                            : null,
+                        child: CustomPaint(painter: IconoForma(x, tema.colorScheme.onSurface)),
+                      ),
+                    ),
+                  ),
+              ]),
+            if (tipo == TipoPanel.texto) ...[
+              Wrap(spacing: 6, runSpacing: 2, children: [
+                for (final (id, n) in fuentes)
+                  ChoiceChip(
+                    showCheckmark: false,
+                    visualDensity: VisualDensity.compact,
+                    label: Text(n, style: estilo(id, id == 'mano' ? 19 : 15, tema.colorScheme.onSurface).copyWith(height: 1)),
+                    selected: fuente == id,
+                    onSelected: (_) => alFuente!(id),
+                  ),
+              ]),
+              Row(children: [
+                IconButton(
+                    icon: const Icon(Icons.format_bold),
+                    tooltip: 'Negrita',
+                    isSelected: negrita,
+                    style: _marcado(tema, negrita),
+                    onPressed: () => alNegrita!(!negrita)),
+                const SizedBox(width: 6),
+                IconButton(
+                    icon: const Icon(Icons.format_italic),
+                    tooltip: 'Cursiva',
+                    isSelected: cursiva,
+                    style: _marcado(tema, cursiva && tieneCursiva(fuente)),
+                    onPressed: tieneCursiva(fuente) ? () => alCursiva!(!cursiva) : null),
+              ]),
+            ],
+            const SizedBox(height: 4),
+            Wrap(children: [
+              for (final c in [...base, ...propios.where((p) => !base.any((b) => _igual(b, p)))])
+                Tooltip(
+                  message: 'Color',
+                  child: InkResponse(
+                    radius: 20,
+                    onTap: () => alColor(c),
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Container(
+                        key: ValueKey('color ${c.toARGB32().toRadixString(16)}'),
+                        width: 28,
+                        height: 28,
+                        decoration: BoxDecoration(
+                          color: c,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                              color: _igual(c, color) ? tema.colorScheme.primary : tema.colorScheme.outlineVariant,
+                              width: _igual(c, color) ? 3 : 1),
+                        ),
+                        child: _igual(c, color)
+                            ? Icon(Icons.check, size: 16, color: c.computeLuminance() > 0.5 ? Colors.black : Colors.white)
+                            : null,
+                      ),
+                    ),
+                  ),
+                ),
+              Tooltip(
+                message: 'Otro color…',
+                child: InkResponse(
+                  radius: 20,
+                  onTap: () async {
+                    final c = await elegirColor(context, color);
+                    if (c != null) alPropio(c);
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Container(
+                      width: 28,
+                      height: 28,
+                      decoration: const BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: SweepGradient(colors: [
+                          Colors.red, Colors.yellow, Colors.green, Colors.cyan, Colors.blue, Colors.purple, Colors.red, //
+                        ]),
+                      ),
+                      child: const Icon(Icons.add, size: 18, color: Colors.white),
+                    ),
+                  ),
+                ),
+              ),
+            ]),
+            _Deslizador(
+              key: ValueKey(tipo),
+              titulo: tipo == TipoPanel.texto ? 'Tamaño' : 'Grosor',
+              valor: grosor.clamp(min, max),
+              min: min,
+              max: max,
+              color: tipo == TipoPanel.marcador ? fosforito(color) : color,
+              letra: tipo == TipoPanel.texto,
+              alSoltar: alGrosor,
+            ),
+            if (recto case final r?)
+              Wrap(spacing: 6, children: [
+                ChoiceChip(label: const Text('A mano'), selected: !r, onSelected: (_) => alRecto!(false)),
+                ChoiceChip(label: const Text('Línea recta'), selected: r, onSelected: (_) => alRecto!(true)),
+              ]),
+            if (relleno case final r? when forma?.cerrada ?? false) ...[
+              const Text('Relleno'),
+              const SizedBox(height: 4),
+              Wrap(spacing: 6, children: [
+                for (final (i, t) in const [(0, 'Sin'), (1, 'Suave'), (2, 'Entero')])
+                  ChoiceChip(label: Text(t), selected: r == i, onSelected: (_) => alRelleno!(i)),
+              ]),
+            ],
+            if (proporcion case final p? when !(forma?.esLinea ?? true))
+              FilterChip(
+                  label: const Text('Mismo ancho y alto'), selected: p, onSelected: (v) => alProporcion!(v)),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  static ButtonStyle? _marcado(ThemeData t, bool si) =>
+      si ? IconButton.styleFrom(backgroundColor: t.colorScheme.primaryContainer) : null;
+}
+
+/// Enseña cómo va quedando y avisa al soltar.
+class _Deslizador extends StatefulWidget {
+  const _Deslizador({
+    super.key,
+    required this.titulo,
+    required this.valor,
+    required this.min,
+    required this.max,
+    required this.color,
+    required this.letra,
+    required this.alSoltar,
+  });
+  final String titulo;
+  final double valor, min, max;
+  final Color color;
+  final bool letra;
+  final ValueChanged<double> alSoltar;
+
+  @override
+  State<_Deslizador> createState() => _DeslizadorState();
+}
+
+class _DeslizadorState extends State<_Deslizador> {
+  late double _v = widget.valor;
+
+  @override
+  void didUpdateWidget(_Deslizador o) {
+    super.didUpdateWidget(o);
+    if (o.valor != widget.valor) _v = widget.valor;
+  }
+
+  /// De medio en medio, o de uno en uno las letras.
+  double _justo(double v) => (widget.letra || v > 12 ? v.round() : (v * 5).round() / 5).toDouble();
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Text('${widget.titulo}: ${widget.letra || _v > 12 ? _v.round() : _v.toStringAsFixed(1).replaceAll('.', ',')}'),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Container(
+              height: 40,
+              alignment: Alignment.centerLeft,
+              child: widget.letra
+                  ? ClipRect(child: Text('Aa', style: TextStyle(fontSize: _v.clamp(6, 34), color: widget.color, height: 1)))
+                  : Container(
+                      height: _v,
+                      decoration: BoxDecoration(color: widget.color, borderRadius: BorderRadius.circular(_v / 2))),
+            ),
+          ),
+        ]),
+        Slider(
+          value: _v,
+          min: widget.min,
+          max: widget.max,
+          onChanged: (v) => setState(() => _v = _justo(v).clamp(widget.min, widget.max)),
+          onChangeEnd: (_) => widget.alSoltar(_v),
+        ),
+      ]);
+}
+
+class IconoForma extends CustomPainter {
+  IconoForma(this.forma, this.color);
+  final Forma forma;
+  final Color color;
+
+  @override
+  void paint(Canvas c, Size s) {
+    final p = Path();
+    final recta = forma == Forma.linea || forma == Forma.flecha || forma == Forma.flechaDoble;
+    final alta = forma == Forma.llave || forma == Forma.corchete;
+    final chata = forma == Forma.ligadura || forma == Forma.crescendo || forma == Forma.diminuendo;
+    final r = alta
+        ? Rect.fromCenter(center: s.center(Offset.zero), width: 8, height: s.height)
+        : chata
+            ? Rect.fromCenter(center: s.center(Offset.zero), width: s.width, height: s.height * 0.55)
+            : Offset.zero & s;
+    for (final x in contorno(forma, recta ? r.bottomLeft : r.topLeft, recta ? r.topRight : r.bottomRight, 1.6)) {
+      x.enPath(p);
+    }
+    c.drawPath(
+        p,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round);
+  }
+
+  @override
+  bool shouldRepaint(IconoForma o) => o.forma != forma || o.color != color;
+}
+
+/// Un color a medida. null si se cancela.
+Future<Color?> elegirColor(BuildContext context, Color inicial) {
+  var h = HSVColor.fromColor(inicial.withAlpha(255));
+  return showDialog<Color>(
+    context: context,
+    builder: (c) => StatefulBuilder(builder: (c, pon) {
+      Widget barra(String t, double v, double max, List<Color> l, ValueChanged<double> f) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(t),
+              Stack(alignment: Alignment.center, children: [
+                Container(
+                    height: 12,
+                    margin: const EdgeInsets.symmetric(horizontal: 22),
+                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), gradient: LinearGradient(colors: l))),
+                Slider(
+                    value: v, max: max, activeColor: Colors.transparent, inactiveColor: Colors.transparent,
+                    thumbColor: h.toColor(), onChanged: (x) => pon(() => f(x))),
+              ]),
+            ],
+          );
+      return AlertDialog(
+        title: const Text('Otro color'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+                height: 40, decoration: BoxDecoration(color: h.toColor(), borderRadius: BorderRadius.circular(8))),
+            const SizedBox(height: 12),
+            barra('Tono', h.hue, 360, [for (var i = 0; i <= 6; i++) HSVColor.fromAHSV(1, i * 60, 1, 1).toColor()],
+                (x) => h = h.withHue(x)),
+            barra('Viveza', h.saturation, 1, [h.withSaturation(0).toColor(), h.withSaturation(1).toColor()],
+                (x) => h = h.withSaturation(x)),
+            barra('Luz', h.value, 1, [Colors.black, h.withValue(1).toColor()], (x) => h = h.withValue(x)),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(c, h.toColor()), child: const Text('Usar')),
+        ],
+      );
+    }),
+  );
+}

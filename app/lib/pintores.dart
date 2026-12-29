@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import 'letra.dart';
 import 'trazos.dart';
 import 'vista.dart';
 
@@ -23,6 +24,9 @@ class Lienzo extends ChangeNotifier {
     zonaDetalle = null;
   }
 
+  /// De puntos de la página a la pantalla.
+  Offset aPantalla(Offset p) => zoom.d + encaje!.aBase(p) * zoom.z;
+
   /// De la pantalla a puntos de la página.
   Offset aPagina(Offset pantalla) => encaje!.aPagina(zoom.aBase(pantalla));
 }
@@ -35,6 +39,7 @@ class PintorHoja extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final e = l.encaje;
     if (e == null) return;
+    canvas.save();
     canvas.clipRect(Offset.zero & size);
     canvas.translate(l.zoom.d.dx, l.zoom.d.dy);
     canvas.scale(l.zoom.z);
@@ -44,6 +49,7 @@ class PintorHoja extends CustomPainter {
         canvas.drawImageRect(i, Rect.fromLTWH(0, 0, i.width.toDouble(), i.height.toDouble()), r, p);
     if (l.imagen case final i?) pinta(i, e.destino);
     if (l.detalle case final i?) pinta(i, l.zonaDetalle!);
+    canvas.restore();
   }
 
   @override
@@ -59,6 +65,7 @@ class PintorTrazos extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final e = l.encaje;
     if (e == null) return;
+    canvas.save();
     canvas.clipRect(Offset.zero & size);
     canvas.translate(l.zoom.d.dx, l.zoom.d.dy);
     canvas.scale(l.zoom.z);
@@ -68,15 +75,36 @@ class PintorTrazos extends CustomPainter {
     for (final t in trazos()) {
       _pintar(canvas, t, e, escala);
     }
+    canvas.restore();
   }
 
   void _pintar(Canvas c, Trazo t, Encaje e, double escala) {
     if (t.puntos.isEmpty) return;
+    if (t.texto != null) {
+      // Repartido en la medida de la página: al deformar o ampliar no cambian los renglones.
+      final o = e.aBase(t.puntos.first), p = componer(t);
+      c.save();
+      c.translate(o.dx, o.dy);
+      c.scale(e.ex, e.ey);
+      p.paint(c, Offset.zero);
+      c.restore();
+      p.dispose();
+      return;
+    }
     final p = Paint()
       ..color = t.color
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
       ..style = PaintingStyle.stroke;
+    if (t.forma != null) {
+      final r = Path();
+      for (final x in t.contornos) {
+        x.pasar(e.aBase).enPath(r);
+      }
+      if (t.relleno case final x? when t.forma!.cerrada) c.drawPath(r, Paint()..color = x);
+      c.drawPath(r, p..strokeWidth = t.grosor * escala);
+      return;
+    }
     final q = [for (final o in t.puntos) e.aBase(o)];
     if (t.marcador) {
       p
@@ -111,4 +139,37 @@ class PintorTrazos extends CustomPainter {
 
   @override
   bool shouldRepaint(PintorTrazos old) => true;
+}
+
+/// De dónde se puede estirar: los extremos de una recta, el lado de un texto o las cuatro esquinas.
+List<Offset> tiradores(Trazo t) {
+  final l = t.limites;
+  if (t.texto != null) return [l.centerRight];
+  return t.esRecta ? [t.puntos.first, t.puntos.last] : [l.topLeft, l.topRight, l.bottomLeft, l.bottomRight];
+}
+
+class PintorSeleccion extends CustomPainter {
+  PintorSeleccion(this.l, this.trazo, {required this.color, required Listenable repintar}) : super(repaint: repintar);
+  final Lienzo l;
+  final Trazo Function() trazo;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (l.encaje == null) return;
+    final t = trazo(), r = t.limites;
+    final linea = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4;
+    if (!t.esRecta) canvas.drawRect(Rect.fromPoints(l.aPantalla(r.topLeft), l.aPantalla(r.bottomRight)), linea);
+    for (final p in tiradores(t)) {
+      canvas
+        ..drawCircle(l.aPantalla(p), 8, Paint()..color = Colors.white)
+        ..drawCircle(l.aPantalla(p), 8, linea..strokeWidth = 3);
+    }
+  }
+
+  @override
+  bool shouldRepaint(PintorSeleccion old) => true;
 }

@@ -5,8 +5,12 @@ import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:totalatril/documento.dart';
+import 'package:totalatril/figuras.dart';
+import 'package:totalatril/letra.dart';
 import 'package:totalatril/notas_pdf.dart';
 import 'package:totalatril/trazos.dart';
+
+import 'fuentes_de_prueba.dart';
 
 final lib = Platform.environment['PDFIUM_LIB'];
 
@@ -81,6 +85,44 @@ void main() {
           await escribirNotas(limpio, de, n, tam);
         }
         expect(File(de).lengthSync(), lessThan(File(sal).lengthSync() + 3000));
+        doc.cerrar();
+      }));
+
+  testWidgets('figuras y textos: se ven, llevan su fuente y se pueden volver a cambiar', (t) => t.runAsync(() async {
+        await cargarFuentes();
+        final doc = await Documento.abrir(['assets/ejemplo.pdf']);
+        final tam = [for (var i = 0; i < doc.paginas; i++) doc.tamano(i)];
+        final l = <Trazo>[];
+        for (final (i, f) in Forma.values.indexed) {
+          final o = Offset(30 + (i % 8) * 68, 30 + (i ~/ 8) * 60);
+          l.add(Trazo(pagina: 3, color: const Color(0xff1565c0), grosor: 2, forma: f,
+              relleno: f.cerrada ? const Color(0x401565c0) : null)
+            ..anadir(o, 0.5)
+            ..anadir(o + const Offset(50, 40), 0.5));
+        }
+        for (final (i, f) in fuentes.indexed) {
+          l.add(medir(Trazo(
+              pagina: 3, color: const Color(0xff2e7d32), grosor: 14, fuente: f.$1, ancho: 150,
+              negrita: i.isOdd, cursiva: i == 2, texto: 'Añade ♭ y ♯ aquí, qué pingüino\n2ª línea')
+            ..anadir(Offset(40 + (i % 3) * 180, 230 + (i ~/ 3) * 90), 0.5)));
+        }
+        final s = '${d.path}/f.pdf';
+        await escribirNotas('assets/ejemplo.pdf', s, l, tam);
+        if (Platform.environment['COPIA'] case final c?) File(s).copySync('$c.figuras.pdf');
+        final limpio = '${d.path}/l.pdf';
+        final v = (await leerNotas(s, limpio))!;
+        expect([for (final x in v) x.forma], [for (final x in l) x.forma]);
+        final x = v.last;
+        expect((x.texto, x.fuente, x.negrita, x.ancho, x.puntos.single), (l.last.texto, 'mano', true, 150.0, l.last.puntos.single));
+        expect(x.alto, closeTo(34, 1)); // dos renglones
+        // Las fuentes de días anteriores no se acumulan.
+        var de = s;
+        for (var i = 0; i < 4; i++) {
+          final n = (await leerNotas(de, limpio))!;
+          de = '${d.path}/dia$i.pdf';
+          await escribirNotas(limpio, de, n, tam);
+        }
+        expect(File(de).lengthSync(), lessThan(File(s).lengthSync() + 5000));
         doc.cerrar();
       }));
 
