@@ -7,14 +7,14 @@ import 'fondos.dart';
 enum Apartado {
   inicio('Inicio', 'house'),
   buscar('Buscar', 'magnifying_glass_tilted_left'),
-  lector('Lector', 'musical_score'),
+  lector('Atril', 'atril'),
   metronomo('Metrónomo', 'metronomo'),
   afinador('Afinador', 'afinador'),
   notas('Notas', 'musical_keyboard'),
   decibelios('Decibelios', 'studio_microphone'),
 
   /// Los cuatro anteriores en un solo botón, donde no caben todos.
-  musica('Música', 'guitar'),
+  musica('Kit musical', 'diapason'),
   ajustes('Ajustes', 'artist_palette'),
   ayuda('Ayuda', 'red_question_mark'),
 

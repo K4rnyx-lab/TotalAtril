@@ -24,7 +24,7 @@ Future<Elemento> _cambiar(Abridor a, String id, String nombre) async {
 /// Pregunta el nombre nuevo de un archivo. true si se ha cambiado.
 Future<bool> renombrarArchivo(NavigatorState nav, Abridor a, String id, String nombre) async {
   if (a.enLector(id)) {
-    avisar(nav, 'No se le puede cambiar el nombre ahora', const FormatException('La tienes abierta en el lector: ciérrala antes.'));
+    avisar(nav, 'No se le puede cambiar el nombre ahora', const FormatException('La tienes abierta en el atril: ciérrala antes.'));
     return false;
   }
   final (base, ext) = partir(nombre);
@@ -154,7 +154,7 @@ class _PantallaNumerarState extends State<PantallaNumerar> {
   Future<void> _hacer(List<Cambio> l) async {
     final nav = Navigator.of(context);
     if (l.any((c) => _a.enLector(c.id))) {
-      return avisar(nav, 'Ahora no se puede', const FormatException('Tienes una de estas partituras abierta en el lector: ciérrala antes.'));
+      return avisar(nav, 'Ahora no se puede', const FormatException('Tienes una de estas partituras abierta en el atril: ciérrala antes.'));
     }
     final claves = {for (final c in l) claveArchivo(c.id)};
     final otras = [

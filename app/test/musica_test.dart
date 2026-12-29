@@ -67,7 +67,7 @@ class SonidoFalso extends Sonido {
 
 /// Con el botón grande: en pantallas pequeñas hay uno para las cuatro.
 Future<void> aMusica(WidgetTester t) async {
-  final f = find.byTooltip('Música');
+  final f = find.byTooltip('Kit musical');
   await t.tap(f.evaluate().isEmpty ? find.byTooltip('Metrónomo') : f);
 }
 

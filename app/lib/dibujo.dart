@@ -51,6 +51,8 @@ class Dibujo extends StatelessWidget {
     'metronomo': Icons.av_timer,
     'musical_keyboard': Icons.piano,
     'guitar': Icons.music_note,
+    'diapason': Icons.music_note,
+    'atril': Icons.queue_music,
     'musical_score': Icons.queue_music,
     'open_book': Icons.menu_book,
     'open_file_folder': Icons.folder_open_outlined,

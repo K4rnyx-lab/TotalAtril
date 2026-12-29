@@ -50,15 +50,15 @@ void main() {
       expect(malCortados(t, menos: {'Tarjeta'}), isEmpty);
       final barra = find.byType(ConApartados);
       final grande = s.width >= 700 && s.height >= 560;
-      expect(t.getSize(find.byTooltip('Lector')).height, greaterThanOrEqualTo(50));
-      expect(t.getSize(find.byTooltip('Lector')).width, greaterThanOrEqualTo(48));
+      expect(t.getSize(find.byTooltip('Atril')).height, greaterThanOrEqualTo(50));
+      expect(t.getSize(find.byTooltip('Atril')).width, greaterThanOrEqualTo(48));
       await t.tap(find.byTooltip('Buscar'));
       await esperar(t);
       expect(find.byType(PantallaBuscar), findsOneWidget);
       await foto(t, 'ap-$n-buscar');
       expect(malCortados(t, menos: {'Tarjeta'}), isEmpty);
       // De un apartado a otro no se amontonan pantallas.
-      await t.tap(find.byTooltip(grande ? 'Afinador' : 'Música'));
+      await t.tap(find.byTooltip(grande ? 'Afinador' : 'Kit musical'));
       await esperar(t);
       expect(find.byType(PantallaMusica), findsOneWidget);
       await foto(t, 'ap-$n-musica');
@@ -76,13 +76,13 @@ void main() {
       await esperar(t);
       await foto(t, 'ap-$n-ajustes');
       expect(malCortados(t, menos: {'Tarjeta'}), isEmpty);
-      expect(find.descendant(of: find.byTooltip('Lector'), matching: find.byType(SvgPicture)), findsOneWidget);
+      expect(find.descendant(of: find.byTooltip('Atril'), matching: find.byType(SvgPicture)), findsOneWidget);
       await t.tap(find.byTooltip('Iconos clásicos'));
       await esperar(t);
       await t.tap(find.text('Listo'));
       await esperar(t);
       expect(a.iconosColores, isFalse);
-      expect(find.descendant(of: find.byTooltip('Lector'), matching: find.byIcon(Icons.queue_music)), findsOneWidget);
+      expect(find.descendant(of: find.byTooltip('Atril'), matching: find.byIcon(Icons.queue_music)), findsOneWidget);
       await foto(t, 'ap-$n-clasicos');
       expect(t.takeException(), isNull);
     });
@@ -139,7 +139,7 @@ void main() {
     final a = datos();
     await poner(t, CarpetaConPdf(), a, const Size(411, 850));
     // Lector sigue con la última.
-    await t.tap(find.byTooltip('Lector'));
+    await t.tap(find.byTooltip('Atril'));
     await hastaVer(t, find.byType(Visor));
     VisorState v() => t.state<VisorState>(find.byType(Visor, skipOffstage: false));
     final primero = v();
@@ -160,7 +160,7 @@ void main() {
     await t.tap(find.byTooltip('Afinador'));
     await esperar(t);
     expect(find.byType(PantallaMusica), findsOneWidget);
-    await t.tap(find.byTooltip('Lector'));
+    await t.tap(find.byTooltip('Atril'));
     await esperar(t);
     expect((find.byType(PantallaMusica).evaluate().length, v() == primero), (0, true));
     // Buscando otra: pregunta por lo que no está guardado, y si se cancela sigue todo.

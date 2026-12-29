@@ -206,7 +206,7 @@ void main() {
       final movil = s.shortestSide < 560;
       for (final x in [
         ...movil ? ['Seguir', 'Partitura', 'Carpeta'] : ['Seguir tocando', 'Abrir partitura', 'Abrir carpeta'],
-        'Escanear', 'Grabar', 'Buscar', 'Lector', movil ? 'Más' : 'Ayuda', s.width > 790 ? 'Metrónomo' : 'Música', //
+        'Escanear', 'Grabar', 'Buscar', 'Atril', movil ? 'Más' : 'Ayuda', s.width > 790 ? 'Metrónomo' : 'Kit musical', //
       ]) {
         expect(find.text(x).hitTestable(), findsOneWidget, reason: x);
       }
