@@ -111,7 +111,10 @@ void main() {
       await esperar(t);
       await foto(t, 'ub-$n');
       final asas = find.byTooltip('Arrastra para cambiar el orden').hitTestable();
-      final g = await t.startGesture(t.getCenter(asas.at(2)));
+      // En el móvil se ven dos: se desliza hasta la última.
+      if (asas.evaluate().length < 3) await t.drag(find.text('Dos').hitTestable().last, const Offset(0, -150));
+      await esperar(t);
+      final g = await t.startGesture(t.getCenter(asas.last));
       await t.pump(const Duration(milliseconds: 100));
       for (var i = 0; i < 12; i++) {
         await g.moveBy(const Offset(0, -15));

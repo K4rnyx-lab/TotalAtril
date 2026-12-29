@@ -468,9 +468,22 @@ class Ajustes extends ChangeNotifier {
   final Map<String, Ficha> _fichas = {};
   Ficha? ficha(String id) => _fichas[_claveFicha(id)];
   Iterable<Ficha> get fichas => _fichas.values;
-  void ponerFicha(String id, Ficha f) {
+  /// Con [nombre], una favorita entra también en la lista de Inicio.
+  void ponerFicha(String id, Ficha f, {String? nombre}) {
     final k = _claveFicha(id);
     f.vacia ? _fichas.remove(k) : _fichas[k] = f;
+    if (!f.favorita) {
+      favoritas.removeWhere((r) => _claveFicha(r.ids.first) == k);
+    } else if (nombre != null && !favoritas.any((r) => _claveFicha(r.ids.first) == k)) {
+      favoritas.insert(0, Reciente([id], nombre));
+    }
+    _cambio();
+  }
+
+  /// Las de la estrella, en el orden que se les dé.
+  final List<Reciente> favoritas = [];
+  void moverFavorita(int de, int a) {
+    favoritas.insert(a, favoritas.removeAt(de));
     _cambio();
   }
 
@@ -609,6 +622,7 @@ class Ajustes extends ChangeNotifier {
         _fichas['$key'] = Ficha.leer(value);
       }
     }
+    if (j['favoritas'] case final List<dynamic> l) favoritas.addAll(l.map(Reciente.leer).nonNulls);
     if (j['escritos'] case final Map<dynamic, dynamic> m) {
       for (final MapEntry(:key, :value) in m.entries) {
         if (value is String) _escritos['$key'] = value;
@@ -708,7 +722,7 @@ class Ajustes extends ChangeNotifier {
 
   /// El archivo [antes] se llama ahora de otra manera: se cambia en todo lo apuntado.
   void renombrado(String antes, Elemento ahora) {
-    for (final r in [...recientes, for (final c in colecciones) for (final p in c.piezas) p.partitura]) {
+    for (final r in [...recientes, ...favoritas, for (final c in colecciones) for (final p in c.piezas) p.partitura]) {
       r.renombrado(antes, ahora);
     }
     final de = claveArchivo(antes), a = claveArchivo(ahora.id);
@@ -737,6 +751,7 @@ class Ajustes extends ChangeNotifier {
   /// Si algo de las listas sigue necesitando el permiso de [id]: el propio archivo o uno que se abrió desde esa carpeta.
   bool usa(String id) => [
         for (final r in recientes) ...r.ids,
+        for (final r in favoritas) ...r.ids,
         for (final u in ubicaciones) u.id,
         for (final u in tuyas) u.id,
         for (final c in _copias.values) c.id,
@@ -812,6 +827,7 @@ class Ajustes extends ChangeNotifier {
       'musica': _musica.json,
       'pulsos': {for (final MapEntry(:key, :value) in _pulsos.entries) key: value.json},
       'copias': {for (final MapEntry(:key, :value) in _copias.entries) key: value.json},
+      'favoritas': [for (final r in favoritas) r.json],
       'fichas': {for (final MapEntry(:key, :value) in _fichas.entries) key: value.json},
       'escritos': _escritos,
       'historial': historial,

@@ -20,6 +20,7 @@ import 'sesion.dart';
 import 'fondos.dart';
 import 'mandos.dart';
 import 'movible.dart';
+import 'ficha.dart';
 import 'ficha_ui.dart';
 import 'renombrar.dart';
 
@@ -75,7 +76,7 @@ class _InicioState extends State<Inicio> {
       final cambian = _huella(u) != _huella(_unidades);
       if (!todo && !cambian) return;
       if (mounted && cambian) setState(() => _unidades = u);
-      final ids = {for (final r in _ajustes.recientes) ...r.ids, for (final x in _ajustes.carpetas) x.id};
+      final ids = {for (final r in _ajustes.recientes) ...r.ids, for (final r in _ajustes.favoritas) ...r.ids, for (final x in _ajustes.carpetas) x.id};
       final faltan = <String>{};
       await Future.wait([
         for (final id in ids)
@@ -196,60 +197,14 @@ class _InicioState extends State<Inicio> {
             listenable: _ajustes,
             builder: (context, _) => LayoutBuilder(builder: (context, c) {
               final ancho = c.maxWidth >= 700, bajo = c.maxHeight < 560;
-              // El orden que pidió el usuario: lo reciente, en un grupo; después, lo suyo.
-              final recientes = [_recientes(), _ubicaciones()];
-              final suyo = [_tuyas(), _colecciones(), if (_archivos.tieneUnidades) _conectadas()];
               final escala = MediaQuery.textScalerOf(context).scale(10) / 10;
               // Con la letra muy grande o una ventana mínima no cabe: entonces sí se desplaza.
               final alto = math.max(c.maxHeight, (ancho ? 270 : 360) * escala);
               return SingleChildScrollView(
-                child: Center(
-                  child: Container(
-                    height: alto,
-                    constraints: const BoxConstraints(maxWidth: 1200),
-                    padding: EdgeInsets.symmetric(horizontal: ancho ? 20 : 12, vertical: bajo ? 6 : 12),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      // El nombre se tiene que leer sobre cualquier fondo.
-                      Center(
-                        widthFactor: 1,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                              color: FondoElegido.de(context) == Fondo.ninguno ? null : _papel(0.8), borderRadius: BorderRadius.circular(12)),
-                          child: Padding(
-                              padding: FondoElegido.de(context) == Fondo.ninguno ? EdgeInsets.zero : const EdgeInsets.fromLTRB(8, 4, 16, 4),
-                              child: _cabecera(bajo || !ancho)),
-                        ),
-                      ),
-                      SizedBox(height: bajo ? 6 : 12),
-                      _tarjetas(ancho, bajo),
-                      const SizedBox(height: 10),
-                      Expanded(
-                        child: !ancho
-                            // En una pantalla baja, dos cuadros se quedarían sin sitio.
-                            ? alto < 600 * escala
-                                ? _cuadro([...recientes, ...suyo])
-                                : Column(children: [
-                                    Expanded(child: _cuadro(recientes)),
-                                    const SizedBox(height: 10),
-                                    Expanded(child: _cuadro(suyo)),
-                                  ])
-                            : Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                                Expanded(child: _cuadro(recientes)),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: alto < 760
-                                      ? _cuadro(suyo)
-                                      : Column(children: [
-                                          for (final (i, l) in suyo.indexed) ...[
-                                            if (i > 0) const SizedBox(height: 10),
-                                            Expanded(child: _cuadro([l])),
-                                          ],
-                                        ]),
-                                ),
-                              ]),
-                      ),
-                    ]),
-                  ),
+                child: Container(
+                  height: alto,
+                  padding: EdgeInsets.symmetric(horizontal: ancho ? 20 : 12, vertical: bajo ? 6 : 12),
+                  child: LayoutBuilder(builder: (context, z) => _colocar(ancho, bajo, c.maxWidth > c.maxHeight, z)),
                 ),
               );
             }),
@@ -261,14 +216,14 @@ class _InicioState extends State<Inicio> {
     final t = Theme.of(context).textTheme;
     final logo = SvgPicture.asset('assets/totalatril.svg', width: enLinea ? 44 : 76, height: enLinea ? 44 : 76);
     final titulo = Text('TotalAtril', style: enLinea ? t.titleLarge : t.headlineMedium);
-    const lema = Text('Leer y anotar', maxLines: 1, overflow: TextOverflow.ellipsis);
+    final lema = Text('Atril Digital Y Herramientas Musicales', style: enLinea ? t.bodyMedium : t.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis);
     if (!enLinea) {
       return Column(children: [logo, const SizedBox(height: 4), titulo, lema]);
     }
     return Row(children: [
       logo,
       const SizedBox(width: 10),
-      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [titulo, lema])),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [titulo, FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: lema)])),
     ]);
   }
 
@@ -287,6 +242,111 @@ class _InicioState extends State<Inicio> {
         );
     return fila(l);
   }
+
+  /// Como en TotalTeca: los cuadros miden siempre lo mismo, tengan mucho o nada, y no llenan la pantalla.
+  /// Solo encogen si no caben.
+  Widget _colocar(bool ancho, bool bajo, bool tumbado, BoxConstraints z) {
+    final escala = MediaQuery.textScalerOf(context).scale(10) / 10;
+    const h = SizedBox(width: 12), v = SizedBox(height: 12), titulo = 50.0;
+    final linea = 56 * math.max(1.0, escala);
+    // Lo reciente, dónde están y qué se toca.
+    final recientes = [_recientes(), _ubicaciones()], sitios = [_tuyas(), if (_archivos.tieneUnidades) _conectadas()], tocar = [_colecciones(), _favoritas()];
+    // De [filas] elementos a la vista.
+    Widget fila(List<List<_Lista>> l, int filas) {
+      final alto = titulo + linea * filas;
+      return Flexible(
+        flex: alto.round(),
+        child: SizedBox(
+          height: alto,
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            for (final (i, x) in l.indexed) ...[if (i > 0) h, Expanded(child: _cuadro(x))],
+          ]),
+        ),
+      );
+    }
+
+    final List<Widget> cuadros;
+    if (bajo && ancho) {
+      cuadros = [fila([recientes, [...sitios, ...tocar]], 4)];
+    } else if (!ancho) {
+      final libre = z.maxHeight - 146 * math.max(1.0, escala) - 36, n = ((libre - titulo * 3) / linea).floor();
+      cuadros = n < 5
+          // No hay sitio para tres.
+          ? [fila([[...recientes, ...sitios, ...tocar]], math.max(4, ((libre - titulo) / linea).floor()))]
+          : [
+              fila([recientes], math.min(4, (n + 2) ~/ 3)), v,
+              fila([sitios], math.min(4, (n + 1) ~/ 3)), v,
+              fila([tocar], math.min(4, n ~/ 3)),
+            ];
+    } else {
+      cuadros = tumbado ? [fila([recientes, sitios, tocar], 4)] : [fila([recientes], 4), v, fila([sitios, tocar], 4)];
+    }
+    return Center(
+      child: SizedBox(
+        width: math.min(!ancho ? 460 : tumbado && !bajo ? 1160 : 940, z.maxWidth),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (bajo && ancho)
+            _todoEnFila()
+          else ...[
+            // El nombre se tiene que leer sobre cualquier fondo.
+            Center(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                    color: FondoElegido.de(context) == Fondo.ninguno ? null : _papel(0.8), borderRadius: BorderRadius.circular(12)),
+                child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 6, 18, 6),
+                    child: SizedBox(width: ancho ? null : 320, child: _cabecera(!ancho || bajo))),
+              ),
+            ),
+            SizedBox(height: ancho ? 18 : 12),
+            _tarjetas(ancho, bajo),
+          ],
+          SizedBox(height: ancho && !bajo ? 18 : 12),
+          ...cuadros,
+        ]),
+      ),
+    );
+  }
+
+  _Lista _favoritas() => _Lista(
+        'star',
+        'Favoritas',
+        'Favoritas',
+        vacio: 'Deja pulsada una partitura y elige «Poner en favoritas». También desde su ficha.',
+        mover: _ajustes.moverFavorita,
+        [
+          for (final x in _ajustes.favoritas)
+            _fila(
+              key: ValueKey(x.ids.first),
+              dibujoDe(x.nombre),
+              x.nombre,
+              lugarDe(x.ids.first),
+              falta: _falta(x),
+              abrir: () => _abrirReciente(x),
+              quitar: () => _quitarFavorita(x),
+              opciones: () => _deReciente(x, favorita: true),
+            ),
+        ],
+      );
+
+  void _ponerFavorita(Reciente r, bool si) =>
+      _ajustes.ponerFicha(r.ids.first, (_ajustes.ficha(r.ids.first) ?? Ficha())..favorita = si, nombre: r.nombre);
+
+  Future<void> _quitarFavorita(Reciente r) async {
+    if (!await confirmar(context, '¿Quitar de favoritas?', '«${r.nombre}» dejará de llevar la estrella. El archivo no se borra.', 'Quitar')) return;
+    _ponerFavorita(r, false);
+    _soltar(r.ids);
+  }
+
+  /// Tumbado en el móvil: el nombre y los tres botones, en una fila.
+  Widget _todoEnFila() => SizedBox(
+        height: 52,
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SizedBox(width: 214, child: _cabecera(true)),
+          const SizedBox(width: 8),
+          Expanded(child: _tarjetas(true, true)),
+        ]),
+      );
 
   /// El de los cuadros: deja ver un poco el fondo.
   Color _papel(double tapa) {
@@ -466,19 +526,21 @@ class _InicioState extends State<Inicio> {
 
   void _abrirReciente(Reciente r) => unawaited(widget.abridor.abrir(Navigator.of(context), Reciente(r.ids, r.nombre, sub: r.sub)));
 
-  List<(String, String, VoidCallback)> _deReciente(Reciente r) {
-    final nav = Navigator.of(context), a = widget.abridor;
+  List<(String, String, VoidCallback)> _deReciente(Reciente r, {bool favorita = false}) {
+    final nav = Navigator.of(context), a = widget.abridor, estrella = _ajustes.ficha(r.ids.first)?.favorita ?? false;
     return [
       if (!_falta(r)) ...[
         ('open_book', 'Abrir', () => _abrirReciente(r)),
         if (r.ids.length == 1) ('clipboard', 'Ficha…', () => unawaited(pedirFicha(context, _ajustes, [(r.ids.first, r.nombre)]))),
+        if (!estrella && r.ids.length == 1) ('star', 'Poner en favoritas', () => _ponerFavorita(r, true)),
         ('books', 'Añadir a una colección…', () => unawaited(_aColeccion(r))),
         if (a.archivos.puedeCompartir) ('outbox_tray', 'Compartir…', () => unawaited(a.compartir(nav, [r]))),
         ('printer', 'Imprimir o guardar en PDF…', () => unawaited(a.imprimir(nav, r))),
         if (r.ids.length == 1) ('pencil', 'Cambiar el nombre…', () => unawaited(renombrarArchivo(nav, a, r.ids.first, r.nombre))),
         ('round_pushpin', 'Mostrar ubicación', () => unawaited(a.mostrarUbicacion(nav, r))),
       ],
-      ('wastebasket', 'Quitar de la lista…', () => unawaited(_quitar(r))),
+      if (estrella) ('star', 'Quitar de favoritas…', () => unawaited(_quitarFavorita(r))),
+      if (!favorita) ('wastebasket', 'Quitar de la lista…', () => unawaited(_quitar(r))),
     ];
   }
 

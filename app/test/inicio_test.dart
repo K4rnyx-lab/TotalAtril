@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:totalatril/abridor.dart';
 import 'package:totalatril/ajustes.dart';
+import 'package:totalatril/ficha.dart';
 import 'package:totalatril/archivos.dart';
 import 'package:totalatril/main.dart';
 import 'package:totalatril/vista.dart';
@@ -152,6 +153,7 @@ void main() {
     final a = await Ajustes.cargar(f);
     a
       ..tema = ThemeMode.dark
+      ..ponerFicha('x', Ficha(favorita: true), nombre: 'X.pdf')
       ..color = 'caoba'
       ..anotar(Reciente(['x'], 'X.pdf'));
     a.pagina(a.recientes.first, 3, 9);
@@ -159,7 +161,7 @@ void main() {
     await a.guardar();
     final b = await Ajustes.cargar(f);
     expect((b.tema, b.color, b.recientes.single.pagina, b.ubicaciones.single.nombre), (ThemeMode.dark, 'caoba', 3, 'Y'));
-    expect(b.tuyas, isEmpty);
+    expect((b.tuyas.length, b.favoritas.single.nombre), (0, 'X.pdf'));
     // Las de una versión con una sola lista pasan a ser también las suyas.
     f.writeAsStringSync('{"ubicaciones": [{"id": "y", "nombre": "Y", "carpeta": true}, {"id": "z", "nombre": "Z", "carpeta": false}]}');
     final c = await Ajustes.cargar(f);
@@ -245,6 +247,8 @@ void main() {
 
   testWidgets('carpeta: orden, búsqueda, subcarpeta y volver', (t) async {
     await poner(t, Falsos(), Ajustes(), const Size(800, 1232));
+    await t.tap(find.byTooltip('Unidades conectadas'));
+    await t.pump();
     await t.tap(find.text('Pendrive'));
     await esperar(t);
     expect(find.text('notas.xls'), findsNothing);
@@ -271,6 +275,7 @@ void main() {
     expect(find.text('Tarjeta o USB › Partituras'), findsOneWidget);
     // La chincheta la fija; quitarla pide confirmación.
     await t.tap(find.byTooltip('Fijar en tus ubicaciones'));
+    await t.tap(find.byTooltip('Tus ubicaciones'));
     await esperar(t);
     expect(find.text('Tarjeta o USB › Partituras'), findsNWidgets(2));
     await t.tap(find.byTooltip('Quitar de tus ubicaciones'));
@@ -379,5 +384,35 @@ void main() {
     await t.tap(find.text(primera == '$usb/x' ? 'Bajar' : 'Subir'));
     await t.pumpAndSettle();
     expect(a.tuyas.first.id, isNot(primera));
+  });
+
+  testWidgets('favoritas: se ponen, se guardan, cambian de nombre y se quitan', (t) async {
+    final a = conDatos();
+    await poner(t, Falsos(), a, const Size(384, 832));
+    final alto = t.getSize(find.byType(Card).last).height;
+    await t.longPress(find.text('Estudio de violín n.º 3.pdf'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Poner en favoritas'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Favoritas'));
+    await t.pumpAndSettle();
+    expect(find.text('Estudio de violín n.º 3.pdf'), findsNWidgets(2));
+    // El cuadro mide lo mismo con una que con ninguna.
+    expect(t.getSize(find.byType(Card).last).height, alto);
+    final id = a.favoritas.single.ids.single;
+    expect((a.ficha(id)!.favorita, a.usa(id)), (true, true));
+    // Otra vez desde la ficha: no se repite.
+    a.ponerFicha(id, Ficha(compositor: 'Bach', favorita: true), nombre: 'Otra vez.pdf');
+    a.renombrado(id, Elemento(id, 'Estudio 3.pdf'));
+    await t.pumpAndSettle();
+    expect(a.favoritas.single.nombre, 'Estudio 3.pdf');
+    await t.longPress(find.text('Estudio 3.pdf').last);
+    await t.pumpAndSettle();
+    expect(find.text('Quitar de la lista…'), findsNothing);
+    await t.tap(find.text('Quitar de favoritas…'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Quitar'));
+    await t.pumpAndSettle();
+    expect((a.favoritas.length, a.ficha(id)!.compositor), (0, 'Bach'));
   });
 }

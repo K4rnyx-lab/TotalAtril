@@ -95,7 +95,7 @@ class _DialogoFichaState extends State<DialogoFicha> {
       if (_tocadoTono) f.tonalidad = _tonalidad;
       if (_tocadaDificultad) f.dificultad = _dificultad;
       if (_tocadaFavorita) f.favorita = _favorita;
-      widget.ajustes.ponerFicha(widget.l[i].$1, f);
+      widget.ajustes.ponerFicha(widget.l[i].$1, f, nombre: widget.l[i].$2);
     }
     Navigator.pop(context, true);
   }

@@ -225,7 +225,7 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
 
   void _favorita(Hallado h) => _cambiar(() {
         final f = _ajustes.ficha(h.e.id) ?? Ficha();
-        _ajustes.ponerFicha(h.e.id, f..favorita = !f.favorita);
+        _ajustes.ponerFicha(h.e.id, f..favorita = !f.favorita, nombre: h.e.nombre);
       });
 
   Future<void> _guardar() async {

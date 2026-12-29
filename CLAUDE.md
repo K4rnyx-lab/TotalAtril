@@ -148,8 +148,10 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
 - **Ficha** (`ficha.dart`, los datos; `ficha_ui.dart`, la ventana): autor, instrumento, estilo, tonalidad, dificultad, duración… de una o
   de varias. Va por archivo en `Ajustes` y la copia anotada usa la de su original. Sus columnas llevan `deFicha`. Si en una lista no
   caben las columnas elegidas, salen debajo del nombre. Hecho después de la prueba 16: irá en la 17 y en su lista de pruebas.
-- **Inicio** (orden del usuario): «Archivos recientes» y «Ubicaciones recientes» en un cuadro; «Tus ubicaciones» (`Ajustes.tuyas`, fijadas
-  con la chincheta o el +, en su orden), colecciones y unidades en el otro. Para recorrerlas todas, `Ajustes.carpetas`.
+- **Inicio** (elegido por el usuario el 29/12/2026): tres cuadros de tamaño fijo, centrados y con dos pestañas: archivos y ubicaciones
+  recientes; «Tus ubicaciones» (`Ajustes.tuyas`, fijadas con la chincheta o el +) y unidades; colecciones y favoritas
+  (`Ajustes.favoritas`, las de la estrella: `ponerFicha` con `nombre`). Con el móvil tumbado, dos cuadros. No llenan la pantalla; solo se
+  desplaza la lista de dentro. Subtítulo provisional, pendiente de que elija. Para recorrer las carpetas, `Ajustes.carpetas`.
 - Lo que responde a cada lista de pruebas se apunta en `herramientas/listas/prueba-N-respuestas.md`.
 - **Aceptado el 29/12/2026, en este orden**: repeticiones y saltos (D.C., Segno,
   Coda, casillas) con toque o pedal; compás y bpm de cada partitura; copia de todos los ajustes en un archivo que se pueda guardar y
