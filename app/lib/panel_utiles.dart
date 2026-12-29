@@ -165,7 +165,7 @@ class PanelUtiles extends StatelessWidget {
                           : 'Quita entero cada trazo que toca.',
                   style: tema.textTheme.bodySmall),
               const SizedBox(height: 8),
-              OutlinedButton.icon(onPressed: limpiar, icon: const Icon(Icons.delete_sweep_outlined, size: 20), label: const Text('Borrar todo lo anotado…')),
+              OutlinedButton.icon(onPressed: limpiar, icon: const Icon(Icons.delete_sweep_outlined, size: 20), label: const Text('Limpiar anotaciones…')),
             ],
             if (recto case final r?)
               Wrap(spacing: 6, children: [

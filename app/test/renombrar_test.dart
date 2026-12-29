@@ -59,12 +59,23 @@ void main() {
     final c = Coleccion('C', [p('02 - jota.pdf'), p('vals de ana.pdf'), p('02 - jota.pdf'), p('foto y 1 más', ['a', 'b']), p('himno.JPG')]);
     expect([for (final x in numerar(c, _antes)) x.despues], ['0001A - Jota.pdf', '0002A - Vals De Ana.pdf', 'foto y 1 más', '0004A - Himno.JPG']);
     expect(numerar(c, _dos.con(quitar: false)).first.despues, '01 - 02 - jota.pdf');
-    // Lo de fábrica: desde 01, sin espacios, tildes, ñ ni signos.
-    expect([for (final x in numerar(c, const ComoNumerar())) x.despues], ['01-Jota.pdf', '02-Vals-De-Ana.pdf', 'foto y 1 más', '04-Himno.JPG']);
+    // Lo de fábrica: desde 01, con espacios y sin tildes, ñ ni signos.
+    expect([for (final x in numerar(c, const ComoNumerar())) x.despues], ['01 - Jota.pdf', '02 - Vals De Ana.pdf', 'foto y 1 más', '04 - Himno.JPG']);
+  });
+
+  test('nombres con espacios', () {
+    const c = ComoNumerar();
+    for (final (a, b) in const [
+      ('jota de la ñoña (en re) - n.º 2', '01 - Jota De La Nona En Re - N 2'), ('vals_de-ana', '01 - Vals De Ana'),
+      ('Vals-en-re - compases 1-2', '01 - Vals En Re - Compases 1-2'), ('01-Vals-De-Ana', '01 - Vals De Ana'), //
+    ]) {
+      expect(c.nombre('01', a), b, reason: a);
+      expect(c.nombre('01', b), b);
+    }
   });
 
   test('nombres sencillos', () {
-    const c = ComoNumerar();
+    const c = ComoNumerar(espacios: Espacios.guion);
     for (final (a, b) in const [
       ('jota de la ñoña (en re) - n.º 2', '01-Jota-De-La-Nona-En-Re-N-2'), ("l'aplec d'en pere", '01-Laplec-Den-Pere'),
       ('Canción', '01-Cancion'), ('Cancio\u0301n', '01-Cancion'), ('03_Pingüino & Çedilla', '01-Pinguino-Cedilla'), //
@@ -82,10 +93,10 @@ void main() {
     Pieza p(String n, [bool v = false]) => Pieza(Reciente([n], n), version: v);
     final l = [p('a.pdf'), p('b.pdf'), p('b en re.pdf', true), p('letra de b.docx', true), p('c.pdf')];
     expect([for (final x in numerar(Coleccion('C', l), const ComoNumerar())) x.despues],
-        ['01-A.pdf', '02A-B.pdf', '02B-B-En-Re.pdf', '02C-Letra-De-B.docx', '03-C.pdf']);
+        ['01 - A.pdf', '02A - B.pdf', '02B - B En Re.pdf', '02C - Letra De B.docx', '03 - C.pdf']);
     expect(Pieza.leer(l[2].json)!.version, isTrue);
     final muchas = Coleccion('M', [for (var i = 0; i < 100; i++) p('$i x.pdf')]);
-    expect(numerar(muchas, const ComoNumerar()).first.despues, startsWith('001-'));
+    expect(numerar(muchas, const ComoNumerar()).first.despues, startsWith('001 - '));
   });
 
   test('la otra dirección del mismo archivo', () {
@@ -187,11 +198,11 @@ void main() {
       await foto(t, 'rn_${n}_coleccion');
       await tocar(find.text('Numerar los archivos'));
       await foto(t, 'rn_$n');
-      expect(find.text('03-Cancion-De-Cuna.pdf'), findsOneWidget);
+      expect(find.text('03 - Cancion De Cuna.pdf'), findsOneWidget);
       await tocar(find.text('Cambiar 3 nombres'));
       await tocar(find.text('Cambiar'));
       await hastaVer(t, find.text('Deshacer'));
-      expect(f.nombres, ['01-Vals-10.pdf', '02-Vals-2.pdf', '03-Cancion-De-Cuna.pdf']);
+      expect(f.nombres, ['01 - Vals 10.pdf', '02 - Vals 2.pdf', '03 - Cancion De Cuna.pdf']);
       await foto(t, 'rn_${n}_hecho');
       await tocar(find.text('Deshacer'));
       expect(f.nombres, ['Vals 10.pdf', 'Vals 2.pdf', 'canción de cuna.pdf']);

@@ -124,7 +124,7 @@ void main() {
     await t.pump();
     await t.tap(find.text('Una zona'));
     await t.pump();
-    expect(find.text('Borrar todo lo anotado…'), findsOneWidget);
+    expect(find.text('Limpiar anotaciones…'), findsOneWidget);
     await foto(t, 'mn-zona');
     await escape(t);
     await arrastrar(t, const Offset(40, 370), const Offset(380, 480));
@@ -201,7 +201,7 @@ void main() {
     // Borrar: esta página o todas.
     await t.tap(find.byTooltip('Más'));
     await esperar(t, 3);
-    await t.tap(find.text('Borrar anotaciones…'));
+    await t.tap(find.text('Limpiar anotaciones…'));
     await esperar(t, 3);
     await foto(t, 'mn-borrar');
     await t.tap(find.text('Las de toda la partitura'));

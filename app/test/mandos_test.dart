@@ -268,7 +268,7 @@ void main() {
     await t.tap(find.byTooltip('Anotar'));
     await t.pump();
     for (final (icono, dentro, largo) in const [
-      ('Vista', 'Márgenes', false), ('Ir a…', 'Inicio', false), ('Lápiz', 'Preparados', true), ('Goma', 'Borrar todo lo anotado…', true), ('Más', 'Bloqueo de concierto', false), //
+      ('Vista', 'Márgenes', false), ('Ir a…', 'Inicio', false), ('Lápiz', 'Preparados', true), ('Goma', 'Limpiar anotaciones…', true), ('Más', 'Bloqueo de concierto', false), //
     ]) {
       for (final como in ['atras', 'icono', 'fuera']) {
         largo ? await t.longPress(find.byTooltip(icono)) : await t.tap(find.byTooltip(icono));

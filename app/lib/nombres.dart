@@ -16,7 +16,7 @@ enum Espacios {
   guion('Con guiones', '-', '-'),
   bajo('Con guion bajo', '_', '_'),
   juntas('Todo junto', '', '-'),
-  igual('Se quedan', ' ', ' - ');
+  igual('Con espacios', ' ', ' - ');
 
   const Espacios(this.nombre, this.entre, this.trasNumero);
   final String nombre, entre, trasNumero;
@@ -79,7 +79,7 @@ class ComoNumerar {
     this.cifras = Numeracion.dos,
     this.letra = false,
     this.mayusculas = Mayusculas.palabras,
-    this.espacios = Espacios.guion,
+    this.espacios = Espacios.igual,
     this.sencillo = true,
     this.quitar = true,
   });
@@ -110,7 +110,7 @@ class ComoNumerar {
           cifras: Numeracion.values.asNameMap()[j['cifras']] ?? Numeracion.dos,
           letra: j['letra'] == true,
           mayusculas: Mayusculas.values.asNameMap()[j['mayusculas']] ?? Mayusculas.palabras,
-          espacios: Espacios.values.asNameMap()[j['espacios']] ?? Espacios.guion,
+          espacios: Espacios.values.asNameMap()[j['espacios']] ?? Espacios.igual,
           sencillo: j['sencillo'] != false,
           quitar: j['quitar'] != false);
   Map<String, Object?> get json => {
@@ -127,6 +127,9 @@ class ComoNumerar {
       final e = espacios.entre;
       // «Vals - En re» no puede quedar «Vals---En-Re».
       x = x.replaceAll(RegExp(r'\s*[-_]\s+|\s+[-_]\s*'), espacios == Espacios.juntas ? '-' : ' ').replaceAll(RegExp(r'\s+'), e);
+    } else {
+      // «Vals_de-ana» lleva espacios; los de «Vals - En re» y «1-2» se quedan.
+      x = x.replaceAll('_', ' ').replaceAll(RegExp(r'(?<=[^\s\d])-(?=\S)|(?<=\S)-(?=[^\s\d])'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
     }
     return '$numero${espacios.trasNumero}$x';
   }

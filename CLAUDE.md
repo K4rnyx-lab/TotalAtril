@@ -52,7 +52,7 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
 ## Colecciones
 
 - `Coleccion` es solo una lista de `Pieza` (dirección del archivo, nombre y nota), dentro de `ajustes.json`. No mueve ni copia archivos. Una partitura puede repetirse.
-- `Pieza.version`: otra versión de la anterior (o su letra); comparte número: 02A, 02B. `nombres.dart` numera: de fábrica desde 01, con guiones y sin tildes, ñ ni signos; todo se elige y se recuerda.
+- `Pieza.version`: otra versión de la anterior (o su letra); comparte número: 02A, 02B. `nombres.dart` numera: de fábrica desde 01, con espacios («01 - Vals De Ana», lo pidió el usuario) y sin tildes, ñ ni signos; todo se elige y se recuerda.
 - Elegir en las listas (`casillas.dart`): dejando pulsado uno y tocando los demás; Atrás deja de elegir. Las casillas fijas son opcionales.
 - Tocando una colección no se pregunta por la copia anotada: se abre, salvo que en Ajustes se pida el original.
 

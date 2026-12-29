@@ -1970,8 +1970,8 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
             '${hay ? ', y en toda la partitura, ${todas.length}' : ''}. Puedes recuperarlas con Deshacer.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancelar')),
-          if (hay) OutlinedButton(onPressed: () => Navigator.pop(c, todas), child: const Text('Las de toda la partitura')),
-          if (l.isNotEmpty) FilledButton(onPressed: () => Navigator.pop(c, l), child: Text(hay ? 'Las de esta página' : 'Borrar')),
+          if (hay && l.isNotEmpty) OutlinedButton(onPressed: () => Navigator.pop(c, l), child: const Text('Las de esta página')),
+          FilledButton(onPressed: () => Navigator.pop(c, todas), child: Text(hay ? 'Las de toda la partitura' : 'Borrar')),
         ],
       ),
     );
@@ -2500,8 +2500,9 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
               if (tieneLetra) (Icons.article_outlined, 'Modo letra', _alternarLetra, enLetra),
               if (!enLetra) (Icons.crop, 'Quitar márgenes', _alternarMargenes, margenes != Margenes.hoja),
               if (anotar) (Icons.touch_app, _textoDedo, _cambiarDedo, false),
-              if (anotar) (Icons.delete_outline, 'Borrar anotaciones…', _borrarPagina, false),
             ],
+            // También sin estar anotando: para dejar la partitura limpia de una vez.
+            if (!anotaciones.vacia) (Icons.delete_sweep_outlined, 'Limpiar anotaciones…', _borrarPagina, false),
             if (!enLetra) (Icons.info_outline, 'Datos del lápiz', _alternarDatos, _verPanel),
           ])
             PopupMenuItem(
@@ -2620,7 +2621,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
             _boton(Icons.undo, 'Deshacer', anotaciones.puedeDeshacer ? _deshacer : null, ancho: ancho),
             _boton(Icons.redo, 'Rehacer', anotaciones.puedeRehacer ? _rehacer : null, ancho: ancho),
             if (!_estrecha) ...[
-              _boton(Icons.delete_outline, 'Borrar anotaciones…', _borrarPagina),
+              _boton(Icons.delete_sweep_outlined, 'Limpiar anotaciones…', anotaciones.vacia ? null : _borrarPagina),
               TextButton.icon(
                 icon: Icon(dedoEscribe ? Icons.touch_app : Icons.pan_tool_alt),
                 label: Text(_textoDedo),

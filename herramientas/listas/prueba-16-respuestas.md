@@ -14,7 +14,7 @@
 
 ## Del documento que devolvió (bloques 1 a 5; faltan 5.2, 5.6, 6 y 7)
 
-Bien, sin nada que cambiar: 1.1–1.6, 1.8, 1.9, 2.2, 2.4–2.6, 2.9, 2.10, 2.12, 3.1, 3.3, 3.7, 3.8, 3.12, 4.1–4.3, 4.5, 4.8, 4.11, 4.12, 5.1, 5.4.
+Bien, sin nada que cambiar: 1.1–1.6, 1.8, 1.9, 2.2, 2.4–2.6, 2.9, 2.10, 2.12, 3.1, 3.3, 3.7, 3.8, 3.11, 3.12, 4.1–4.3, 4.5, 4.8, 4.11, 4.12, 5.1, 5.4.
 «Creo que bien»: 3.9, 3.10, 5.9.
 
 Hecho, para la 17:
@@ -22,12 +22,13 @@ Hecho, para la 17:
 - 2.8: los menús se cierran con Atrás, tocando otra vez su icono y tocando fuera. Ya era así en los del lector; ahora hay una prueba.
 - 2.11: más opciones de los toques en concierto: ancho de los lados, tiempo para salir, arrastrar, ampliar, vibrar, ver las partes al
   empezar, y acciones nuevas (seguir un salto, pieza anterior y siguiente).
-- 3.2: borrar una zona marcada, y «Borrar todo lo anotado…» también en las opciones de la goma.
+- 3.2: pide limpiar todas las anotaciones de golpe, aparte de la goma. «Limpiar anotaciones…» está en el menú ⋮ del lector, también sin
+  estar anotando, y pregunta si toda la partitura o solo la página. La goma, además, borra una zona marcada.
 - 3.5 y 3.6: tocar una figura, un signo o un texto ya puesto lo coge; mango para girar y esquinas para agrandar, también en textos.
 - 4.4: elegir dejando pulsado uno y tocando los demás; casillas que se ponen o se quitan con un botón.
 - 4.6: las páginas a medias ya no se centran ni se amplían; opciones «Las páginas a medias» y márgenes «Solo los lados».
 - 4.7: una pieza puede ser otra versión de la anterior y comparte su número (02A, 02B).
-- 4.9: números desde 01, sin espacios, tildes, ñ ni signos (todo a elegir); opciones de la colección en Inicio con pulsación larga;
+- 4.9: números desde 01, con espacios y sin tildes, ñ ni signos («01 - Vals De Ana.pdf») (todo a elegir); opciones de la colección en Inicio con pulsación larga;
   confirmar al salir de la aplicación, diciendo si hay anotaciones sin guardar.
 - 5.3 y 5.7: ajustar también por los lados; busca mejor la hoja y tiende a DIN A4.
 - 5.5: limpieza Normal por defecto.
@@ -35,5 +36,5 @@ Hecho, para la 17:
 - 5.9: lo escaneado se conserva hasta vaciarlo.
 - 5.10: el JPG se guardaba con nombre de PDF («….jpg (1).pdf») y luego no se abría. Con cada archivo, su tipo.
 
-Por aclarar con él: 1.7 (diseño de Inicio), 3.11 (abrir el original con otro programa para ver que sigue limpio), 4.10 (dónde está cambiar
-el nombre de un archivo suelto) y si los guiones en lugar de espacios le gustan.
+Por aclarar con él: 1.7 (diseño de Inicio), 4.10 (dónde está cambiar
+el nombre de un archivo suelto).

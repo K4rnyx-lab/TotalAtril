@@ -3,6 +3,7 @@
 const {Document,Packer,Paragraph,TextRun,Table,TableRow,TableCell,WidthType,ShadingType,BorderStyle,HeadingLevel,Footer,PageNumber,LevelFormat,VerticalAlign}=require('docx');
 const fs=require('fs'),d=JSON.parse(fs.readFileSync(process.argv[2]));
 const F='Arial',AZ='0057B8',W=9866,COL=[850,5016,4000];
+// Para repetir solo algunas con su número de siempre: `num` en el bloque o el número como tercer dato de la prueba.
 // **negrita** dentro del texto
 const tr=(s,o={})=>s.split('**').map((t,i)=>new TextRun({text:t,font:F,size:24,...o,bold:o.bold||i%2==1})).filter((_,i,a)=>true);
 const p=(s,o={},r={})=>new Paragraph({spacing:{before:0,after:100},...o,children:tr(s,r)});
@@ -13,12 +14,12 @@ const b={style:BorderStyle.SINGLE,size:4,color:'B8C4D6'},bs={top:b,bottom:b,left
 const cu=[p(d.titulo,{heading:HeadingLevel.TITLE},{size:40,bold:true,color:AZ}),p(d.sub,{spacing:{before:0,after:200}},{color:'555555'})];
 for(const x of d.intro) cu.push(new Paragraph({numbering:{reference:'pt',level:0},spacing:{before:0,after:80},children:tr(x)}));
 d.bloques.forEach((q,i)=>{
-  cu.push(new Paragraph({heading:HeadingLevel.HEADING_1,pageBreakBefore:false,children:[new TextRun({text:`Bloque ${i+1}: ${q.titulo}`})]}));
+  cu.push(new Paragraph({heading:HeadingLevel.HEADING_1,pageBreakBefore:false,children:[new TextRun({text:`Bloque ${q.num??i+1}: ${q.titulo}`})]}));
   if(q.nota) cu.push(p(q.nota,{keepNext:true,spacing:{before:0,after:140}}));
   cu.push(new Table({width:{size:W,type:WidthType.DXA},columnWidths:COL,borders:bs,rows:[
     new TableRow({tableHeader:true,cantSplit:true,children:['N.º','Qué hacer','Qué debe pasar'].map((t,k)=>cel(COL[k],[p(t,{spacing:{before:0,after:0},keepNext:true},{bold:true,color:'FFFFFF'})],AZ))}),
-    ...q.pruebas.flatMap(([a,c],n)=>[new TableRow({cantSplit:true,children:[
-      cel(COL[0],[p(`${i+1}.${n+1}`,{spacing:{before:0,after:0},keepNext:true},{bold:true,color:AZ})],'EAF1FB',{rowSpan:2}),
+    ...q.pruebas.flatMap(([a,c,num],n)=>[new TableRow({cantSplit:true,children:[
+      cel(COL[0],[p(num??`${q.num??i+1}.${n+1}`,{spacing:{before:0,after:0},keepNext:true},{bold:true,color:AZ})],'EAF1FB',{rowSpan:2}),
       cel(COL[1],[p(a,{spacing:{before:0,after:0},keepNext:true})]),cel(COL[2],[p(c,{spacing:{before:0,after:0},keepNext:true})])]}),
       new TableRow({cantSplit:true,children:[resp(COL[1]+COL[2],{columnSpan:2})]})])]}));
 });

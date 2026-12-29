@@ -1,0 +1,141 @@
+{
+ "titulo": "TotalAtril, prueba 16: lo que queda",
+ "sub": "Para el móvil Galaxy A55 · versión 0.14.0 · 29 de diciembre de 2026",
+ "intro": [
+  "Aquí está solo lo que falta por probar. Los números son los mismos de la primera lista.",
+  "Es con la **prueba 16 que ya tienes instalada**. Lo que hemos corregido desde entonces se verá en la 17.",
+  "Escribe en el recuadro amarillo **«bien»** o lo que falla o cambiarías. Si algo falla, ayuda una captura.",
+  "Guarda el documento y mándamelo, aunque esté a medias. Lo que no puedas probar, déjalo vacío."
+ ],
+ "bloques": [
+  {
+   "num": "2 y 4",
+   "titulo": "Dos que quedaron con dudas",
+   "nota": "Usa una copia de una partitura para la segunda.",
+   "pruebas": [
+    [
+     "Abre una partitura. Toca **⋮ → Pantalla completa**. Para volver, toca el botón de arriba a la derecha, **Enseñar los menús**.",
+     "Queda solo la partitura, sin menús. Al tocar el botón, vuelven.",
+     "2.8"
+    ],
+    [
+     "Entra en una carpeta. Abre las opciones del archivo, donde encontraste **Compartir…**, y toca **Cambiar el nombre…**. Escribe uno en minúsculas.",
+     "El archivo cambia de nombre, con la primera letra en mayúscula.",
+     "4.10"
+    ]
+   ]
+  },
+  {
+   "num": 5,
+   "titulo": "Escanear con la cámara",
+   "pruebas": [
+    [
+     "Haz una foto de una partitura con **Escanear → Cámara**. En la hoja que sale, amplía con dos dedos.",
+     "Se leen bien las notas pequeñas.",
+     "5.2"
+    ],
+    [
+     "Haz una foto de una hoja blanca sobre una mesa blanca.",
+     "Avisa de que no ve bien dónde acaba y deja ajustarla.",
+     "5.6"
+    ]
+   ]
+  },
+  {
+   "num": 6,
+   "titulo": "Escanear e imprimir con la Brother",
+   "pruebas": [
+    [
+     "Enciende la Brother, con el móvil en la misma wifi. Toca **Escanear → Impresora** y espera unos 7 segundos.",
+     "Sale la Brother con «Listo para escanear»."
+    ],
+    [
+     "Solo si no sale: toca ese recuadro, **Escribir su dirección…** y pon la IP que aparece en los ajustes de red de la impresora.",
+     "Sale la Brother. Si no, mándame una captura."
+    ],
+    [
+     "Pon una hoja en el cristal y toca **Escanear** con El cristal, Grises, 300 ppp y A4.",
+     "La hoja entera y nítida."
+    ],
+    [
+     "Pon dos o tres hojas arriba, elige **El alimentador** y toca **Otra hoja**.",
+     "Entran todas."
+    ],
+    [
+     "Abre una partitura y toca **⋮ → Imprimir o guardar en PDF…**. Cambia Color, Papel, Tamaño y En cada cara.",
+     "La vista previa cambia al momento, con los márgenes originales."
+    ],
+    [
+     "Imprime una página en la Brother.",
+     "Sale igual que en la vista previa."
+    ],
+    [
+     "Imprime dos páginas con **Dos caras, automática**. Después, cuatro con **Dos caras, a mano**.",
+     "Las caras casan y no salen del revés."
+    ]
+   ],
+   "nota": "La impresora, encendida y en la misma wifi que el móvil.",
+   "salto": false
+  },
+  {
+   "num": 7,
+   "titulo": "Letras, música y pedal",
+   "pruebas": [
+    [
+     "Abre un Word con letra y acordes.",
+     "Cada acorde queda encima de su sílaba."
+    ],
+    [
+     "Cambia el tamaño con dos dedos. Pulsa ▶ para que baje sola y cambia la velocidad.",
+     "La letra se recoloca y baja al ritmo que elijas."
+    ],
+    [
+     "En **Vista**, prueba el tono y los colores Sepia y Noche.",
+     "Cambian los acordes y los colores. El Word no cambia."
+    ],
+    [
+     "Toca **Música → Metrónomo**. Cambia el tempo, el compás y el sonido.",
+     "Va regular y el primer tiempo destaca."
+    ],
+    [
+     "Toca **Afinador**, permite el micrófono y toca una nota conocida.",
+     "La aguja es estable y acierta la nota."
+    ],
+    [
+     "En el Afinador, elige un instrumento tuyo y escucha una de sus notas.",
+     "Suena la nota y al pararla vuelve a la aguja."
+    ],
+    [
+     "Toca **Notas**. Míralo en vertical, tumbado y a pantalla completa.",
+     "Las teclas son cómodas de tocar."
+    ],
+    [
+     "Toca **Decibelios** y habla o toca cerca.",
+     "La aguja se mueve con el sonido."
+    ],
+    [
+     "Pon el pedal LEKATO en el modo 1, con REPEAT en OFF. En **Ajustes → Pedal Bluetooth**, toca **Emparejar**.",
+     "El móvil lo encuentra."
+    ],
+    [
+     "Vuelve a esa pantalla y pisa cada pedal.",
+     "Se enciende el suyo en el dibujo."
+    ],
+    [
+     "Abre una partitura y pasa hojas con el pedal, también con el bloqueo de concierto.",
+     "Pasa una hoja cada vez."
+    ],
+    [
+     "Prueba los otros cuatro modos del pedal en **Ajustes → Pedal Bluetooth**.",
+     "Dime qué tecla sale en cada modo."
+    ]
+   ],
+   "nota": null,
+   "salto": false
+  }
+ ],
+ "final": [
+  "¿Qué **fondo** dejamos de fábrica y cuáles quitarías?",
+  "¿Qué pulirías y qué funciones nuevas añadirías?"
+ ]
+}
