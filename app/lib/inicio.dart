@@ -215,8 +215,8 @@ class _InicioState extends State<Inicio> {
   Widget _cabecera(bool enLinea) {
     final t = Theme.of(context).textTheme;
     final logo = SvgPicture.asset('assets/totalatril.svg', width: enLinea ? 44 : 76, height: enLinea ? 44 : 76);
-    final titulo = Text('TotalAtril', style: enLinea ? t.titleLarge : t.headlineMedium);
-    final lema = Text('Atril Digital Y Herramientas Musicales', style: enLinea ? t.bodyMedium : t.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis);
+    final titulo = Text('TotalAtril 2027', style: enLinea ? t.titleLarge : t.headlineMedium);
+    final lema = Text('Atril Y Kit Digital Del Músico', style: enLinea ? t.bodyMedium : t.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis);
     if (!enLinea) {
       return Column(children: [logo, const SizedBox(height: 4), titulo, lema]);
     }

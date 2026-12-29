@@ -37,6 +37,6 @@ Hecho, para la 17:
 - 5.10: el JPG se guardaba con nombre de PDF («….jpg (1).pdf») y luego no se abría. Con cada archivo, su tipo.
 
 - 1.7: Inicio con tres cuadros de dos pestañas (recientes; ubicaciones y unidades; colecciones y favoritas).
+- 1.7: se llama «TotalAtril 2027», «Atril Y Kit Digital Del Músico».
 
-Por aclarar con él: el subtítulo de Inicio y 4.10 (dónde está cambiar
-el nombre de un archivo suelto).
+Por aclarar con él: 4.10 (dónde está cambiar el nombre de un archivo suelto).
