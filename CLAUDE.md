@@ -176,7 +176,7 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
   - **Grabadora**, hecha: motor en `nativo/grabar.cpp` (codificadores en `nativo/codec`, ver su LEEME.md), control en `lib/grabacion.dart`
     (`Grabadora`, una para toda la app, en `Abridor`) y pantallas en `lib/grabadora_ui.dart`. Graba siempre en un WAV de la memoria de la
     app y convierte al guardar; si se corta, `recuperar()` lo encuentra. MP3 variable V2 de fábrica. Fuera de su pantalla sale una
-    pastilla con pausa y parar. En Android, `Audio.kt`: micrófonos, escuchar (MediaPlayer, provisional) y servicio en segundo plano.
+    pastilla con pausa y parar. En Android, `Audio.kt`: micrófonos y servicio en segundo plano.
     Para probar la conversión de verdad: `SONIDO_LIB=…/libatril_sonido.so`.
   - **Reproductor, para la 18, con libVLC** (LGPL 2.1, se dice en «Acerca de»): de momento la pestaña enseña y toca las grabaciones. Pedido por
     el usuario: **audio y vídeo**, con los formatos, la **reproducción por red** y las opciones del VLC original. Además, unirlos a la
@@ -206,13 +206,20 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
     El diseño es nuestro, pero deben estar **todas las funciones de VLC** (30/12/2026): lo principal a la vista y el resto en «Más», por grupos (sonido,
     reproducción, vídeo, archivo y red). **Aspecto: los tres, a elegir en Ajustes** (A aparato con
     ruedas, de fábrica; B ondas; C casete).
-  - **Propuesto, falta su sí**: grabar con acompañamiento (audio o MIDI de fondo con su tono y velocidad, compases de entrada, auriculares para que el micrófono
+  - **Hecho para la 18 (30/12/2026), la parte de audio**: motor en `nativo/tocar.cpp` (un hilo lee, Rubber Band 4.0.0 R3 cambia tono y velocidad, y deja el
+    sonido en un anillo; si el aparato no puede, pasa solo a R2, «sonido ligero»). WAV, MP3 y FLAC los lee miniaudio; lo demás, en Android, MediaCodec (sin
+    probar en aparatos). Control en `lib/tocar.dart` (`MotorTocar`, `Oidor`, `ComoTocar`, que se recuerda por archivo en `Ajustes.comoTocar`) y pantallas en
+    `lib/reproductor_ui.dart`. Para probarlo de verdad: `SONIDO_LIB=…  TOCAR=un.mp3`. Falta: vídeo, red y demás de VLC, MIDI, y seguir sonando al salir.
+  - **La prueba 17 sale del commit `e7a3014`** (etiqueta local `prueba-17`): los arreglos de la 16 van sobre él, y luego se unen aquí.
+  - **Aprobado (30/12/2026)**: grabar con acompañamiento (audio o MIDI de fondo con su tono y velocidad, compases de entrada, auriculares para que el micrófono
     recoja solo el instrumento, luego volumen de cada pista, cuadrar en milisegundos y guardar solo la toma, la mezcla o las dos).
-    Pide (30/12/2026) dos volúmenes separados: el de grabación y el de lo que oye. Tiene auriculares de cable y Bluetooth. Propuesto: oírse a uno mismo, solo con cable.
+    Pide (30/12/2026) dos volúmenes separados: el de grabación y el de lo que oye. Tiene auriculares de cable y Bluetooth. Aprobado: oírse a uno mismo, solo con cable, y «Probar nivel».
 - **Pedido el 30/12/2026: abrir partituras de otros programas**, sin editarlas: verlas, imprimirlas, sacarlas en PDF o imagen, oírlas, guardarlas en MIDI
   y convertirlas a MP3 y demás. Mirado, sin probar: pasarlo todo a MusicXML y dibujarlo con Verovio (LGPL; MusicXML y MEI a SVG y MIDI). MuseScore: XML abierto,
   hace falta un traductor propio. Encore (Passport y GVOX, `.enc`): Enc2MusicXML (GPL 3), sin letra de canciones. Finale (`.musx`, `.mus`): Denigma y musxdom
   (MIT). Sibelius (`.sib`): cifrado y sin lector libre; solo exportado a MusicXML. Antes de prometer nada, probar con archivos suyos (nunca al repositorio).
+- **Pedido el 30/12/2026: un teclado en pantalla como el de un PC** (Esc, F1-F12, Ctrl, Alt, flechas, Inicio, Fin, Supr…) con lo de Gboard, que es el que usa:
+  predicción, corrección, diccionario, emoticonos. Propuesto: aplicación aparte, para todo el aparato, partiendo de HeliBoard (GPL 3, minSdk 21). Falta su sí.
 - **Pendiente**: lo que abre el botón de Ayuda (de momento solo avisa), al estilo de TotalTeca; y abajo de Inicio autores, tutorial e idioma.
 - Nombre: «TotalAtril 2027», «Atril Y Kit Digital Del Músico»; bajo el icono de Android, solo «TotalAtril». Para recorrer las carpetas, `Ajustes.carpetas`.
 - Lo que responde a cada lista de pruebas se apunta en `herramientas/listas/prueba-N-respuestas.md`.

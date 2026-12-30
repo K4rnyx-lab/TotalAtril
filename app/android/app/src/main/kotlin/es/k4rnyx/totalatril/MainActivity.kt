@@ -34,7 +34,6 @@ class MainActivity : FlutterActivity() {
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         super.cleanUpFlutterEngine(flutterEngine)
         archivos.cerrar()
-        audio.cerrar()
         redes.cerrar()
     }
 

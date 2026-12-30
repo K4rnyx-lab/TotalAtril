@@ -4,7 +4,6 @@
 
 // Motor de sonido de TotalAtril: metrónomo, nota de referencia y micrófono. El mismo en Android y en Windows.
 // Se usa desde Dart (lib/sonido.dart). El hilo de audio solo lee valores atómicos: nunca espera a nadie.
-#define MA_NO_DECODING
 #define MA_NO_ENCODING
 #define MA_NO_GENERATION
 #define MA_NO_RESOURCE_MANAGER

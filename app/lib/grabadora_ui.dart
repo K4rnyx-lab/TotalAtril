@@ -12,12 +12,12 @@ import 'abridor.dart';
 import 'ajustes.dart';
 import 'aparatos.dart';
 import 'archivos.dart';
-import 'dibujo.dart';
 import 'grabacion.dart';
 import 'mesa.dart';
 import 'movible.dart';
 import 'renombrar.dart';
 import 'sesion.dart' show nombreObra;
+import 'tocar.dart';
 
 /// Las dos caras de Audio.
 enum VistaAudio { grabadora, reproductor }
@@ -31,7 +31,7 @@ enum VistaGrabar {
   final String nombre;
 }
 
-Future<void> _callarOidor(Abridor a) => a.oidor.callar().catchError((Object e) => debugPrint('No se calla: $e'));
+Future<void> callarOidor(Abridor a) => a.oidor.callar().catchError((Object e) => debugPrint('No se calla: $e'));
 
 /// Elige dónde se guardan las grabaciones. false si se cancela.
 Future<bool> elegirCarpetaGrabaciones(NavigatorState nav, Abridor a) async {
@@ -48,7 +48,9 @@ Future<bool> elegirCarpetaGrabaciones(NavigatorState nav, Abridor a) async {
 }
 
 /// Convierte [original] y lo deja en la carpeta de las grabaciones. null si se cancela.
-Future<Elemento?> _convertirYGuardar(NavigatorState nav, Abridor a, String original, String nombre, ComoGrabar c) async {
+///
+/// Con [como], se guarda como se oye, con su tono, su velocidad y su trozo.
+Future<Elemento?> convertirYGuardar(NavigatorState nav, Abridor a, String original, String nombre, ComoGrabar c, {ComoTocar? como}) async {
   final tmp = await Directory.systemTemp.createTemp('atril-audio');
   if (!nav.mounted) return null;
   final van = ValueNotifier(0.0);
@@ -74,7 +76,13 @@ Future<Elemento?> _convertirYGuardar(NavigatorState nav, Abridor a, String origi
   unawaited(nav.push(d).then((_) => abierto = false));
   try {
     final sale = '${tmp.path}${Platform.pathSeparator}$nombre.${c.formato.extension}';
-    await MotorGrabar.actual.convertir(original, sale, c, van: (v) => van.value = v, dejar: () => dejar);
+    var de = original;
+    if (como != null) {
+      de = '${tmp.path}${Platform.pathSeparator}cambiado.wav';
+      await MotorTocar.actual.guardar(original, de, como, van: (v) => van.value = v * 0.7, dejar: () => dejar);
+    }
+    final ya = como == null ? 0.0 : 0.7;
+    await MotorGrabar.actual.convertir(de, sale, c, van: (v) => van.value = ya + v * (1 - ya), dejar: () => dejar);
     if (dejar) return null;
     return await a.archivos.guardarEn(sale, a.ajustes.grabaciones!.id, '$nombre.${c.formato.extension}');
   } on Dejado {
@@ -121,7 +129,7 @@ class _PanelGrabadoraState extends State<PanelGrabadora> {
   void dispose() {
     _vida.dispose();
     _mirar(false);
-    unawaited(_callarOidor(widget.abridor));
+    unawaited(callarOidor(widget.abridor));
     super.dispose();
   }
 
@@ -131,7 +139,7 @@ class _PanelGrabadoraState extends State<PanelGrabadora> {
   }
 
   Future<void> _empezar() async {
-    await _callarOidor(widget.abridor);
+    await callarOidor(widget.abridor);
     await g.empezar(a.comoGrabar);
     if (mounted && g.fallo != null) avisar(Navigator.of(context), 'No se puede grabar', g.fallo!);
   }
@@ -141,11 +149,11 @@ class _PanelGrabadoraState extends State<PanelGrabadora> {
     if (t == null || _guardando) return;
     final r = await dialogo<_ParaGuardar>(context: context, barrierDismissible: false, builder: (_) => _DialogoGuardar(widget.abridor));
     if (r == null || !mounted || a.grabaciones == null) return;
-    await _callarOidor(widget.abridor);
+    await callarOidor(widget.abridor);
     _guardando = true;
     try {
       final c = a.comoGrabar;
-      final e = await _convertirYGuardar(nav, widget.abridor, t.path, r.nombre, c);
+      final e = await convertirYGuardar(nav, widget.abridor, t.path, r.nombre, c);
       if (e == null) return;
       if (r.original && c.formato != FormatoAudio.wav) {
         await widget.abridor.archivos.guardarEn(t.path, a.grabaciones!.id, '${r.nombre} (original).wav');
@@ -174,7 +182,7 @@ class _PanelGrabadoraState extends State<PanelGrabadora> {
       ),
     );
     if (si != true) return;
-    await _callarOidor(widget.abridor);
+    await callarOidor(widget.abridor);
     await g.quitarToma();
   }
 
@@ -542,7 +550,7 @@ class _DialogoGuardarState extends State<_DialogoGuardar> {
   String _propuesto() {
     final t = DateTime.now();
     final dia = '${t.day}-${t.month}-${t.year}';
-    return _de == null ? 'Grabación $dia' : '${partir(nombreObra(_de!.$2)).$1} $dia';
+    return _de == null ? 'Grabación $dia' : '${partir(nombreObra(_de.$2)).$1} $dia';
   }
 
   @override
@@ -596,7 +604,7 @@ class _DialogoGuardarState extends State<_DialogoGuardar> {
                 _Campo('Se guarda en', a.grabaciones?.nombre ?? 'Elegir la carpeta…',
                     () => unawaited(elegirCarpetaGrabaciones(Navigator.of(context), widget.abridor))),
                 const SizedBox(height: 4),
-                if (_de != null) casilla('Unirla a «${nombreObra(_de!.$2)}»', _conPartitura, (v) => setState(() => _conPartitura = v)),
+                if (_de != null) casilla('Unirla a «${nombreObra(_de.$2)}»', _conPartitura, (v) => setState(() => _conPartitura = v)),
                 if (c.formato != FormatoAudio.wav) casilla('Guardar también el original sin comprimir', c.guardarOriginal, (v) => a.comoGrabar = c.con(guardarOriginal: v)),
               ]),
             ),
@@ -740,256 +748,6 @@ class _Luces extends CustomPainter {
 
   @override
   bool shouldRepaint(_Luces o) => true;
-}
-
-// ---- Escuchar las grabaciones -----------------------------------------------
-
-class PanelReproductor extends StatefulWidget {
-  const PanelReproductor(this.abridor, {super.key, this.solo, required this.quitarSolo, this.oir});
-  final Abridor abridor;
-
-  /// La que suena nada más abrir.
-  final Elemento? oir;
-
-  /// Solo las de esta partitura.
-  final Reciente? solo;
-  final VoidCallback quitarSolo;
-
-  @override
-  State<PanelReproductor> createState() => _PanelReproductorState();
-}
-
-class _PanelReproductorState extends State<PanelReproductor> {
-  Abridor get _ab => widget.abridor;
-  Ajustes get a => _ab.ajustes;
-  List<Elemento>? _l;
-  Object? _fallo;
-  String? _de;
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_leer());
-    if (widget.oir case final e?) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? unawaited(_tocar(e)) : null);
-    }
-  }
-
-  @override
-  void dispose() {
-    unawaited(_callarOidor(_ab));
-    super.dispose();
-  }
-
-  Future<void> _leer() async {
-    final c = _de = a.grabaciones?.id;
-    if (c == null) return setState(() => _l = null);
-    try {
-      final l = [for (final e in await _ab.archivos.listar(c)) if (!e.carpeta && esAudio(e.nombre)) e]
-        ..sort((x, y) => (y.fecha ?? DateTime(0)).compareTo(x.fecha ?? DateTime(0)));
-      if (mounted && _de == c) {
-        setState(() {
-          _l = l;
-          _fallo = null;
-        });
-      }
-    } catch (e) {
-      if (mounted) setState(() => _fallo = e);
-    }
-  }
-
-  Future<void> _elegir() async {
-    if (await elegirCarpetaGrabaciones(Navigator.of(context), _ab) && mounted) await _leer();
-  }
-
-  Future<void> _tocar(Elemento e) async {
-    final nav = Navigator.of(context), o = _ab.oidor;
-    if (_ab.grabadora.activa) return avisoCorto(nav, 'Se está grabando: para la grabación para escuchar otra.');
-    try {
-      if (o.id == e.id) return await o.pausa(o.suena);
-      final r = await _ab.archivos.preparar(e.id);
-      if (mounted) await o.tocar(e.id, r);
-    } catch (x) {
-      avisar(nav, 'No se puede escuchar «${e.nombre}»', x);
-    }
-  }
-
-  Future<void> _hacer(Elemento e, String que) async {
-    final nav = Navigator.of(context);
-    try {
-      switch (que) {
-        case 'nombre':
-          if (_ab.oidor.id == e.id) await _callarOidor(_ab);
-          if (await renombrarArchivo(nav, _ab, e.id, e.nombre) && mounted) await _leer();
-        case 'compartir':
-          await _ab.archivos.enviar([await _ab.archivos.preparar(e.id)]);
-        case 'partitura':
-          final r = a.partituraDe(e.id);
-          if (r != null) await _ab.abrir(nav, Reciente([...r.ids], r.nombre), seguir: true);
-        case 'separar':
-          a.unirAudio(e.id, null);
-          setState(() {});
-        case 'formato':
-          await elegirCalidad(context, a, (x) => a.comoGrabar = x);
-          if (!mounted) return;
-          final si = await dialogo<bool>(
-            context: context,
-            builder: (d) => AlertDialog(
-              title: const Text('¿Guardarla en otro formato?'),
-              content: Text('Se crea otro archivo, en ${a.comoGrabar.texto}. «${e.nombre}» se queda como está.'),
-              actions: [
-                TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancelar')),
-                FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Guardar')),
-              ],
-            ),
-          );
-          if (si != true || !mounted) return;
-          final sale = await _convertirYGuardar(
-              nav, _ab, await _ab.archivos.preparar(e.id), partir(e.nombre).$1.replaceFirst(RegExp(r' \(original\)$'), ''), a.comoGrabar);
-          if (sale == null) return;
-          if (a.partituraDe(e.id) case final r?) a.unirAudio(sale.id, r);
-          if (mounted) await _leer();
-        case 'eliminar':
-          final si = await dialogo<bool>(
-            context: context,
-            builder: (d) => AlertDialog(
-              title: const Text('¿Eliminar esta grabación?'),
-              content: Text('«${e.nombre}» se elimina de tu carpeta y no se podrá recuperar.'),
-              actions: [
-                TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancelar')),
-                FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Eliminar')),
-              ],
-            ),
-          );
-          if (si != true) return;
-          if (_ab.oidor.id == e.id) await _callarOidor(_ab);
-          await _ab.archivos.borrar(e.id);
-          a.unirAudio(e.id, null);
-          if (a.ficha(e.id) case final f?) a.ponerFicha(e.id, f..favorita = false);
-          if (mounted) await _leer();
-      }
-    } catch (x) {
-      avisar(nav, 'No se ha podido hacer', x);
-    }
-  }
-
-  Widget _fila(Elemento e) {
-    final t = Theme.of(context), esta = _ab.oidor.id == e.id, de = a.partituraDe(e.id), f = e.fecha;
-    final ext = partir(e.nombre).$2.replaceFirst('.', '').toUpperCase();
-    return ListTile(
-      selected: esta,
-      selectedTileColor: t.colorScheme.secondaryContainer.withValues(alpha: 0.5),
-      leading: Icon(esta && _ab.oidor.suena ? Icons.pause_circle_filled : Icons.play_circle_fill, size: 36, color: t.colorScheme.primary),
-      title: Text(partir(e.nombre).$1, maxLines: 2, overflow: TextOverflow.ellipsis),
-      subtitle: Text(
-          [ext, tamanoTexto(e.tamano), if (f != null) '${f.day}/${f.month}/${f.year}', if (de != null) 'con «${nombreObra(de.nombre)}»'].join(' · '),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis),
-      onTap: () => _tocar(e),
-      trailing: BotonMenu<String>(
-        tooltip: 'Opciones de ${e.nombre}',
-        onSelected: (v) => unawaited(_hacer(e, v)),
-        itemBuilder: (_) => [
-          for (final (v, i, x) in [
-            ('nombre', Icons.drive_file_rename_outline, 'Cambiar el nombre…'),
-            if (_ab.archivos.puedeCompartir) ('compartir', Icons.share, 'Compartir…'),
-            if (de != null) ('partitura', Icons.menu_book, 'Abrir su partitura'),
-            if (de != null) ('separar', Icons.link_off, 'Separar de la partitura'),
-            if (ext == 'WAV') ('formato', Icons.transform, 'Guardar en otro formato…'),
-            ('eliminar', Icons.delete_outline, 'Eliminar…'),
-          ])
-            PopupMenuItem(value: v, height: 44, child: Row(children: [Icon(i), const SizedBox(width: 12), Expanded(child: Text(x))])),
-        ],
-        child: const SizedBox(width: 40, height: 40, child: Icon(Icons.more_vert)),
-      ),
-    );
-  }
-
-  /// Lo que suena, siempre abajo y del mismo tamaño.
-  Widget _barra(List<Elemento> l) {
-    final o = _ab.oidor, t = Theme.of(context), e = [...l, ?widget.oir].where((x) => x.id == o.id).firstOrNull;
-    final ms = o.dura.inMilliseconds.toDouble();
-    return Material(
-      color: t.colorScheme.surfaceContainerHigh,
-      borderRadius: BorderRadius.circular(14),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(6, 6, 12, 6),
-        child: Row(children: [
-          IconButton.filled(
-              tooltip: o.suena ? 'Pausa' : 'Escuchar', iconSize: 30, onPressed: e == null ? null : () => _tocar(e), icon: Icon(o.suena ? Icons.pause : Icons.play_arrow)),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(e == null ? 'Toca una grabación para escucharla' : partir(e.nombre).$1, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.textTheme.titleSmall),
-              SizedBox(
-                height: 28,
-                child: Slider(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  value: ms <= 0 ? 0 : o.va.inMilliseconds.clamp(0, ms).toDouble(),
-                  max: ms <= 0 ? 1 : ms,
-                  onChanged: e == null ? null : (v) => unawaited(o.ir(Duration(milliseconds: v.round()))),
-                ),
-              ),
-            ]),
-          ),
-          const SizedBox(width: 8),
-          Text('${duracion(o.va)}\n${duracion(o.dura)}', textAlign: TextAlign.right, style: t.textTheme.bodySmall),
-        ]),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-        listenable: Listenable.merge([a, _ab.oidor]),
-        builder: (context, _) {
-          final c = a.grabaciones, solo = widget.solo;
-          final l = [
-            for (final e in _l ?? const <Elemento>[])
-              if (solo == null || a.partituraDe(e.id)?.clave == solo.clave) e,
-          ];
-          Widget mensaje(String x, String boton, VoidCallback f) => Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Text(x, textAlign: TextAlign.center),
-                    const SizedBox(height: 12),
-                    FilledButton(onPressed: f, child: Text(boton)),
-                  ]),
-                ),
-              );
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-            child: Column(children: [
-              if (c != null)
-                Row(children: [
-                  const Dibujo('open_file_folder', tamano: 24),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(c.nombre, maxLines: 1, overflow: TextOverflow.ellipsis)),
-                  TextButton(onPressed: _elegir, child: const Text('Cambiar')),
-                  IconButton(tooltip: 'Volver a mirar', onPressed: _leer, icon: const Icon(Icons.refresh)),
-                ]),
-              if (solo != null)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: InputChip(label: Text('Solo las de «${nombreObra(solo.nombre)}»'), onDeleted: widget.quitarSolo, deleteButtonTooltipMessage: 'Ver todas'),
-                ),
-              Expanded(
-                child: c == null
-                    ? mensaje('Elige la carpeta donde están o donde quieres guardar tus grabaciones.', 'Elegir la carpeta', _elegir)
-                    : _fallo != null
-                        ? mensaje('No se puede ver esa carpeta. ${motivo(_fallo!)}', 'Elegir otra', _elegir)
-                        : _l == null
-                            ? const Center(child: CircularProgressIndicator())
-                            : l.isEmpty
-                                ? Center(child: Text(solo == null ? 'Aún no hay grabaciones en esta carpeta.' : 'Esta partitura no tiene grabaciones.', textAlign: TextAlign.center))
-                                : Material(type: MaterialType.transparency, child: Scrollbar(child: ListView.builder(itemCount: l.length, itemBuilder: (_, i) => _fila(l[i])))),
-              ),
-              if (l.isNotEmpty || widget.oir != null) _barra(l),
-            ]),
-          );
-        },
-      );
 }
 
 // ---- La pastilla ------------------------------------------------------------

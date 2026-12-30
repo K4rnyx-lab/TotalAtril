@@ -10,6 +10,8 @@ import 'package:flutter/material.dart';
 
 import 'grabacion.dart' show ComoGrabar;
 import 'grabadora_ui.dart' show VistaGrabar;
+import 'reproductor_ui.dart' show AspectoReproductor;
+import 'tocar.dart';
 import 'afinacion.dart';
 import 'apuntes.dart';
 import 'barras.dart';
@@ -409,6 +411,30 @@ class Ajustes extends ChangeNotifier {
     _cambio();
   }
 
+  AspectoReproductor _aspectoReproductor = AspectoReproductor.aparato;
+  AspectoReproductor get aspectoReproductor => _aspectoReproductor;
+  set aspectoReproductor(AspectoReproductor v) {
+    _aspectoReproductor = v;
+    _cambio();
+  }
+
+  AlFinal _alFinal = AlFinal.parar;
+  AlFinal get alFinal => _alFinal;
+  set alFinal(AlFinal v) {
+    _alFinal = v;
+    _cambio();
+  }
+
+  /// El tono, la velocidad, el volumen y el trozo de cada audio.
+  final Map<String, ComoTocar> _comoTocar = {};
+  ComoTocar comoTocar(String audio) => _comoTocar[claveArchivo(audio)] ?? const ComoTocar();
+  void ponerComoTocar(String audio, ComoTocar c) {
+    final k = claveArchivo(audio);
+    if (c == (_comoTocar[k] ?? const ComoTocar())) return;
+    c.deFabrica ? _comoTocar.remove(k) : _comoTocar[k] = c;
+    _cambio();
+  }
+
   Ubicacion? _grabaciones;
   Ubicacion? get grabaciones => _grabaciones;
   set grabaciones(Ubicacion? u) {
@@ -667,6 +693,13 @@ class Ajustes extends ChangeNotifier {
     _escaneadas = Ubicacion.leer(j['escaneadas']);
     _comoGrabar = ComoGrabar.leer(j['comoGrabar']);
     _vistaGrabar = VistaGrabar.values.asNameMap()[j['vistaGrabar']] ?? VistaGrabar.aguja;
+    _aspectoReproductor = AspectoReproductor.values.asNameMap()[j['aspectoReproductor']] ?? AspectoReproductor.aparato;
+    _alFinal = AlFinal.values.asNameMap()[j['alFinal']] ?? AlFinal.parar;
+    if (j['comoTocar'] case final Map<Object?, Object?> m) {
+      for (final MapEntry(:key, :value) in m.entries) {
+        if (ComoTocar.leer(value) case final c?) _comoTocar['$key'] = c;
+      }
+    }
     _grabaciones = Ubicacion.leer(j['grabaciones']);
     if (j['audios'] case final Map<dynamic, dynamic> m) {
       for (final MapEntry(:key, :value) in m.entries) {
@@ -835,6 +868,7 @@ class Ajustes extends ChangeNotifier {
       mover(_copias);
       mover(_fichas);
       mover(_audios);
+      mover(_comoTocar);
       mover(_escritos);
     }
     _copias.updateAll((_, c) => mismoArchivo(c.id, antes) ? Copia(trasRenombrar(c.id, antes, ahora.id), ahora.nombre, c.dia) : c);
@@ -926,6 +960,9 @@ class Ajustes extends ChangeNotifier {
       if (_escaneadas case final u?) 'escaneadas': u.json,
       'comoGrabar': _comoGrabar.json,
       'vistaGrabar': _vistaGrabar.name,
+      'aspectoReproductor': _aspectoReproductor.name,
+      'alFinal': _alFinal.name,
+      if (_comoTocar.isNotEmpty) 'comoTocar': {for (final MapEntry(:key, :value) in _comoTocar.entries) key: value.json},
       if (_grabaciones case final u?) 'grabaciones': u.json,
       if (_audios.isNotEmpty) 'audios': {for (final MapEntry(:key, :value) in _audios.entries) key: value.json},
       'verNumero': _verNumero.name,

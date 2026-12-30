@@ -14,10 +14,12 @@ import 'package:totalatril/archivos.dart';
 import 'package:totalatril/grabacion.dart';
 import 'package:totalatril/grabadora_ui.dart';
 import 'package:totalatril/sonido.dart';
+import 'package:totalatril/tocar.dart';
 
 import 'cabe.dart';
 import 'inicio_test.dart' show Falsos, esperar, foto, poner;
 import 'musica_test.dart' show SonidoFalso;
+import 'reproductor_test.dart' show TocarFalso;
 
 class MotorFalso extends MotorGrabar {
   bool da = true, abierto = false, graba = false, para = false, segundo = false;
@@ -131,16 +133,13 @@ void main() {
 
   late MotorFalso m;
   late Directory datos;
-  final oido = <String>[];
+  late TocarFalso tocar;
   setUp(() {
     MotorGrabar.actual = m = MotorFalso();
     Sonido.actual = SonidoFalso();
     datos = Directory.systemTemp.createTempSync('grabadora');
-    oido.clear();
-    TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('totalatril/audio'), (l) async {
-      oido.add(l.method);
-      return switch (l.method) { 'oir' => 65000, 'oirEstado' => [12000, 1], _ => null };
-    });
+    MotorTocar.actual = tocar = TocarFalso();
+    TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('totalatril/audio'), (l) async => null);
   });
   tearDown(() => datos.deleteSync(recursive: true));
 
@@ -302,7 +301,7 @@ void main() {
     // Se escucha antes de guardar.
     await t.tap(find.byTooltip('Escuchar'));
     await t.pump();
-    expect(oido, contains('oir'));
+    expect(tocar.ruta, m.ruta);
     await t.tap(find.byTooltip('Guardar'));
     await esperar(t);
     await foto(t, 'gr-guardar');

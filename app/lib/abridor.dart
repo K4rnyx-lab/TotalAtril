@@ -19,6 +19,7 @@ import 'coleccion.dart';
 import 'exportar.dart';
 import 'grabacion.dart';
 import 'grabadora_ui.dart';
+import 'tocar.dart';
 import 'escanear.dart';
 import 'ficha_ui.dart';
 import 'imprimir.dart';

@@ -20,6 +20,7 @@ import 'archivos.dart' show coincide;
 import 'dibujo.dart';
 import 'esfera.dart';
 import 'grabadora_ui.dart';
+import 'reproductor_ui.dart';
 import 'instrumentos.dart';
 import 'main.dart' show temaDe;
 import 'mesa.dart';
@@ -120,6 +121,7 @@ class _PantallaMusicaState extends State<PantallaMusica> {
   /// Lo que se elige una vez y casi no se toca.
   void _opciones() {
     if (_util == Util.metronomo) return unawaited(opcionesEstudio(context, widget.abridor.metronomo));
+    if (_enReproductor) return unawaited(opcionesReproductor(context, a));
     if (_util == Util.audio) return unawaited(ventana<void>(context, 'Opciones', (_) => OpcionesGrabar(widget.abridor)));
     void cambio(VoidCallback f) {
       f();
@@ -235,8 +237,8 @@ class _PantallaMusicaState extends State<PantallaMusica> {
               titleSpacing: _util == Util.audio ? 0 : null,
               toolbarHeight: c.maxHeight < 560 ? 40 : 48,
               actions: [
-                // En el reproductor no hacen nada, pero no se quitan: así no se mueve lo demás.
-                IconButton(tooltip: 'Opciones', icon: const Icon(Icons.tune), onPressed: _enReproductor ? null : _opciones),
+                IconButton(tooltip: 'Opciones', icon: const Icon(Icons.tune), onPressed: _opciones),
+                // En el reproductor no hace nada, pero no se quita: así no se mueve lo demás.
                 IconButton(tooltip: 'Pantalla completa', icon: const Icon(Icons.fullscreen), onPressed: _enReproductor ? null : () => _ponerEntera(true)),
               ]),
           body: SafeArea(child: util),
