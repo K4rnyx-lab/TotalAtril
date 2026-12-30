@@ -188,7 +188,9 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
     aceptado: dentro el de 23 MB; los otros dos, para descargar y quitar cuando quiera. Los tres son MIT (copyright de los paquetes): nombrar a sus
     autores en «Acerca de».
     **Lo principal del reproductor** (30/12/2026): cambiar tono y velocidad por separado en **audio real** (MP3 y demás), no solo en MIDI. Hacerlo
-    primero y con buena calidad; comparar el filtro de VLC con un motor propio de licencia compatible y enviarle muestras. Las pautas de 6 líneas de las Notas, confirmadas.
+    primero y con buena calidad; comparar el filtro de VLC con un motor propio de licencia compatible y enviarle muestras.
+    Muestras a ciegas enviadas el 30/12/2026 (Brahms, dominio público), en cada archivo por este orden: 1.ª VLC (`scaletempo`, `scaletempo_pitch`),
+    2.ª SoundTouch (LGPL), 3.ª Signalsmith Stretch (MIT). Falta que elija. Las pautas de 6 líneas de las Notas, confirmadas.
     Sin saltarse la protección de DVD o Blu-ray.
 - **Pendiente**: lo que abre el botón de Ayuda (de momento solo avisa), al estilo de TotalTeca; y abajo de Inicio autores, tutorial e idioma.
 - Nombre: «TotalAtril 2027», «Atril Y Kit Digital Del Músico»; bajo el icono de Android, solo «TotalAtril». Para recorrer las carpetas, `Ajustes.carpetas`.
