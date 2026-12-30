@@ -15,6 +15,8 @@ import 'carpeta.dart';
 import 'coleccion.dart';
 import 'colecciones.dart';
 import 'dibujo.dart';
+import 'grabacion.dart' show esAudio;
+import 'grabadora_ui.dart' show VistaAudio;
 import 'guardar.dart';
 import 'sesion.dart';
 import 'fondos.dart';
@@ -44,6 +46,10 @@ class _InicioState extends State<Inicio> {
   /// La pestaña que se ve en cada cuadro.
   final Map<String, int> _pestanas = {};
   bool _mirando = false;
+
+  /// Las grabaciones, de la más nueva a la más antigua.
+  List<Elemento> _audios = const [];
+  bool _delante = true;
   Timer? _reloj;
   late final AppLifecycleListener _vida;
 
@@ -56,6 +62,29 @@ class _InicioState extends State<Inicio> {
       if (mounted) unawaited(widget.abridor.ofrecerRecuperar(Navigator.of(context)));
     });
     if (_archivos.tieneUnidades) _reloj = Timer.periodic(const Duration(seconds: 4), (_) => _mirar());
+  }
+
+  /// Al volver de otra pantalla puede haber grabaciones nuevas.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final si = ModalRoute.of(context)?.isCurrent ?? true;
+    if (si && !_delante) unawaited(_mirarAudios());
+    _delante = si;
+  }
+
+  Future<void> _mirarAudios() async {
+    final c = _ajustes.grabaciones?.id;
+    var l = const <Elemento>[];
+    if (c != null) {
+      try {
+        l = [for (final e in await _archivos.listar(c)) if (!e.carpeta && esAudio(e.nombre)) e]
+          ..sort((x, y) => (y.fecha ?? DateTime(0)).compareTo(x.fecha ?? DateTime(0)));
+      } catch (e) {
+        debugPrint('No se han podido mirar las grabaciones: $e');
+      }
+    }
+    if (mounted && c == _ajustes.grabaciones?.id) setState(() => _audios = l.take(40).toList());
   }
 
   @override
@@ -72,6 +101,7 @@ class _InicioState extends State<Inicio> {
     if (_mirando || !mounted || (!todo && !(ModalRoute.of(context)?.isCurrent ?? true))) return;
     _mirando = true;
     try {
+      if (todo) unawaited(_mirarAudios());
       final u = await _archivos.unidades();
       final cambian = _huella(u) != _huella(_unidades);
       if (!todo && !cambian) return;
@@ -256,8 +286,9 @@ class _InicioState extends State<Inicio> {
     // En las pantallas grandes, más elementos a la vista en vez de dejar hueco.
     final pisos = tumbado ? 1 : 2, hueco = z.maxHeight - (grande ? 330 : 230) * math.max(1.0, escala) - 60 - (pisos - 1) * 12;
     final filas = ((hueco / pisos - titulo) / linea).floor().clamp(4, tumbado && z.maxHeight < 860 ? 5 : 7);
-    // Lo reciente, dónde están y qué se toca.
-    final recientes = [_recientes(), _ubicaciones()], sitios = [_tuyas(), if (_archivos.tieneUnidades) _conectadas()], tocar = [_colecciones(), _favoritas()];
+    // Lo que se ha usado y dónde está; lo que se ha preparado o grabado.
+    final re = _recientes(), ub = _ubicaciones(), si = _sitios(), co = _colecciones(), au = _grabadas(), fa = _favoritas();
+    final dos = [[re, ub, si], [co, au, fa]];
     // De [filas] elementos a la vista.
     Widget fila(List<List<_Lista>> l, int filas) {
       final alto = titulo + linea * filas;
@@ -274,19 +305,19 @@ class _InicioState extends State<Inicio> {
 
     final List<Widget> cuadros;
     if (bajo && ancho) {
-      cuadros = [fila([[...recientes, sitios.first], [...tocar, ...sitios.skip(1)]], 4)];
+      cuadros = [fila(dos, 4)];
     } else if (!ancho) {
       final libre = z.maxHeight - 146 * math.max(1.0, escala) - 36, n = ((libre - titulo * 3) / linea).floor();
       cuadros = n < 5
           // No hay sitio para tres.
-          ? [fila([[...recientes, ...sitios, ...tocar]], math.max(4, ((libre - titulo) / linea).floor()))]
+          ? [fila([[re, ub, si, co, au, fa]], math.max(4, ((libre - titulo) / linea).floor()))]
           : [
-              fila([recientes], math.min(4, (n + 2) ~/ 3)), v,
-              fila([sitios], math.min(4, (n + 1) ~/ 3)), v,
-              fila([tocar], math.min(4, n ~/ 3)),
+              fila([[re, ub]], math.min(4, (n + 2) ~/ 3)), v,
+              fila([[si, fa]], math.min(4, (n + 1) ~/ 3)), v,
+              fila([[co, au]], math.min(4, n ~/ 3)),
             ];
     } else {
-      cuadros = tumbado ? [fila([[...recientes, sitios.first], [...tocar, ...sitios.skip(1)]], filas)] : [fila([recientes], filas), v, fila([sitios, tocar], filas)];
+      cuadros = tumbado ? [fila(dos, filas)] : [fila([[re, ub]], filas), v, fila([[si, fa], [co, au]], filas)];
     }
     return Center(
       child: SizedBox(
@@ -317,9 +348,9 @@ class _InicioState extends State<Inicio> {
 
   _Lista _favoritas() => _Lista(
         'star',
-        'Favoritas',
-        'Favoritas',
-        vacio: 'Deja pulsada una partitura y elige «Poner en favoritas». También desde su ficha.',
+        'Favoritos',
+        'Favoritos',
+        vacio: 'Deja pulsada una partitura o una grabación y elige «Poner en favoritos». Llevará una estrella a la derecha.',
         mover: _ajustes.moverFavorita,
         [
           for (final x in _ajustes.favoritas)
@@ -329,9 +360,59 @@ class _InicioState extends State<Inicio> {
               x.nombre,
               lugarDe(x.ids.first),
               falta: _falta(x),
-              abrir: () => _abrirReciente(x),
+              estrella: true,
+              abrir: () => esAudio(x.nombre) ? _oir(_deFavorito(x)) : _abrirReciente(x),
               quitar: () => _quitarFavorita(x),
-              opciones: () => _deReciente(x, favorita: true),
+              opciones: () => esAudio(x.nombre) ? _deAudio(_deFavorito(x)) : _deReciente(x, favorita: true),
+            ),
+        ],
+      );
+
+  Elemento _deFavorito(Reciente r) => _audios.where((e) => mismoArchivo(e.id, r.ids.first)).firstOrNull ?? Elemento(r.ids.first, r.nombre);
+
+  bool _conEstrella(String id) => _ajustes.ficha(id)?.favorita ?? false;
+
+  void _oir(Elemento e) => unawaited(widget.abridor.audio(Navigator.of(context), vista: VistaAudio.reproductor, oir: e));
+
+  List<(String, String, VoidCallback)> _deAudio(Elemento e) {
+    final nav = Navigator.of(context), a = widget.abridor, r = Reciente([e.id], e.nombre), falta = _faltan.contains(e.id), con = _ajustes.partituraDe(e.id);
+    return [
+      if (!falta) ...[
+        ('audio', 'Escuchar', () => _oir(e)),
+        if (!_conEstrella(e.id)) ('star', 'Poner en favoritos', () => _ponerFavorita(r, true)),
+        if (con != null) ('open_book', 'Abrir su partitura', () => unawaited(a.abrir(nav, Reciente([...con.ids], con.nombre)))),
+        if (_archivos.puedeCompartir) ('outbox_tray', 'Compartir…', () => unawaited(a.compartir(nav, [r]))),
+      ],
+      if (_conEstrella(e.id)) ('star', 'Quitar de favoritos…', () => unawaited(_quitarFavorita(r))),
+    ];
+  }
+
+  _Lista _grabadas() => _Lista(
+        'audio',
+        'Audio',
+        'Audio',
+        vacio: _ajustes.grabaciones == null
+            ? 'Aquí saldrán tus grabaciones. Toca «Grabar» para hacer la primera.'
+            : 'Aún no hay grabaciones en «${_ajustes.grabaciones!.nombre}».',
+        menu: IconButton(
+            tooltip: 'Grabar',
+            icon: const Dibujo('plus', tamano: 20),
+            onPressed: () => unawaited(widget.abridor.audio(Navigator.of(context)))),
+        [
+          for (final e in _audios)
+            _fila(
+              'audio',
+              partir(e.nombre).$1,
+              [
+                partir(e.nombre).$2.replaceFirst('.', '').toUpperCase(),
+                tamanoTexto(e.tamano),
+                if (e.fecha case final f?) '${f.day}/${f.month}/${f.year}',
+                if (_ajustes.partituraDe(e.id) case final r?) 'con «${nombreObra(r.nombre)}»',
+              ].join(' · '),
+              falta: false,
+              estrella: _conEstrella(e.id),
+              abrir: () => _oir(e),
+              opciones: () => _deAudio(e),
             ),
         ],
       );
@@ -340,7 +421,7 @@ class _InicioState extends State<Inicio> {
       _ajustes.ponerFicha(r.ids.first, (_ajustes.ficha(r.ids.first) ?? Ficha())..favorita = si, nombre: r.nombre);
 
   Future<void> _quitarFavorita(Reciente r) async {
-    if (!await confirmar(context, '¿Quitar de favoritas?', '«${r.nombre}» dejará de llevar la estrella. El archivo no se borra.', 'Quitar')) return;
+    if (!await confirmar(context, '¿Quitar de favoritos?', '«${r.nombre}» dejará de llevar la estrella. El archivo no se borra.', 'Quitar')) return;
     _ponerFavorita(r, false);
     _soltar(r.ids);
   }
@@ -415,7 +496,9 @@ class _InicioState extends State<Inicio> {
         ),
         const Divider(height: 1),
         Expanded(
-          child: l.filas.isEmpty
+          child: l.apartados != null
+              ? _ConBarra(key: ValueKey(l.titulo), (c) => CustomScrollView(key: PageStorageKey(l.titulo), controller: c, slivers: l.apartados!))
+              : l.filas.isEmpty
               ? SingleChildScrollView(padding: const EdgeInsets.all(16), child: Text(l.vacio))
               : l.mover == null || l.filas.length < 2
                   ? _ConBarra(key: ValueKey(l.titulo), (c) => ListView(key: PageStorageKey(l.titulo), controller: c, padding: EdgeInsets.zero, children: l.filas))
@@ -429,16 +512,7 @@ class _InicioState extends State<Inicio> {
                       children: [
                         // Solo con el asa: al dejar pulsada la fila salen sus opciones.
                         for (final (i, f) in l.filas.indexed)
-                          Row(key: f.key ?? ValueKey(i), children: [
-                              Expanded(child: f),
-                              ReorderableDragStartListener(
-                                index: i,
-                                child: const Tooltip(
-                                  message: 'Arrastra para cambiar el orden',
-                                  child: Padding(padding: EdgeInsets.fromLTRB(2, 12, 12, 12), child: Icon(Icons.drag_handle)),
-                                ),
-                              ),
-                            ]),
+                          _conAsa(i, f),
                       ],
                     )),
         ),
@@ -446,8 +520,19 @@ class _InicioState extends State<Inicio> {
     ));
   }
 
+  Widget _conAsa(int i, Widget f) => Row(key: f.key ?? ValueKey(i), children: [
+        Expanded(child: f),
+        ReorderableDragStartListener(
+          index: i,
+          child: const Tooltip(
+            message: 'Arrastra para cambiar el orden',
+            child: Padding(padding: EdgeInsets.fromLTRB(2, 12, 12, 12), child: Icon(Icons.drag_handle)),
+          ),
+        ),
+      ]);
+
   Widget _fila(String dibujo, String titulo, String texto,
-      {Key? key, required bool falta, required VoidCallback abrir, required VoidCallback quitar, required _Opciones opciones, Widget? antes}) {
+      {Key? key, required bool falta, required VoidCallback abrir, VoidCallback? quitar, required _Opciones opciones, Widget? antes, bool estrella = false}) {
     final rojo = Theme.of(context).colorScheme.error;
     return _conMenu(key, opciones, ListTile(
       dense: true,
@@ -460,8 +545,13 @@ class _InicioState extends State<Inicio> {
       subtitle: Text([if (falta) 'No se encuentra', if (texto.isNotEmpty) texto].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis,
           style: falta ? TextStyle(color: rojo) : null),
       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        // El dibujo de la izquierda sigue diciendo qué tipo de archivo es.
+        if (estrella) const Padding(padding: EdgeInsets.symmetric(horizontal: 4), child: Tooltip(message: 'Favorito', child: Dibujo('star', tamano: 20))),
         ?antes,
-        IconButton(tooltip: 'Quitar de la lista', icon: const Icon(Icons.close, size: 20), onPressed: quitar),
+        if (quitar != null)
+          IconButton(tooltip: 'Quitar de la lista', icon: const Icon(Icons.close, size: 20), onPressed: quitar)
+        else
+          BotonMenu<VoidCallback>(tooltip: 'Opciones de $titulo', onSelected: (f) => f(), itemBuilder: (_) => _entradas(opciones())),
       ]),
       onTap: abrir,
       onLongPress: () => _desplegar(opciones()),
@@ -500,14 +590,14 @@ class _InicioState extends State<Inicio> {
       if (!_falta(r)) ...[
         ('open_book', 'Abrir', () => _abrirReciente(r)),
         if (r.ids.length == 1) ('clipboard', 'Ficha…', () => unawaited(pedirFicha(context, _ajustes, [(r.ids.first, r.nombre)]))),
-        if (!estrella && r.ids.length == 1) ('star', 'Poner en favoritas', () => _ponerFavorita(r, true)),
+        if (!estrella && r.ids.length == 1) ('star', 'Poner en favoritos', () => _ponerFavorita(r, true)),
         ('books', 'Añadir a una colección…', () => unawaited(_aColeccion(r))),
         if (a.archivos.puedeCompartir) ('outbox_tray', 'Compartir…', () => unawaited(a.compartir(nav, [r]))),
         ('printer', 'Imprimir o guardar en PDF…', () => unawaited(a.imprimir(nav, r))),
         if (r.ids.length == 1) ('pencil', 'Cambiar el nombre…', () => unawaited(renombrarArchivo(nav, a, r.ids.first, r.nombre))),
         ('round_pushpin', 'Mostrar ubicación', () => unawaited(a.mostrarUbicacion(nav, r))),
       ],
-      if (estrella) ('star', 'Quitar de favoritas…', () => unawaited(_quitarFavorita(r))),
+      if (estrella) ('star', 'Quitar de favoritos…', () => unawaited(_quitarFavorita(r))),
       if (!favorita) ('wastebasket', 'Quitar de la lista…', () => unawaited(_quitar(r))),
     ];
   }
@@ -571,6 +661,7 @@ class _InicioState extends State<Inicio> {
               if (r.paginas > 0) 'página ${r.pagina + 1} de ${r.paginas}',
             ].join(' · '),
             falta: _falta(r),
+            estrella: r.ids.length == 1 && _conEstrella(r.ids.first),
             abrir: () => _abrirReciente(r),
             quitar: () => _quitar(r),
             opciones: () => _deReciente(r),
@@ -659,7 +750,7 @@ class _InicioState extends State<Inicio> {
         for (final u in l)
           _fila(
             key: ValueKey(u.id),
-            u.carpeta ? 'file_folder' : 'card_index_dividers',
+            esNube(u.id) ? 'nube' : u.carpeta ? 'file_folder' : 'card_index_dividers',
             u.nombre.split(' › ').last,
             u.carpeta ? u.nombre : 'Elegir otra partitura de aquí',
             falta: _faltan.contains(u.id),
@@ -679,34 +770,98 @@ class _InicioState extends State<Inicio> {
     );
   }
 
-  _Lista _tuyas() => _Lista(
-        'round_pushpin',
-        'Tus carpetas',
-        'Tus carpetas',
-        vacio: 'Tus carpetas de siempre. Añádelas con el + o con la chincheta de las carpetas recientes.',
-        menu: IconButton(tooltip: 'Añadir una carpeta', icon: const Dibujo('plus', tamano: 20), onPressed: _anadirTuya),
-        mover: _ajustes.moverTuya,
-        [
-          for (final u in _ajustes.tuyas)
-            _fila(
-              key: ValueKey(u.id),
-              'file_folder',
-              u.nombre.split(' › ').last,
-              u.nombre,
-              falta: _faltan.contains(u.id),
-              abrir: () => _irA(u),
-              quitar: () => _quitarTuya(u),
-              opciones: () => _deTuya(u),
+  /// Las carpetas fijadas, las unidades y las nubes, cada cosa con su título, que se puede plegar.
+  _Lista _sitios() {
+    final c = Theme.of(context).colorScheme, t = Theme.of(context).textTheme;
+    final nubes = _ajustes.ubicaciones.where((u) => esNube(u.id)).toList(), tuyas = [
+      for (final u in _ajustes.tuyas)
+        _fila(
+          key: ValueKey(u.id),
+          esNube(u.id) ? 'nube' : 'file_folder',
+          u.nombre.split(' › ').last,
+          u.nombre,
+          falta: _faltan.contains(u.id),
+          abrir: () => _irA(u),
+          quitar: () => _quitarTuya(u),
+          opciones: () => _deTuya(u),
+        ),
+    ];
+    List<Widget> apartado(String clave, String titulo, int cuantas, String vacio, Widget Function() lista) {
+      final plegado = _ajustes.plegados.contains(clave);
+      return [
+        SliverToBoxAdapter(
+          child: Semantics(
+            button: true,
+            expanded: !plegado,
+            child: InkWell(
+              onTap: () => _ajustes.plegar(clave),
+              child: Container(
+                color: c.surfaceContainerHighest.withValues(alpha: 0.75),
+                padding: const EdgeInsets.fromLTRB(16, 5, 12, 5),
+                child: Row(children: [
+                  Expanded(
+                      child: Text(cuantas == 0 ? titulo : '$titulo ($cuantas)',
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: t.labelLarge?.copyWith(fontWeight: FontWeight.w700, color: c.primary))),
+                  Icon(plegado ? Icons.expand_more : Icons.expand_less, size: 22, color: c.primary),
+                ]),
+              ),
             ),
-        ],
-      );
+          ),
+        ),
+        if (!plegado)
+          cuantas == 0 ? SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 8), child: Text(vacio, style: t.bodySmall))) : lista(),
+      ];
+    }
 
-  _Lista _conectadas() => _Lista(
-        'pendrive',
-        'Unidades',
-        'Unidades conectadas',
-        vacio: 'No se ha encontrado ninguna.',
-        [
+    return _Lista(
+      'round_pushpin',
+      'Tus sitios',
+      'Tus sitios',
+      const [],
+      vacio: '',
+      menu: IconButton(tooltip: 'Añadir una carpeta', icon: const Dibujo('plus', tamano: 20), onPressed: _anadirTuya),
+      apartados: [
+        ...apartado(
+          'carpetas',
+          'Tus carpetas',
+          tuyas.length,
+          'Añádelas con el + o con la chincheta de las carpetas recientes.',
+          () => tuyas.length < 2
+              ? SliverList.list(children: tuyas)
+              : SliverReorderableList(
+                  itemCount: tuyas.length,
+                  itemBuilder: (_, i) => _conAsa(i, tuyas[i]),
+                  proxyDecorator: (w, _, _) => Material(elevation: 4, child: w),
+                  // ignore: deprecated_member_use
+                  onReorder: (de, a) => _ajustes.moverTuya(de, a > de ? a - 1 : a),
+                ),
+        ),
+        if (_archivos.tieneUnidades)
+          ...apartado('unidades', 'Unidades conectadas', _unidades.length, 'No se ha encontrado ninguna.', () => SliverList.list(children: _conectadas())),
+        ...apartado(
+          'nube',
+          'En la nube',
+          nubes.length,
+          'Al abrir una partitura de Drive, Dropbox u otra nube, quedará aquí para volver.',
+          () => SliverList.list(children: [
+            for (final u in nubes)
+              _fila(
+                key: ValueKey(u.id),
+                'nube',
+                u.nombre.split(' › ').last,
+                u.carpeta ? u.nombre : 'Elegir otra partitura de aquí',
+                falta: _faltan.contains(u.id),
+                abrir: () => _irA(u),
+                quitar: () => _quitarUbicacion(u),
+                opciones: () => _deUbicacion(u),
+              ),
+          ]),
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _conectadas() => [
           for (final u in _unidades)
             _conMenu(null, () => _deUnidad(u), ListTile(
               dense: true,
@@ -732,8 +887,7 @@ class _InicioState extends State<Inicio> {
                     ),
               onTap: () => _elegirCarpeta(unidad: u),
             )),
-        ],
-      );
+      ];
 }
 
 /// Dibujo, texto y qué hace.
@@ -763,7 +917,7 @@ class _ConBarraState extends State<_ConBarra> {
 
 /// Lo que hay en cada cuadro de Inicio.
 class _Lista {
-  const _Lista(this.dibujo, this.corto, this.titulo, this.filas, {required this.vacio, this.menu, this.mover});
+  const _Lista(this.dibujo, this.corto, this.titulo, this.filas, {required this.vacio, this.menu, this.mover, this.apartados});
   final String dibujo;
 
   /// El de la pestaña y el del cuadro.
@@ -774,6 +928,9 @@ class _Lista {
 
   /// Si se pueden ordenar arrastrando: de dónde y a dónde.
   final void Function(int, int)? mover;
+
+  /// En vez de [filas], partes con su título.
+  final List<Widget>? apartados;
 }
 
 /// Todos los fondos a la vez, en pequeño. Al tocar uno se pone enseguida, y se ve detrás.

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'abridor.dart';
+import 'archivos.dart' show Elemento;
 import 'afinacion.dart';
 import 'aparatos.dart';
 import 'ajustes.dart';
@@ -39,12 +40,15 @@ enum Util {
 
 /// Metrónomo, afinador, notas de referencia y medidor de decibelios.
 class PantallaMusica extends StatefulWidget {
-  const PantallaMusica({super.key, required this.abridor, this.inicial = Util.metronomo, this.vistaAudio = VistaAudio.grabadora, this.solo});
+  const PantallaMusica({super.key, required this.abridor, this.inicial = Util.metronomo, this.vistaAudio = VistaAudio.grabadora, this.solo, this.oir});
   final Abridor abridor;
   final VistaAudio vistaAudio;
 
   /// En el reproductor, solo las grabaciones de esta partitura.
   final Reciente? solo;
+
+  /// La grabación con la que se abre el reproductor.
+  final Elemento? oir;
   final Util inicial;
 
   @override
@@ -56,6 +60,9 @@ class _PantallaMusicaState extends State<PantallaMusica> {
 
   late VistaAudio _audio = widget.vistaAudio;
   late Reciente? _solo = widget.solo;
+
+  /// Solo suena sola la primera vez: no al cambiar de pestaña y volver.
+  late Elemento? _oir = widget.oir;
 
   /// El aparato ocupa toda la pantalla. La clave conserva el micrófono y lo que suena al cambiar.
   bool _entera = false;
@@ -158,7 +165,7 @@ class _PantallaMusicaState extends State<PantallaMusica> {
       Util.decibelios => _Decibelios(a, key: clave, entera: _entera),
       Util.audio => _audio == VistaAudio.grabadora
           ? PanelGrabadora(widget.abridor, key: clave, entera: _entera, alGuardar: () => setState(() => _audio = VistaAudio.reproductor))
-          : PanelReproductor(widget.abridor, solo: _solo, quitarSolo: () => setState(() => _solo = null)),
+          : PanelReproductor(widget.abridor, oir: _oir, solo: _solo, quitarSolo: () => setState(() => _solo = null)),
     };
     if (_entera) {
       final tumbada = MediaQuery.orientationOf(context) == Orientation.landscape;
@@ -218,7 +225,7 @@ class _PantallaMusicaState extends State<PantallaMusica> {
                         ButtonSegment(value: VistaAudio.reproductor, label: rotulo('Reproductor')),
                       ],
                       selected: {_audio},
-                      onSelectionChanged: (v) => setState(() => _audio = v.single),
+                      onSelectionChanged: (v) => setState(() => (_audio = v.single, _oir = null)),
                     )
                   : Text(_util.nombre),
               titleSpacing: _util == Util.audio ? 0 : null,

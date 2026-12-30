@@ -152,6 +152,12 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
   carpetas recientes; «Tus carpetas» (`Ajustes.tuyas`, fijadas con la chincheta o el +) y unidades; colecciones y favoritas
   (`Ajustes.favoritas`, las de la estrella: `ponerFicha` con `nombre`). Apaisado, dos: archivos recientes, carpetas recientes y tus
   carpetas; colecciones, favoritas y unidades. 5 filas en la tableta apaisada. Se llama siempre «Carpetas recientes», no «Ubicaciones».
+- **Pestañas de Inicio** (elegidas el 30/12/2026, mandan sobre lo anterior): Archivos recientes · Carpetas recientes · **Tus sitios** | Colecciones · Audio ·
+  **Notas**. Mientras no existan las Notas, ese hueco es de Favoritos; después, un botón de estrella en cada lista. De pie, tres cuadros de dos.
+  «Tus sitios» lleva apartados que se pliegan (tus carpetas, unidades, en la nube) y se recuerda (`Ajustes.plegados`). La estrella va a la derecha: el
+  dibujo de la izquierda dice siempre el tipo de archivo. En Audio, de momento, las grabaciones; con el reproductor, también carpetas de audios.
+- **Pendiente: Ajustes, «Nube y compartir»**: cuentas o carpetas de Drive y otras nubes, por dónde compartir y si va el original o la copia anotada.
+  Y un sexto botón «Notas» arriba, junto con las Notas; iconos nuevos para Seguir, Partitura y Escanear (a la espera de que elija).
 - **Inicio, botones**: Seguir tocando (apagado sin recientes), Abrir partitura, Abrir carpeta, Escanear y Grabar, en todos los aparatos.
   Cuadros y botones con sombra suave solo por fuera (`_Sombra`, el papel es translúcido) y borde claro.
 - **Barra de apartados**: a la izquierda si la pantalla es apaisada (también en la Chuwi); de pie, arriba en tabletas y abajo en el

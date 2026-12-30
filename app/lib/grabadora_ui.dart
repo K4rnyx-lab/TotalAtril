@@ -741,8 +741,11 @@ class _Luces extends CustomPainter {
 // ---- Escuchar las grabaciones -----------------------------------------------
 
 class PanelReproductor extends StatefulWidget {
-  const PanelReproductor(this.abridor, {super.key, this.solo, required this.quitarSolo});
+  const PanelReproductor(this.abridor, {super.key, this.solo, required this.quitarSolo, this.oir});
   final Abridor abridor;
+
+  /// La que suena nada más abrir.
+  final Elemento? oir;
 
   /// Solo las de esta partitura.
   final Reciente? solo;
@@ -763,6 +766,9 @@ class _PanelReproductorState extends State<PanelReproductor> {
   void initState() {
     super.initState();
     unawaited(_leer());
+    if (widget.oir case final e?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? unawaited(_tocar(e)) : null);
+    }
   }
 
   @override
@@ -855,6 +861,7 @@ class _PanelReproductorState extends State<PanelReproductor> {
           if (_ab.oidor.id == e.id) await _callarOidor(_ab);
           await _ab.archivos.borrar(e.id);
           a.unirAudio(e.id, null);
+          if (a.ficha(e.id) case final f?) a.ponerFicha(e.id, f..favorita = false);
           if (mounted) await _leer();
       }
     } catch (x) {
@@ -896,7 +903,7 @@ class _PanelReproductorState extends State<PanelReproductor> {
 
   /// Lo que suena, siempre abajo y del mismo tamaño.
   Widget _barra(List<Elemento> l) {
-    final o = _ab.oidor, t = Theme.of(context), e = l.where((x) => x.id == o.id).firstOrNull;
+    final o = _ab.oidor, t = Theme.of(context), e = [...l, ?widget.oir].where((x) => x.id == o.id).firstOrNull;
     final ms = o.dura.inMilliseconds.toDouble();
     return Material(
       color: t.colorScheme.surfaceContainerHigh,
@@ -974,7 +981,7 @@ class _PanelReproductorState extends State<PanelReproductor> {
                                 ? Center(child: Text(solo == null ? 'Aún no hay grabaciones en esta carpeta.' : 'Esta partitura no tiene grabaciones.', textAlign: TextAlign.center))
                                 : Material(type: MaterialType.transparency, child: Scrollbar(child: ListView.builder(itemCount: l.length, itemBuilder: (_, i) => _fila(l[i])))),
               ),
-              if (l.isNotEmpty) _barra(l),
+              if (l.isNotEmpty || widget.oir != null) _barra(l),
             ]),
           );
         },

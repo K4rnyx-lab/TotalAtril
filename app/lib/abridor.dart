@@ -131,11 +131,11 @@ class Abridor {
     return nav.push(MaterialPageRoute<void>(settings: _enMusica, builder: (_) => PantallaMusica(abridor: this, inicial: inicial)));
   }
 
-  Future<void> audio(NavigatorState nav, {VistaAudio vista = VistaAudio.grabadora, Reciente? solo}) {
+  Future<void> audio(NavigatorState nav, {VistaAudio vista = VistaAudio.grabadora, Reciente? solo, Elemento? oir}) {
     ultima = Util.audio;
     nav.popUntil((r) => r.settings.name != 'musica');
     return nav.push(MaterialPageRoute<void>(
-        settings: _enMusica, builder: (_) => PantallaMusica(abridor: this, inicial: Util.audio, vistaAudio: vista, solo: solo)));
+        settings: _enMusica, builder: (_) => PantallaMusica(abridor: this, inicial: Util.audio, vistaAudio: vista, solo: solo, oir: oir)));
   }
 
   Future<void> irAGrabar() async {

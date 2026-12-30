@@ -54,6 +54,7 @@ class Dibujo extends StatelessWidget {
     'diapason': Icons.music_note,
     'de_oido': Icons.hearing,
     'audio': Icons.library_music,
+    'nube': Icons.cloud,
     'atril': Icons.queue_music,
     'musical_score': Icons.queue_music,
     'open_book': Icons.menu_book,

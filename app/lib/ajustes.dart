@@ -680,6 +680,7 @@ class Ajustes extends ChangeNotifier {
     _fondo = Fondo.values.asNameMap()[j['fondo']] ?? Fondo.pentagramas;
     _barras = BarrasSistema.values.asNameMap()[j['barras']] ?? BarrasSistema.escondidas;
     if (j['ubicaciones'] case final List<dynamic> l) ubicaciones.addAll(l.map(Ubicacion.leer).nonNulls);
+    if (j['plegados'] case final List<dynamic> l) plegados.addAll(l.whereType<String>());
     if (j['tuyas'] case final List<dynamic> l) {
       tuyas.addAll(l.map(Ubicacion.leer).nonNulls);
     } else {
@@ -738,6 +739,13 @@ class Ajustes extends ChangeNotifier {
     _cambio();
   }
 
+  /// Los apartados de «Tus sitios» que se han dejado plegados.
+  final Set<String> plegados = {};
+  void plegar(String cual) {
+    if (!plegados.remove(cual)) plegados.add(cual);
+    _cambio();
+  }
+
   /// Todas las carpetas conocidas: las fijadas y, detrás, las recientes.
   List<Ubicacion> get carpetas => [...tuyas, for (final u in ubicaciones) if (u.carpeta && !esTuya(u)) u];
 
@@ -757,8 +765,9 @@ class Ajustes extends ChangeNotifier {
       // Dos carpetas distintas pueden llamarse igual (en dos pendrives).
       ..removeWhere((x) => x.id == nueva.id || (x.nombre == nueva.nombre && !(x.carpeta && nueva.carpeta)))
       ..insert(0, nueva);
-    final fuera = ubicaciones.skip(maxUbicaciones).toList();
-    ubicaciones.length = ubicaciones.length.clamp(0, maxUbicaciones);
+    // Las nubes salen en «Tus sitios»: no se van solas por usar muchas carpetas.
+    final fuera = ubicaciones.where((x) => !esNube(x.id)).skip(maxUbicaciones).toList();
+    ubicaciones.removeWhere(fuera.contains);
     _cambio();
     return fuera;
   }
@@ -870,6 +879,7 @@ class Ajustes extends ChangeNotifier {
       'seguir': _seguir,
       'recordarVista': _recordarVista,
       'iconosColores': _iconosColores,
+      if (plegados.isNotEmpty) 'plegados': [...plegados],
       'tuyas': [for (final u in tuyas) u.json],
       'barras': _barras.name,
       'fondo': _fondo.name,

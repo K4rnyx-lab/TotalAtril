@@ -357,6 +357,9 @@ class ArchivosDisco extends Archivos {
   Future<bool> existe(String id) async => await FileSystemEntity.type(id) != FileSystemEntityType.notFound;
 }
 
+/// Si [id] viene de Drive, Dropbox u otra nube, y no de la memoria del aparato.
+bool esNube(String id) => id.startsWith('content:') && !Uri.parse(id).authority.startsWith('com.android.') && Uri.parse(id).authority != 'media';
+
 /// Dónde está, para leerlo una persona: «Memoria interna › Música», «Google Drive»…
 String lugarDe(String id) {
   if (!id.startsWith('content:')) {

@@ -217,10 +217,17 @@ void main() {
       // El nombre de la partitura en «Seguir tocando» es el único que puede no caber.
       expect(malCortados(t, menos: {'Página 3 de Estudio'}), isEmpty);
       await foto(t, 'inicio-r-$n');
-      if (find.byTooltip('Unidades conectadas').evaluate().isNotEmpty) {
-        await t.tap(find.byTooltip('Unidades conectadas'));
+      if (find.byTooltip('Tus sitios').evaluate().isNotEmpty) {
+        await t.tap(find.byTooltip('Tus sitios'));
         await t.pump();
         await foto(t, 'inicio-u-$n');
+      }
+      if (find.text('Pendrive').hitTestable().evaluate().isEmpty) {
+        await t.tap(find.textContaining('Tus carpetas'));
+        await t.pumpAndSettle();
+        await foto(t, 'inicio-p-$n');
+        if (find.text('Pendrive').hitTestable().evaluate().isEmpty) await t.drag(find.text('Memoria interna'), const Offset(0, -60));
+        await t.pumpAndSettle();
       }
       expect(find.text('Pendrive').hitTestable(), findsOneWidget);
       await abrirAjustes(t);
@@ -254,7 +261,7 @@ void main() {
 
   testWidgets('carpeta: orden, búsqueda, subcarpeta y volver', (t) async {
     await poner(t, Falsos(), Ajustes(), const Size(800, 1232));
-    await t.tap(find.byTooltip('Unidades conectadas'));
+    await t.tap(find.byTooltip('Tus sitios'));
     await t.pump();
     await t.tap(find.text('Pendrive'));
     await esperar(t);
@@ -276,13 +283,13 @@ void main() {
     expect(find.text('Vals 2.pdf'), findsOneWidget);
     await t.binding.handlePopRoute();
     await esperar(t);
-    expect(find.text('Tus carpetas'), findsOneWidget);
+    expect(find.textContaining('Tus carpetas'), findsOneWidget);
     await t.tap(find.byTooltip('Carpetas recientes'));
     await esperar(t);
     expect(find.text('Tarjeta o USB › Partituras'), findsOneWidget);
     // La chincheta la fija; quitarla pide confirmación.
     await t.tap(find.byTooltip('Fijar en tus carpetas'));
-    await t.tap(find.byTooltip('Tus carpetas'));
+    await t.tap(find.byTooltip('Tus sitios'));
     await esperar(t);
     expect(find.text('Tarjeta o USB › Partituras'), findsNWidgets(2));
     await t.tap(find.byTooltip('Quitar de tus carpetas'));
@@ -406,7 +413,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('¿Quitar de la lista?'), findsOneWidget);
     await cerrar();
-    await t.tap(find.byTooltip('Tus carpetas'));
+    await t.tap(find.byTooltip('Tus sitios'));
     await t.pumpAndSettle();
     final primera = a.tuyas.first.id;
     await t.tap(find.text('Jotas'), buttons: kSecondaryButton);
@@ -422,9 +429,9 @@ void main() {
     final alto = t.getSize(find.byType(Card).last).height;
     await t.longPress(find.text('Estudio de violín n.º 3.pdf'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Poner en favoritas'));
+    await t.tap(find.text('Poner en favoritos'));
     await t.pumpAndSettle();
-    await t.tap(find.byTooltip('Favoritas'));
+    await t.tap(find.byTooltip('Favoritos'));
     await t.pumpAndSettle();
     expect(find.text('Estudio de violín n.º 3.pdf'), findsNWidgets(2));
     // El cuadro mide lo mismo con una que con ninguna.
@@ -439,10 +446,70 @@ void main() {
     await t.longPress(find.text('Estudio 3.pdf').last);
     await t.pumpAndSettle();
     expect(find.text('Quitar de la lista…'), findsNothing);
-    await t.tap(find.text('Quitar de favoritas…'));
+    await t.tap(find.text('Quitar de favoritos…'));
     await t.pumpAndSettle();
     await t.tap(find.text('Quitar'));
     await t.pumpAndSettle();
     expect((a.favoritas.length, a.ficha(id)!.compositor), (0, 'Bach'));
   });
+
+  testWidgets('tus sitios: carpetas, unidades y nubes, cada una con su título, que se pliega', (t) async {
+    final a = conDatos()..anotarUbicacion(const Ubicacion('content://com.google.android.apps.docs.storage/document/1', 'Google Drive', carpeta: false));
+    for (final x in ['Jotas', 'Valses']) {
+      a.fijarUbicacion(Ubicacion('$usb/$x', 'Tarjeta o USB › $x', carpeta: true));
+    }
+    for (var i = 0; i < 20; i++) {
+      a.anotarUbicacion(Ubicacion('$usb/n$i', 'Tarjeta o USB › N$i', carpeta: true));
+    }
+    // Usar muchas carpetas no se lleva la nube.
+    expect((a.ubicaciones.length, a.ubicaciones.last.nombre), (Ajustes.maxUbicaciones + 1, 'Google Drive'));
+    await poner(t, Falsos(), a, const Size(800, 1232));
+    expect(find.text('Jotas').hitTestable(), findsOneWidget);
+    await foto(t, 'sitios');
+    await t.tap(find.textContaining('Tus carpetas ('));
+    await t.pumpAndSettle();
+    expect((find.text('Jotas').evaluate().length, find.text('Pendrive').hitTestable().evaluate().length, a.plegados.single), (0, 1, 'carpetas'));
+    await t.tap(find.textContaining('Unidades conectadas ('));
+    await t.pumpAndSettle();
+    expect((find.text('Pendrive').evaluate().length, find.text('Google Drive').hitTestable().evaluate().length), (0, 1));
+    await foto(t, 'sitios-plegados');
+    await t.tap(find.textContaining('Tus carpetas ('));
+    await t.pumpAndSettle();
+    final asa = find.byTooltip('Arrastra para cambiar el orden').first;
+    await t.timedDrag(asa, const Offset(0, 60), const Duration(milliseconds: 500));
+    await t.pumpAndSettle();
+    expect([for (final u in a.tuyas) u.nombre.split(' › ').last], ['Jotas', 'Partituras', 'Valses']);
+    expect(malCortados(t, menos: {'Página 3 de Estudio'}), isEmpty);
+  });
+
+  testWidgets('audio en Inicio: las grabaciones, su estrella y su menú', (t) async {
+    final a = conDatos()..grabaciones = const Ubicacion('$usb/audios', 'Audios', carpeta: true);
+    await poner(t, _ConAudios(), a, const Size(800, 1232));
+    await t.tap(find.byTooltip('Audio').last);
+    await t.pumpAndSettle();
+    expect(t.getTopLeft(find.text('Vals nuevo')).dy, lessThan(t.getTopLeft(find.text('Jota')).dy));
+    expect(find.text('Sonata'), findsNothing);
+    await t.tap(find.byTooltip('Opciones de Jota'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Poner en favoritos'));
+    await t.pumpAndSettle();
+    expect(find.byTooltip('Favorito'), findsOneWidget);
+    await foto(t, 'audio-inicio');
+    await t.tap(find.byTooltip('Favoritos'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Jota.mp3'), buttons: kSecondaryButton);
+    await t.pumpAndSettle();
+    expect((find.text('Escuchar').evaluate().length, find.text('Imprimir o guardar en PDF…').evaluate().length), (1, 0));
+  });
+}
+
+class _ConAudios extends Falsos {
+  @override
+  Future<List<Elemento>> listar(String carpeta) async => carpeta == '$usb/audios'
+      ? [
+          Elemento('$usb/audios/1', 'Jota.mp3', tamano: 3000000, fecha: DateTime(2026, 12, 1)),
+          Elemento('$usb/audios/2', 'Vals nuevo.flac', tamano: 9000000, fecha: DateTime(2026, 12, 29)),
+          const Elemento('$usb/audios/3', 'Sonata.pdf'),
+        ]
+      : super.listar(carpeta);
 }

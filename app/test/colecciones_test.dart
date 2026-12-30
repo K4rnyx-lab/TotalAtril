@@ -58,6 +58,12 @@ Future<void> pestana(WidgetTester t, String n) async {
   await esperar(t);
   if (f.evaluate().isNotEmpty) await t.tap(f);
   await t.pump();
+  // En el móvil, las unidades quedan debajo de las carpetas.
+  bool falta() => n == 'Tus sitios' && find.text('Pendrive').hitTestable().evaluate().isEmpty;
+  if (falta()) await t.tap(find.textContaining('Tus carpetas'));
+  await t.pumpAndSettle();
+  if (falta()) await t.drag(find.text('Memoria interna'), const Offset(0, -80));
+  await t.pumpAndSettle();
 }
 
 void main() {
@@ -129,7 +135,7 @@ void main() {
     testWidgets('ordenar por columnas y elegir con casillas: $nombre', (t) async {
       final a = Ajustes()..casillas = true;
       await poner(t, Carpeta(), a, s);
-      await pestana(t, 'Unidades conectadas');
+      await pestana(t, 'Tus sitios');
       await t.pump();
       await hastaVer(t, find.text('Pendrive'));
     await t.tap(find.text('Pendrive'));
@@ -184,7 +190,7 @@ void main() {
   testWidgets('elegir como en Keep: dejando pulsado uno, y los demás de un toque', (t) async {
     final a = Ajustes();
     await poner(t, Carpeta(), a, const Size(384, 832));
-    await pestana(t, 'Unidades conectadas');
+    await pestana(t, 'Tus sitios');
     await t.pump();
     await hastaVer(t, find.text('Pendrive'));
     await t.tap(find.text('Pendrive'));
@@ -340,7 +346,7 @@ void main() {
     final f = Carpeta(), a = Ajustes()..casillas = true;
     a.ponerCopia(Reciente(['$usb/document/v2'], 'Vals 2.pdf'), const Copia('$usb/document/ano', 'Vals 2 2026-12-29.pdf', '2026-12-29'));
     await poner(t, f, a, const Size(360, 780));
-    await pestana(t, 'Unidades conectadas');
+    await pestana(t, 'Tus sitios');
     await t.pump();
     await hastaVer(t, find.text('Pendrive'));
     await t.tap(find.text('Pendrive'));
@@ -405,7 +411,7 @@ void main() {
     await esperar(t);
     await t.binding.handlePopRoute();
     await esperar(t);
-    await pestana(t, 'Unidades conectadas');
+    await pestana(t, 'Tus sitios');
     await t.pump();
     await hastaVer(t, find.text('Pendrive'));
     await t.tap(find.text('Pendrive'));

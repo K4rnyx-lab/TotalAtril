@@ -33,7 +33,7 @@ void main() {
     enNegrita(t);
     final a = Ajustes();
     await poner(t, Carpeta(), a, s);
-    await pestana(t, 'Unidades conectadas');
+    await pestana(t, 'Tus sitios');
     await t.pump();
     await hastaVer(t, find.text('Pendrive'));
     await t.tap(find.text('Pendrive'));

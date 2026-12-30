@@ -264,7 +264,7 @@ class _PantallaBuscarState extends State<PantallaBuscar> {
           ),
         if (!h.e.carpeta) ...[
           ('clipboard', 'Ficha…', () => unawaited(_ficha([h]))),
-          ('star', fav ? 'Quitar de favoritas' : 'Poner en favoritas', () => _favorita(h)),
+          ('star', fav ? 'Quitar de favoritos' : 'Poner en favoritos', () => _favorita(h)),
           ('books', 'Añadir a una colección…', () => unawaited(_aColeccion([h]))),
           if (a.archivos.puedeCompartir) ('outbox_tray', 'Compartir…', () => unawaited(a.compartir(nav, [_reciente(h)]))),
           ('printer', 'Imprimir o guardar en PDF…', () => unawaited(a.imprimir(nav, _reciente(h)))),
