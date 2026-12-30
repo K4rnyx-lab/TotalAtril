@@ -219,7 +219,7 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
   hace falta un traductor propio. Encore (Passport y GVOX, `.enc`): Enc2MusicXML (GPL 3), sin letra de canciones. Finale (`.musx`, `.mus`): Denigma y musxdom
   (MIT). Sibelius (`.sib`): cifrado y sin lector libre; solo exportado a MusicXML. Antes de prometer nada, probar con archivos suyos (nunca al repositorio).
 - **Pedido el 30/12/2026: un teclado en pantalla como el de un PC** (Esc, F1-F12, Ctrl, Alt, flechas, Inicio, Fin, Supr…) con lo de Gboard, que es el que usa:
-  predicción, corrección, diccionario, emoticonos. Propuesto: aplicación aparte, para todo el aparato, partiendo de HeliBoard (GPL 3, minSdk 21). Falta su sí.
+  predicción, corrección, diccionario, emoticonos. Propuesto: aplicación aparte, para todo el aparato, partiendo de HeliBoard (GPL 3, minSdk 21), después de acabar Android. No escribe deslizando el dedo: no hace falta. Falta su sí a que sea aparte.
 - **Pendiente**: lo que abre el botón de Ayuda (de momento solo avisa), al estilo de TotalTeca; y abajo de Inicio autores, tutorial e idioma.
 - Nombre: «TotalAtril 2027», «Atril Y Kit Digital Del Músico»; bajo el icono de Android, solo «TotalAtril». Para recorrer las carpetas, `Ajustes.carpetas`.
 - Lo que responde a cada lista de pruebas se apunta en `herramientas/listas/prueba-N-respuestas.md`.
