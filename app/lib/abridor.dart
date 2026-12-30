@@ -25,6 +25,7 @@ import 'dibujo.dart';
 import 'documento.dart';
 import 'recuperacion.dart';
 import 'sesion.dart';
+import 'tiempos.dart';
 import 'metronomo.dart';
 import 'musica.dart';
 import 'visor.dart';
@@ -63,7 +64,10 @@ class Abridor {
   }
 
   /// Bloqueo de concierto: sigue puesto al pasar de una pieza a otra, hasta salir de la partitura.
-  final concierto = ValueNotifier(false);
+  late final ValueNotifier<bool> concierto = ValueNotifier(false)..addListener(() => concierto.value ? _empezo ??= DateTime.now() : null);
+
+  /// Cuándo se puso el bloqueo por primera vez, hasta que se cierra la última partitura.
+  DateTime? _empezo;
 
   /// Una para toda la app: sigue grabando aunque se cambie de pantalla.
   late final grabadora = Grabadora(datos);
@@ -672,6 +676,8 @@ class Abridor {
                   final x? => () => abrirColeccion(nav, x, cambiar: true, porElFinal: d < 0 && !alPrincipio),
                   _ => null,
                 },
+        empezo: () => _empezo,
+        quedan: en == null ? null : quedanDe(ajustes, en),
         vista: ajustes.vistaDe(r),
         alCambiarVista: r == null ? null : (v) => ajustes.ponerVista(r, v),
         alCambiarPagina: r == null ? null : (p, n) => ajustes.pagina(r, p, n),
@@ -697,6 +703,7 @@ class Abridor {
       if (--_lectores == 0) {
         metronomo.ponerDe(null, ajustes.musica.pulso);
         concierto.value = false;
+        _empezo = null;
       }
     }));
     unawaited(cambiar ? nav.pushReplacement(ruta) : nav.push(ruta));

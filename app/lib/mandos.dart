@@ -350,8 +350,17 @@ class Zonas {
 }
 
 /// Lo demás que se elige del bloqueo de concierto.
+enum RelojConcierto {
+  no('No'),
+  hora('La hora'),
+  todo('La hora y lo que queda');
+
+  const RelojConcierto(this.nombre);
+  final String nombre;
+}
+
 class OpcionesConcierto {
-  const OpcionesConcierto({this.lado = 0.3, this.salir = 900, this.arrastrar = true, this.ampliar = false, this.vibrar = false, this.ensenar = true});
+  const OpcionesConcierto({this.lado = 0.3, this.salir = 900, this.arrastrar = true, this.ampliar = false, this.vibrar = false, this.ensenar = true, this.reloj = RelojConcierto.no});
 
   /// El ancho de cada lado, de 0 a 1.
   final double lado;
@@ -369,15 +378,19 @@ class OpcionesConcierto {
   /// Al poner el bloqueo se ve un momento lo que hace cada parte.
   final bool ensenar;
 
+  /// Arriba, mientras se toca.
+  final RelojConcierto reloj;
+
   static const anchos = [(0.2, 'Estrechos'), (0.3, 'Normales'), (0.4, 'Anchos')], esperas = [(900, '1 segundo'), (2000, '2 segundos'), (3000, '3 segundos')];
 
-  OpcionesConcierto con({double? lado, int? salir, bool? arrastrar, bool? ampliar, bool? vibrar, bool? ensenar}) => OpcionesConcierto(
+  OpcionesConcierto con({double? lado, int? salir, bool? arrastrar, bool? ampliar, bool? vibrar, bool? ensenar, RelojConcierto? reloj}) => OpcionesConcierto(
       lado: lado ?? this.lado,
       salir: salir ?? this.salir,
       arrastrar: arrastrar ?? this.arrastrar,
       ampliar: ampliar ?? this.ampliar,
       vibrar: vibrar ?? this.vibrar,
-      ensenar: ensenar ?? this.ensenar);
+      ensenar: ensenar ?? this.ensenar,
+      reloj: reloj ?? this.reloj);
 
   static OpcionesConcierto leer(Object? j) => j is! Map
       ? const OpcionesConcierto()
@@ -387,9 +400,10 @@ class OpcionesConcierto {
           arrastrar: j['arrastrar'] != false,
           ampliar: j['ampliar'] == true,
           vibrar: j['vibrar'] == true,
-          ensenar: j['ensenar'] != false);
+          ensenar: j['ensenar'] != false,
+          reloj: RelojConcierto.values.asNameMap()[j['reloj']] ?? RelojConcierto.no);
   Map<String, Object?> get json => {
-        'lado': lado, 'salir': salir, 'arrastrar': arrastrar, 'ampliar': ampliar, 'vibrar': vibrar, 'ensenar': ensenar, //
+        'lado': lado, 'salir': salir, 'arrastrar': arrastrar, 'ampliar': ampliar, 'vibrar': vibrar, 'ensenar': ensenar, 'reloj': reloj.name, //
       };
 }
 
@@ -574,11 +588,14 @@ Future<void> configurarZonas(BuildContext context, Ajustes ajustes) {
                           Text('Toques en concierto', style: t.titleLarge),
                           const SizedBox(height: 8),
                           pestanas,
-                          const SizedBox(height: 14),
+                          SizedBox(height: bajo ? 6 : 14),
                           listaConTitulo<double>('Los lados de la pantalla', op.lado, OpcionesConcierto.anchos, (x) => cambia(op.con(lado: x))),
-                          const SizedBox(height: 12),
+                          SizedBox(height: bajo ? 6 : 12),
                           listaConTitulo<int>('Para salir, mantener el dedo en el centro', op.salir, OpcionesConcierto.esperas,
                               (x) => cambia(op.con(salir: x))),
+                          SizedBox(height: bajo ? 6 : 12),
+                          listaConTitulo<RelojConcierto>('Reloj mientras se toca', op.reloj, [for (final r in RelojConcierto.values) (r, r.nombre)],
+                              (x) => cambia(op.con(reloj: x))),
                           const SizedBox(height: 6),
                           if (bajo) hecho,
                         ], [

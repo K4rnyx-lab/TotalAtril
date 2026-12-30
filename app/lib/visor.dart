@@ -30,6 +30,7 @@ import 'pasar_hoja.dart';
 import 'pintores.dart';
 import 'sesion.dart';
 import 'trazos.dart';
+import 'tiempos.dart';
 import 'utiles.dart';
 import 'versos.dart';
 import 'vista.dart';
@@ -40,7 +41,7 @@ import 'movible.dart';
 enum Dedo { automatico, escribe, mueve }
 
 class Visor extends StatefulWidget {
-  const Visor({super.key, required this.inicial, this.sesion, this.ajustes, this.pagina = 0, this.vista = const VistaPartitura(), this.alCambiarPagina, this.alCambiarVista, this.abrirOtra, this.porElFinal = false, this.titulo, this.otraPieza, this.metronomo, this.afinar, this.grabar, this.notas, this.cuantasNotas, this.concierto, this.ir, this.versos, this.editar, this.recargar, this.imprimir, this.ficha});
+  const Visor({super.key, required this.inicial, this.sesion, this.ajustes, this.pagina = 0, this.vista = const VistaPartitura(), this.alCambiarPagina, this.alCambiarVista, this.abrirOtra, this.porElFinal = false, this.titulo, this.otraPieza, this.empezo, this.quedan, this.metronomo, this.afinar, this.grabar, this.notas, this.cuantasNotas, this.concierto, this.ir, this.versos, this.editar, this.recargar, this.imprimir, this.ficha});
 
   /// A otro apartado, sin cerrar la partitura.
   final ValueChanged<Apartado>? ir;
@@ -85,6 +86,10 @@ class Visor extends StatefulWidget {
   /// En una colección: el puesto y el nombre, y cómo ir a la pieza de al lado (null si no hay).
   final String? titulo;
   final Future<void> Function()? Function(int d, bool alPrincipio)? otraPieza;
+
+  /// Para el reloj del concierto: cuándo empezó y los segundos que dura de aquí al final. null: no se sabe.
+  final DateTime? Function()? empezo;
+  final int? quedan;
 
   final Metronomo? metronomo;
   final Future<void> Function()? afinar;
@@ -2089,6 +2094,15 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
                         child: IgnorePointer(child: Align(alignment: _estiloNumero.lugar, child: _numero())),
                       ),
                     ),
+                  if (enConcierto && _opConcierto.reloj != RelojConcierto.no)
+                    Positioned(
+                        top: 6,
+                        left: 60,
+                        right: 60,
+                        child: IgnorePointer(
+                            child: Align(
+                                alignment: Alignment.topCenter,
+                                child: RelojDeConcierto(todo: _opConcierto.reloj == RelojConcierto.todo, desde: widget.empezo?.call(), quedan: widget.quedan)))),
                   if (_verZonas && enConcierto)
                     Positioned.fill(
                         child: AvisoZonas(widget.ajustes?.zonas ?? const Zonas(), lado: _opConcierto.lado, alAcabar: () => setState(() => _verZonas = false))),

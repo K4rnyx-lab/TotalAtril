@@ -1,8 +1,12 @@
+import 'dart:math' as math;
+
 import 'ajustes.dart';
 
 /// Una pieza dentro de una colección. La misma partitura puede estar varias veces.
+int _entero(Object? j, int tope) => j is int ? j.clamp(0, tope) : 0;
+
 class Pieza {
-  Pieza(this.partitura, {this.nota = '', this.version = false});
+  Pieza(this.partitura, {this.nota = '', this.version = false, this.descanso = 0});
   final Reciente partitura;
 
   /// Texto libre: «Bis», «En re», «Con Ana»…
@@ -11,10 +15,13 @@ class Pieza {
   /// Otra versión de la pieza anterior, o su letra: comparte su número (2, 2B).
   bool version;
 
+  /// Minutos de descanso al acabarla. 0: se sigue.
+  int descanso;
+
   Pieza copia() => Pieza(Reciente(partitura.ids, partitura.nombre, sub: partitura.sub), nota: nota, version: version);
 
   static Pieza? leer(Object? j) => switch (Reciente.leer(j)) {
-        final Reciente r => Pieza(Reciente(r.ids, r.nombre, sub: r.sub), nota: '${(j! as Map)['nota'] ?? ''}', version: (j as Map)['version'] == true),
+        final Reciente r => Pieza(Reciente(r.ids, r.nombre, sub: r.sub), nota: '${(j! as Map)['nota'] ?? ''}', version: (j as Map)['version'] == true, descanso: _entero(j['descanso'], 180)),
         _ => null,
       };
   Map<String, Object?> get json => {
@@ -23,20 +30,51 @@ class Pieza {
         if (partitura.sub.isNotEmpty) 'sub': partitura.sub,
         if (nota.isNotEmpty) 'nota': nota,
         if (version) 'version': true,
+        if (descanso > 0) 'descanso': descanso,
       };
 }
 
 /// Partituras agrupadas y en orden: un concierto, unas clases… Solo es una lista: los archivos no se mueven ni copian.
 class Coleccion {
-  Coleccion(this.nombre, [List<Pieza>? piezas]) : piezas = piezas ?? [];
+  Coleccion(this.nombre, [List<Pieza>? piezas, this.entre = 0, this.empieza]) : piezas = piezas ?? [];
   String nombre;
   final List<Pieza> piezas;
 
+  /// Segundos entre una pieza y otra: aplausos, afinar, cambiar de instrumento…
+  int entre;
+
+  /// La hora a la que empieza, en minutos desde medianoche.
+  int? empieza;
+
+  /// Lo que falta desde la pieza [desde], en segundos, y cuántas no tienen puesta la duración. [dura] da la de cada una.
+  /// Las versiones de una misma pieza (2, 2B) se tocan a la vez: cuenta la más larga y son una sola.
+  (int, int) dura(int Function(Pieza) dura, {int desde = 0}) {
+    var total = 0, sin = 0, i = desde;
+    while (i < piezas.length) {
+      var larga = 0, descanso = 0;
+      do {
+        larga = math.max(larga, dura(piezas[i]));
+        descanso = math.max(descanso, piezas[i].descanso);
+        i++;
+      } while (i < piezas.length && piezas[i].version);
+      total += larga;
+      if (larga == 0) sin++;
+      if (i < piezas.length) total += descanso > 0 ? descanso * 60 : entre;
+    }
+    return (total, sin);
+  }
+
   static Coleccion? leer(Object? j) => switch (j) {
-        {'nombre': final String n, 'piezas': final List<dynamic> l} => Coleccion(n, l.map(Pieza.leer).nonNulls.toList()),
+        {'nombre': final String n, 'piezas': final List<dynamic> l} => 
+          Coleccion(n, l.map(Pieza.leer).nonNulls.toList(), _entero(j['entre'], 600), j['empieza'] is int ? _entero(j['empieza'], 1439) : null),
         _ => null,
       };
-  Map<String, Object?> get json => {'nombre': nombre, 'piezas': [for (final p in piezas) p.json]};
+  Map<String, Object?> get json => {
+        'nombre': nombre,
+        'piezas': [for (final p in piezas) p.json],
+        if (entre > 0) 'entre': entre,
+        if (empieza != null) 'empieza': empieza,
+      };
 }
 
 /// Por dónde se va al tocar una colección seguida.

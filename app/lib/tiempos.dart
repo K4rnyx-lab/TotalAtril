@@ -1,0 +1,171 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import 'ajustes.dart';
+import 'coleccion.dart';
+import 'dibujo.dart';
+import 'ficha.dart';
+import 'nombres.dart' show puestos;
+import 'movible.dart';
+
+int duraPieza(Ajustes a, Pieza p) => a.ficha(p.partitura.ids.first)?.duracion ?? 0;
+
+/// Los segundos de aquí al final. null si no hay ninguna duración puesta.
+int? quedanDe(Ajustes a, EnColeccion en) {
+  final (s, _) = en.coleccion.dura((p) => duraPieza(a, p), desde: en.puesto);
+  return [for (final p in en.coleccion.piezas.skip(en.puesto)) duraPieza(a, p)].every((x) => x == 0) ? null : s;
+}
+
+String _corto(String nombre) => nombre.replaceFirst(RegExp(r'\.[^.\s]{1,5}$'), '');
+
+String horaTexto(int minutos) => '${minutos ~/ 60 % 24}:${'${minutos % 60}'.padLeft(2, '0')}';
+
+/// La hora y, si se sabe, lo que se lleva y lo que queda.
+class RelojDeConcierto extends StatefulWidget {
+  const RelojDeConcierto({super.key, required this.todo, this.desde, this.quedan});
+  final bool todo;
+  final DateTime? desde;
+  final int? quedan;
+
+  @override
+  State<RelojDeConcierto> createState() => _RelojDeConciertoState();
+}
+
+class _RelojDeConciertoState extends State<RelojDeConcierto> {
+  late final Timer _t = Timer.periodic(const Duration(seconds: 5), (_) => setState(() {}));
+
+  /// Cuándo se empezó esta pieza: lo que queda va bajando.
+  final _aqui = DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    _t.isActive;
+  }
+
+  @override
+  void dispose() {
+    _t.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final h = DateTime.now(), d = widget.desde, q = widget.quedan;
+    final quedan = q == null ? null : q - h.difference(_aqui).inSeconds;
+    return DecoratedBox(
+      decoration: BoxDecoration(color: const Color(0xb3202423), borderRadius: BorderRadius.circular(12)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            [
+              horaTexto(h.hour * 60 + h.minute),
+              if (widget.todo && d != null && h.difference(d).inMinutes > 0) 'llevas ${duracionLarga(h.difference(d).inMinutes * 60)}',
+              if (widget.todo && quedan != null) quedan < 60 ? 'queda menos de 1 min' : 'quedan ${duracionLarga(quedan)}',
+            ].join('  ·  '),
+            maxLines: 1,
+            style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Lo que se tarda entre piezas, los descansos y a qué hora se empieza; dice cuánto dura y a qué hora acaba.
+Future<void> pedirTiempos(BuildContext context, Ajustes a, Coleccion c) => dialogo<void>(
+      context: context,
+      builder: (d) => StatefulBuilder(builder: (d, pon) {
+        void cambia(VoidCallback f) {
+          pon(f);
+          a.coleccionesCambiadas();
+        }
+
+        final t = Theme.of(d).textTheme, n = puestos(c.piezas), descansos = [for (final (i, p) in c.piezas.indexed) if (p.descanso > 0) (i, p)];
+        final (s, sin) = c.dura((p) => duraPieza(a, p));
+        final e = c.empieza;
+        // El descanso va detrás de la última versión de una pieza y nunca al final.
+        final libres = [
+          for (final (i, p) in c.piezas.indexed)
+            if (i + 1 < c.piezas.length && !c.piezas[i + 1].version && p.descanso == 0) i
+        ];
+        Widget mando(String x, String valor, VoidCallback? menos, VoidCallback? mas, {String? quitar, VoidCallback? alQuitar}) => Row(children: [
+              Expanded(child: Text(x, maxLines: 2, overflow: TextOverflow.ellipsis)),
+              IconButton(tooltip: 'Menos', visualDensity: VisualDensity.compact, icon: const Icon(Icons.remove), onPressed: menos),
+              SizedBox(width: 62, child: Text(valor, textAlign: TextAlign.center, style: t.titleSmall)),
+              IconButton(tooltip: 'Más', visualDensity: VisualDensity.compact, icon: const Icon(Icons.add), onPressed: mas),
+              if (alQuitar != null) IconButton(tooltip: quitar, visualDensity: VisualDensity.compact, icon: const Icon(Icons.close), onPressed: alQuitar),
+            ]);
+        final bajo = MediaQuery.sizeOf(d).height < 520;
+        final total = [
+          Text(s == 0 ? 'Sin duraciones' : duracionLarga(s), style: t.headlineSmall),
+          if (e != null && s > 0) Text('De ${horaTexto(e)} a ${horaTexto(e + (s / 60).ceil())}', style: t.titleMedium),
+          if (sin > 0)
+            Text(sin == 1 ? 'Falta la duración de 1 pieza: se pone en su ficha.' : 'Faltan las duraciones de $sin piezas: se ponen en su ficha.',
+                style: t.bodySmall?.copyWith(color: Theme.of(d).colorScheme.error)),
+          SizedBox(height: bajo ? 2 : 8),
+          mando('Entre una pieza y otra', c.entre == 0 ? 'Nada' : duracionTexto(c.entre), c.entre == 0 ? null : () => cambia(() => c.entre -= 15),
+              c.entre >= 600 ? null : () => cambia(() => c.entre += 15)),
+          Row(children: [
+            Expanded(child: Text(e == null ? 'Hora de empezar' : 'Empieza a las ${horaTexto(e)}')),
+            TextButton(
+                onPressed: () async {
+                  final r = await showTimePicker(
+                      context: d,
+                      initialTime: e == null ? const TimeOfDay(hour: 20, minute: 0) : TimeOfDay(hour: e ~/ 60, minute: e % 60),
+                      helpText: 'Hora de empezar',
+                      cancelText: 'Cancelar',
+                      confirmText: 'Aceptar');
+                  if (r != null && d.mounted) cambia(() => c.empieza = r.hour * 60 + r.minute);
+                },
+                child: Text(e == null ? 'Poner' : 'Cambiar')),
+            if (e != null)
+              IconButton(tooltip: 'Quitar la hora', visualDensity: VisualDensity.compact, icon: const Icon(Icons.close), onPressed: () => cambia(() => c.empieza = null)),
+          ]),
+        ];
+        final pausas = [
+          Text('Descansos', style: t.titleSmall),
+          if (descansos.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text('Ninguno.', style: t.bodyMedium)),
+          Flexible(
+            child: SingleChildScrollView(
+              child: Column(children: [
+                for (final (i, p) in descansos)
+                  mando('Tras la ${n[i].$1}. ${_corto(p.partitura.nombre)}', '${p.descanso} min', p.descanso <= 5 ? null : () => cambia(() => p.descanso -= 5),
+                      p.descanso >= 180 ? null : () => cambia(() => p.descanso += 5),
+                      quitar: 'Quitar el descanso', alQuitar: () => cambia(() => p.descanso = 0)),
+              ]),
+            ),
+          ),
+          if (libres.isNotEmpty)
+            TextButton.icon(
+              icon: const Dibujo('plus', tamano: 18),
+              label: const Text('Añadir un descanso'),
+              onPressed: () async {
+                final i = await dialogo<int>(
+                  context: d,
+                  builder: (x) => SimpleDialog(title: const Text('¿Detrás de cuál?'), children: [
+                    for (final i in libres) ListTile(title: Text('${n[i].$1}. ${_corto(c.piezas[i].partitura.nombre)}'), onTap: () => Navigator.pop(x, i)),
+                  ]),
+                );
+                if (i != null && d.mounted) cambia(() => c.piezas[i].descanso = 15);
+              },
+            ),
+        ];
+        Widget columna(List<Widget> l) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: l);
+        return AlertDialog(
+          insetPadding: bajo ? const EdgeInsets.all(12) : const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+          title: const Text('Duración del concierto'),
+          contentPadding: const EdgeInsets.fromLTRB(24, 8, 16, 0),
+          content: SizedBox(
+            width: bajo ? 700 : 420,
+            child: bajo
+                ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: columna(total)), const SizedBox(width: 20), Expanded(child: columna(pausas))])
+                : columna([...total, const SizedBox(height: 4), ...pausas]),
+          ),
+          actions: [FilledButton(onPressed: () => Navigator.pop(d), child: const Text('Hecho'))],
+        );
+      }),
+    );

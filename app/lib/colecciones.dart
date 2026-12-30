@@ -12,6 +12,7 @@ import 'ficha.dart';
 import 'ficha_ui.dart';
 import 'movible.dart';
 import 'renombrar.dart';
+import 'tiempos.dart';
 
 /// Pide un texto. null si se cancela.
 Future<String?> pedirTexto(BuildContext context, String titulo,
@@ -85,7 +86,7 @@ Future<bool> renombrarColeccion(BuildContext context, Ajustes a, Coleccion c) as
 }
 
 void duplicarColeccion(BuildContext context, Ajustes a, Coleccion c) {
-  final otra = Coleccion('${c.nombre} (copia)', [for (final p in c.piezas) p.copia()]);
+  final otra = Coleccion('${c.nombre} (copia)', [for (final p in c.piezas) p.copia()..descanso = p.descanso], c.entre, c.empieza);
   a.colecciones.insert(a.colecciones.indexOf(c) + 1, otra);
   a.coleccionesCambiadas();
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Creada «${otra.nombre}».')));
@@ -106,7 +107,7 @@ Future<bool> eliminarColeccion(BuildContext context, Abridor abridor, Coleccion 
 
 /// «12 partituras · 42 min», y si alguna no tiene puesta la duración, cuántas.
 String cuantasYDuran(Coleccion c, Ajustes a) {
-  final (s, sin) = duracionDe([for (final p in c.piezas) a.ficha(p.partitura.ids.first)]);
+  final (s, sin) = c.dura((p) => duraPieza(a, p));
   return [cuantas(c.piezas.length), if (s > 0) duracionLarga(s), if (s > 0 && sin > 0) 'sin contar $sin'].join(' · ');
 }
 
@@ -292,6 +293,7 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
             itemBuilder: (_) => [
               for (final (d, x, f) in [
                 ('pencil', 'Cambiar el nombre', _renombrar),
+                if (c.piezas.isNotEmpty) ('mantelpiece_clock', 'Duración del concierto…', () => pedirTiempos(context, _ajustes, c)),
                 if (c.piezas.isNotEmpty) ('input_numbers', 'Numerar los archivos…', _numerar),
                 ('dos_hojas', 'Duplicar la colección', _copiar),
                 if (c.piezas.isNotEmpty)
@@ -413,6 +415,7 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
               ]),
             ),
           ),
+          if (p.descanso > 0) Tooltip(message: 'Descanso de ${p.descanso} min al acabarla', child: const Icon(Icons.free_breakfast_outlined, size: 20)),
           BotonMenu<VoidCallback>(
             tooltip: 'Opciones de la pieza ${i + 1}',
             onSelected: (f) => f(),
