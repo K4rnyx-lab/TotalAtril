@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 K4rNyX
+// SPDX-FileCopyrightText: 2026 KnX
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Parte de TotalAtril, https://github.com/K4rnyx-lab/TotalAtril (condiciones de procedencia en AVISO.txt)
+// Parte de TotalAtril, creado por KnX & Claude (Anthropic): https://github.com/K4rnyx-lab/TotalAtril (condiciones de procedencia en AVISO.txt)
 
 // Motor de sonido de TotalAtril: metrónomo, nota de referencia y micrófono. El mismo en Android y en Windows.
 // Se usa desde Dart (lib/sonido.dart). El hilo de audio solo lee valores atómicos: nunca espera a nadie.

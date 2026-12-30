@@ -36,12 +36,12 @@ Pruebas: `PDFIUM_LIB=/ruta/libpdfium.so flutter test` (sin esa variable se salta
 
 ## Licencia
 
-Copyright © 2026 K4rNyX.
+Creado por **KnX & Claude (Anthropic)**. Copyright © 2026 KnX.
 
 TotalAtril es software libre: se puede usar, estudiar, compartir y modificar con las condiciones de la
 [Licencia Pública General de GNU](LICENSE), versión 3 o posterior. Se ofrece sin ninguna garantía.
 
-Quien lo copie o lo cambie, entero o en parte, debe conservar la autoría, decir que está **basado en TotalAtril, de K4rNyX**, con el
+Quien lo copie o lo cambie, entero o en parte, debe conservar la autoría, decir que está **basado en TotalAtril, creado por KnX & Claude (Anthropic)**, con el
 enlace a este repositorio, y señalar los cambios. Una versión modificada llevará otro nombre y otro icono. Está en [AVISO.txt](AVISO.txt).
 
 Las bibliotecas y los sonidos de otros autores conservan su propia licencia.

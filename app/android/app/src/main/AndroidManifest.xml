@@ -16,7 +16,7 @@
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <!-- De dónde sale: hay que conservarlo (AVISO.txt). -->
-        <meta-data android:name="es.k4rnyx.totalatril.PROCEDENCIA" android:value="TotalAtril, de K4rNyX. GPL-3.0-or-later. https://github.com/K4rnyx-lab/TotalAtril" />
+        <meta-data android:name="es.k4rnyx.totalatril.PROCEDENCIA" android:value="TotalAtril, creado por KnX &amp; Claude (Anthropic). GPL-3.0-or-later. https://github.com/K4rnyx-lab/TotalAtril" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

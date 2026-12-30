@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 K4rNyX
+// SPDX-FileCopyrightText: 2026 KnX
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Parte de TotalAtril, https://github.com/K4rnyx-lab/TotalAtril (condiciones de procedencia en AVISO.txt)
+// Parte de TotalAtril, creado por KnX & Claude (Anthropic): https://github.com/K4rnyx-lab/TotalAtril (condiciones de procedencia en AVISO.txt)
 
 // El buscador: cómo se escribe, los filtros, los repetidos y la pantalla.
 import 'dart:convert';

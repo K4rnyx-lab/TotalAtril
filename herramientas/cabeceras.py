@@ -3,8 +3,8 @@
 import pathlib
 import subprocess
 
-AVISO = ('SPDX-FileCopyrightText: 2026 K4rNyX', 'SPDX-License-Identifier: GPL-3.0-or-later',
-         'Parte de TotalAtril, https://github.com/K4rnyx-lab/TotalAtril (condiciones de procedencia en AVISO.txt)')
+AVISO = ('SPDX-FileCopyrightText: 2026 KnX', 'SPDX-License-Identifier: GPL-3.0-or-later',
+         'Parte de TotalAtril, creado por KnX & Claude (Anthropic): https://github.com/K4rnyx-lab/TotalAtril (condiciones de procedencia en AVISO.txt)')
 SITIOS = ('app/lib/', 'app/test/', 'app/android/app/src/main/kotlin/', 'app/nativo/', 'herramientas/')
 DE_OTROS = ('app/nativo/codec/', 'app/nativo/miniaudio.h')
 raiz = pathlib.Path(__file__).resolve().parent.parent

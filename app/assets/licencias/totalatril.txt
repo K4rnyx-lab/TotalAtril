@@ -1,5 +1,6 @@
 TotalAtril
-Copyright © 2026 K4rNyX
+Creado por KnX & Claude (Anthropic)
+Copyright © 2026 KnX
 
 Obra original: https://github.com/K4rnyx-lab/TotalAtril
 
@@ -7,8 +8,8 @@ Este programa es software libre: puede redistribuirse y modificarse según los t
 
 Condiciones adicionales, según la sección 7 de esa licencia, para TotalAtril y para lo que se haga con todo o parte de su código, que quien lo distribuya debe conservar:
 
-a) Procedencia (sección 7, apartado b). Se mantendrán los avisos de autoría de los archivos y, si el programa tiene pantallas, en las que muestren sus avisos legales o su «Acerca de» se leerá: «Basado en TotalAtril, de K4rNyX · https://github.com/K4rnyx-lab/TotalAtril».
+a) Procedencia (sección 7, apartado b). Se mantendrán los avisos de autoría de los archivos y, si el programa tiene pantallas, en las que muestren sus avisos legales o su «Acerca de» se leerá: «Basado en TotalAtril, creado por KnX & Claude (Anthropic) · https://github.com/K4rnyx-lab/TotalAtril».
 
 b) Cambios (apartado c). No se dará a entender que una versión modificada es la original: debe quedar señalado, de forma razonable, que se ha cambiado.
 
-c) Nombre y logotipo (apartado e). Esta licencia no da permiso para usar como marca el nombre «TotalAtril», su icono ni el nombre «K4rNyX». Una versión modificada llevará otro nombre y otro icono. Sí pueden nombrarse para decir de dónde procede.
+c) Nombre y logotipo (apartado e). Esta licencia no da permiso para usar como marca el nombre «TotalAtril», su icono ni el nombre «KnX». Una versión modificada llevará otro nombre y otro icono. Sí pueden nombrarse para decir de dónde procede.

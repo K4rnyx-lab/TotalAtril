@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 K4rNyX
+// SPDX-FileCopyrightText: 2026 KnX
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Parte de TotalAtril, https://github.com/K4rnyx-lab/TotalAtril (condiciones de procedencia en AVISO.txt)
+// Parte de TotalAtril, creado por KnX & Claude (Anthropic): https://github.com/K4rnyx-lab/TotalAtril (condiciones de procedencia en AVISO.txt)
 
 // La copia de seguridad: hacerla, mirarla, recuperarla y no romper nada si está dañada.
 import 'dart:io';
