@@ -7,7 +7,7 @@ part of 'notas_pdf.dart';
 /// Pone las páginas de [origen] en las hojas de [caras], con las anotaciones ya pegadas al papel. [origen] no se toca.
 Future<void> componerHojas(String origen, String salida, List<Cara> caras, {bool color = true}) async {
   final lib = Pdfrx.pdfiumModulePath;
-  await colaPdf.hacer(() => Isolate.run(() => _Pdfium(lib).componer(origen, salida, caras, color)));
+  await _enCola(() => Isolate.run(() => _Pdfium(lib).componer(origen, salida, caras, color)));
 }
 
 extension on _Pdfium {

@@ -36,6 +36,21 @@ class Cola {
 
 final colaPdf = Cola();
 
+bool _despierto = false;
+
+/// Para llamar a PDFium directamente. Lo pone en marcha pdfrx al abrir el primer documento: antes, cualquier llamada cierra la
+/// aplicación, así que se abre uno mínimo.
+Future<T> _enCola<T>(Future<T> Function() tarea) => colaPdf.hacer(() async {
+      if (!_despierto) {
+        final d = await PdfDocument.openData(ascii.encode('%PDF-1.4\n1 0 obj\n<</Type/Catalog/Pages 2 0 R>>\nendobj\n'
+            '2 0 obj\n<</Type/Pages/Count 1/Kids[3 0 R]>>\nendobj\n3 0 obj\n<</Type/Page/Parent 2 0 R/MediaBox[0 0 9 9]>>\nendobj\n'
+            'trailer\n<</Root 1 0 R>>\n%%EOF\n'));
+        await d.dispose();
+        _despierto = true;
+      }
+      return tarea();
+    });
+
 /// Escribe en [salida] el PDF [base] con [trazos] como anotaciones estándar de tinta. [base] no se toca.
 /// [tamanos]: el de cada página en el que están medidos los trazos.
 Future<void> escribirNotas(String base, String salida, List<Trazo> trazos, List<Size> tamanos) async {
@@ -50,14 +65,14 @@ Future<void> escribirNotas(String base, String salida, List<Trazo> trazos, List<
     }
   }
   final t = [for (final s in tamanos) (s.width, s.height)];
-  await colaPdf.hacer(() => Isolate.run(() => _Pdfium(lib).escribir(base, salida, datos, t, letras)));
+  await _enCola(() => Isolate.run(() => _Pdfium(lib).escribir(base, salida, datos, t, letras)));
 }
 
 /// Los trazos de TotalAtril que hay en [ruta]. Si hay, deja en [limpio] el PDF sin ellos (y con las anotaciones de otros
 /// programas), para dibujarlos aparte y poder cambiarlos. null si no hay ninguno.
 Future<List<Trazo>?> leerNotas(String ruta, String limpio) async {
   final lib = Pdfrx.pdfiumModulePath;
-  final l = await colaPdf.hacer(() => Isolate.run(() => _tieneMarca(ruta) ? _Pdfium(lib).leer(ruta, limpio) : null));
+  final l = await _enCola(() => Isolate.run(() => _tieneMarca(ruta) ? _Pdfium(lib).leer(ruta, limpio) : null));
   if (l == null) return null;
   return [for (final (n, s) in l) ?Trazo.leer(jsonDecode(s), pagina: n)];
 }
@@ -73,7 +88,7 @@ Future<void> unirPdf(String base, List<String> otros, String salida, List<(int, 
       letras[r.$2] ??= Uint8List.sublistView(await rootBundle.load(r.$2));
     }
   }
-  await colaPdf.hacer(() => Isolate.run(() => _Pdfium(lib).unir(base, otros, salida, textos, letras, hojasVacias)));
+  await _enCola(() => Isolate.run(() => _Pdfium(lib).unir(base, otros, salida, textos, letras, hojasVacias)));
 }
 
 /// Texto, archivo de la fuente y sitio, en puntos de la página desde la esquina de la caja.
