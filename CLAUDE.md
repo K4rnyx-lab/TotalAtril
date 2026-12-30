@@ -171,7 +171,9 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
     (mirar si basta el filtro `scaletempo_pitch` de VLC y si se puede mover mientras suena; si no, se hace aparte).
     **Velocidad** más lenta y más rápida sin cambiar el tono, aparte de los semitonos.
     **MIDI**: escucharlos y convertirlos con las mismas calidades y opciones que la grabadora (`MotorGrabar.convertir`, desde un WAV).
-    Hace falta un sintetizador y un banco de sonidos libre dentro de la app: comparar tamaño, licencia y cómo suena antes de elegir.
+    Hace falta un sintetizador y un banco de sonidos libre: **uno pequeño dentro de la app y otro grande que se descarga si se quiere**
+    (preguntando antes, con su tamaño, y se puede quitar), o uno propio desde un archivo. Comparar licencia y cómo suena, y mandar
+    al usuario el mismo MIDI con cada uno para que elija. Aceptado: callar un instrumento o subir solo uno, para tocar esa parte.
     Sin saltarse la protección de DVD o Blu-ray.
 - **Pendiente**: lo que abre el botón de Ayuda (de momento solo avisa), al estilo de TotalTeca; y abajo de Inicio autores, tutorial e idioma.
 - Nombre: «TotalAtril 2027», «Atril Y Kit Digital Del Músico»; bajo el icono de Android, solo «TotalAtril». Para recorrer las carpetas, `Ajustes.carpetas`.
