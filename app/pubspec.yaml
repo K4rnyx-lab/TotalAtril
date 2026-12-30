@@ -66,6 +66,7 @@ flutter:
     - assets/totalatril.svg
     - assets/emoji/
     - assets/fuentes/
+    - assets/licencias/
   fonts:
     - family: TA normal
       fonts:

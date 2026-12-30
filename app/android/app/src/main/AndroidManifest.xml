@@ -1,8 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Solo para escanear: hablar con la impresora de la red. La aplicación no manda nada a internet. -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Para el afinador y el medidor de decibelios. Se pide al usarlos; no se graba nada. -->
+    <!-- Para el afinador, el medidor de decibelios y la grabadora. Se pide al usarlos; solo guarda sonido la grabadora. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Para seguir grabando con la pantalla apagada o en otra aplicación. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <!-- Para sentir el metrónomo sin oírlo. -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
@@ -32,6 +35,7 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <service android:name=".Grabando" android:exported="false" android:foregroundServiceType="microphone" />
         <!-- Para compartir: solo las copias de la caché. -->
         <provider
             android:name="androidx.core.content.FileProvider"

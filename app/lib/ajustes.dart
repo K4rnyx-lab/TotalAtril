@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import 'grabacion.dart' show ComoGrabar;
+import 'grabadora_ui.dart' show VistaGrabar;
 import 'afinacion.dart';
 import 'barras.dart';
 import 'fondos.dart';
@@ -357,6 +359,39 @@ class Ajustes extends ChangeNotifier {
     _cambio();
   }
 
+  /// Cómo se graba, dónde se guarda y de qué partitura es cada grabación.
+  ComoGrabar _comoGrabar = const ComoGrabar();
+  ComoGrabar get comoGrabar => _comoGrabar;
+  set comoGrabar(ComoGrabar c) {
+    _comoGrabar = c;
+    _cambio();
+  }
+
+  VistaGrabar _vistaGrabar = VistaGrabar.aguja;
+  VistaGrabar get vistaGrabar => _vistaGrabar;
+  set vistaGrabar(VistaGrabar v) {
+    _vistaGrabar = v;
+    _cambio();
+  }
+
+  Ubicacion? _grabaciones;
+  Ubicacion? get grabaciones => _grabaciones;
+  set grabaciones(Ubicacion? u) {
+    _grabaciones = u;
+    _cambio();
+  }
+
+  final Map<String, Reciente> _audios = {};
+  Reciente? partituraDe(String grabacion) => _audios[claveArchivo(grabacion)];
+  bool tieneAudios(Reciente r) => _audios.values.any((x) => x.clave == r.clave);
+
+  /// null la separa.
+  void unirAudio(String grabacion, Reciente? r) {
+    final k = claveArchivo(grabacion);
+    r == null ? _audios.remove(k) : _audios[k] = r;
+    _cambio();
+  }
+
   Ubicacion? _escaneadas;
   Ubicacion? get escaneadas => _escaneadas;
   set escaneadas(Ubicacion? u) {
@@ -592,6 +627,14 @@ class Ajustes extends ChangeNotifier {
     _comoEscanear = ComoEscanear.leer(j['comoEscanear']);
     _comoFoto = ComoFoto.leer(j['comoFoto']);
     _escaneadas = Ubicacion.leer(j['escaneadas']);
+    _comoGrabar = ComoGrabar.leer(j['comoGrabar']);
+    _vistaGrabar = VistaGrabar.values.asNameMap()[j['vistaGrabar']] ?? VistaGrabar.aguja;
+    _grabaciones = Ubicacion.leer(j['grabaciones']);
+    if (j['audios'] case final Map<dynamic, dynamic> m) {
+      for (final MapEntry(:key, :value) in m.entries) {
+        if (Reciente.leer(value) case final r?) _audios['$key'] = r;
+      }
+    }
     _verNumero = VerNumero.values.asNameMap()[j['verNumero']] ?? VerNumero.siFalta;
     _numeroCuenta = j['numeroCuenta'] == true;
     _cortas = Cortas.values.asNameMap()[j['cortas']] ?? Cortas.igual;
@@ -722,7 +765,7 @@ class Ajustes extends ChangeNotifier {
 
   /// El archivo [antes] se llama ahora de otra manera: se cambia en todo lo apuntado.
   void renombrado(String antes, Elemento ahora) {
-    for (final r in [...recientes, ...favoritas, for (final c in colecciones) for (final p in c.piezas) p.partitura]) {
+    for (final r in [...recientes, ...favoritas, ..._audios.values, for (final c in colecciones) for (final p in c.piezas) p.partitura]) {
       r.renombrado(antes, ahora);
     }
     final de = claveArchivo(antes), a = claveArchivo(ahora.id);
@@ -737,6 +780,7 @@ class Ajustes extends ChangeNotifier {
       mover(_pulsos);
       mover(_copias);
       mover(_fichas);
+      mover(_audios);
       mover(_escritos);
     }
     _copias.updateAll((_, c) => mismoArchivo(c.id, antes) ? Copia(trasRenombrar(c.id, antes, ahora.id), ahora.nombre, c.dia) : c);
@@ -758,6 +802,8 @@ class Ajustes extends ChangeNotifier {
         for (final c in colecciones) for (final p in c.piezas) ...p.partitura.ids,
         ?_anotadas?.id,
         ?_escaneadas?.id,
+        ?_grabaciones?.id,
+        for (final r in _audios.values) ...r.ids,
       ].any((x) => x == id || x.startsWith('$id/'));
 
   void quitarReciente(Reciente r) {
@@ -811,6 +857,10 @@ class Ajustes extends ChangeNotifier {
       'comoEscanear': _comoEscanear.json,
       'comoFoto': _comoFoto.json,
       if (_escaneadas case final u?) 'escaneadas': u.json,
+      'comoGrabar': _comoGrabar.json,
+      'vistaGrabar': _vistaGrabar.name,
+      if (_grabaciones case final u?) 'grabaciones': u.json,
+      if (_audios.isNotEmpty) 'audios': {for (final MapEntry(:key, :value) in _audios.entries) key: value.json},
       'verNumero': _verNumero.name,
       'numeroCuenta': _numeroCuenta,
       'cortas': _cortas.name,

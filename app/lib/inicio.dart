@@ -237,7 +237,7 @@ class _InicioState extends State<Inicio> {
       t('open_book', 'Abrir partitura', 'Partitura', 'Una para tocar ya.', () => widget.abridor.elegir(nav)),
       t('open_file_folder', 'Abrir carpeta', 'Carpeta', 'Ver todas las que tiene.', _elegirCarpeta),
       t('escaner', 'Escanear', 'Escanear', 'Cámara o impresora.', () => unawaited(widget.abridor.escanearYAbrir(nav))),
-      t('grabar', 'Grabar', 'Grabar', 'Con el micrófono.', () => avisoCorto(nav, 'La grabadora está en preparación.')),
+      t('grabar', 'Grabar', 'Grabar', 'Con el micrófono.', () => unawaited(widget.abridor.audio(nav))),
     ];
     Widget fila(List<Widget> l) => IntrinsicHeight(
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

@@ -11,9 +11,10 @@ enum Apartado {
   metronomo('Metrónomo', 'metronomo'),
   afinador('Afinador', 'afinador'),
   notas('De oído', 'de_oido'),
+  audio('Audio', 'audio'),
   decibelios('Decibelios', 'studio_microphone'),
 
-  /// Los cuatro anteriores en un solo botón, donde no caben todos.
+  /// Los cinco anteriores en un solo botón, donde no caben todos.
   musica('Kit musical', 'diapason'),
   ajustes('Ajustes', 'artist_palette'),
   ayuda('Ayuda', 'red_question_mark'),
@@ -72,13 +73,13 @@ class _ConApartadosState extends State<ConApartados> {
     final grupos = grande
         ? const [
             [Apartado.inicio, Apartado.buscar, Apartado.lector],
-            [Apartado.metronomo, Apartado.afinador, Apartado.notas, Apartado.decibelios],
+            [Apartado.metronomo, Apartado.afinador, Apartado.notas, Apartado.audio, Apartado.decibelios],
             [Apartado.ajustes, Apartado.ayuda],
           ]
         : widget.actual.esMusica
             ? const [
                 [Apartado.inicio, Apartado.lector],
-                [Apartado.metronomo, Apartado.afinador, Apartado.notas, Apartado.decibelios],
+                [Apartado.metronomo, Apartado.afinador, Apartado.notas, Apartado.audio, Apartado.decibelios],
               ]
             : const [
                 [Apartado.inicio, Apartado.buscar, Apartado.lector, Apartado.musica, Apartado.mas],

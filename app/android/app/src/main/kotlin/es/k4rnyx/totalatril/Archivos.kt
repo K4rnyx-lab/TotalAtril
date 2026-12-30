@@ -86,6 +86,11 @@ class Archivos(private val actividad: Activity) {
                 null
             }
             "renombrar" -> enSegundoPlano(resultado) { renombrar(Uri.parse(id), llamada.argument<String>("nombre")!!) }
+            // Solo grabaciones, y después de preguntar.
+            "borrar" -> enSegundoPlano(resultado) {
+                if (!DocumentsContract.deleteDocument(resolver, Uri.parse(id))) throw IllegalStateException("Android no ha podido eliminarlo.")
+                null
+            }
             "listar" -> enSegundoPlano(resultado) { listar(Uri.parse(id)) }
             "preparar" -> enSegundoPlano(resultado) { preparar(Uri.parse(id)) }
             // Sin aligerar la caché hasta el final: hacen falta todos a la vez.
@@ -468,6 +473,10 @@ class Archivos(private val actividad: Activity) {
         "docx" -> DOCX
         "doc" -> "application/msword"
         "txt", "cho", "chopro", "crd" -> "text/plain"
+        "mp3" -> "audio/mpeg"
+        "wav" -> "audio/x-wav"
+        "flac" -> "audio/flac"
+        "opus", "ogg" -> "audio/ogg"
         "png", "webp", "bmp", "gif" -> "image/$x"
         else -> null
     }

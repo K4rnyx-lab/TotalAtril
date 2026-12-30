@@ -12,6 +12,7 @@ import 'barras.dart';
 import 'archivos.dart';
 import 'dibujo.dart';
 import 'fondos.dart';
+import 'grabadora_ui.dart';
 import 'inicio.dart';
 
 Future<void> main() async {
@@ -34,6 +35,11 @@ Future<void> main() async {
       ('Bravura', 'Bravura-OFL'),
     ]) {
       yield LicenseEntryWithLineBreaks(['$n (fuente)'], await rootBundle.loadString('assets/fuentes/$f.txt'));
+    }
+  });
+  LicenseRegistry.addLicense(() async* {
+    for (final (n, f) in const [('LAME 3.100 (MP3)', 'lame'), ('libFLAC 1.5.0', 'flac'), ('Opus 1.5.2', 'opus'), ('libogg 1.3.5', 'ogg')]) {
+      yield LicenseEntryWithLineBreaks([n], await rootBundle.loadString('assets/licencias/$f.txt'));
     }
   });
   final carpeta = await getApplicationSupportDirectory();
@@ -64,13 +70,14 @@ class TotalAtril extends StatelessWidget {
         listenable: abridor.ajustes,
         builder: (context, inicio) => MaterialApp(
           title: 'TotalAtril',
+          navigatorKey: abridor.navegador,
           debugShowCheckedModeBanner: false,
           theme: temaDe(abridor.ajustes.semilla, Brightness.light),
           darkTheme: temaDe(abridor.ajustes.semilla, Brightness.dark),
           themeMode: abridor.ajustes.tema,
           builder: (_, w) {
             ponerBarras(abridor.ajustes.barras);
-            return EstiloIconos(colores: abridor.ajustes.iconosColores, child: FondoElegido(fondo: abridor.ajustes.fondo, child: w!));
+            return EstiloIconos(colores: abridor.ajustes.iconosColores, child: FondoElegido(fondo: abridor.ajustes.fondo, child: Stack(children: [Positioned.fill(child: w!), Positioned.fill(child: Material(type: MaterialType.transparency, child: PastillaGrabar(abridor)))])));
           },
           home: inicio,
         ),

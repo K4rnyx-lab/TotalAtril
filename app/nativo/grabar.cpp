@@ -19,6 +19,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <thread>
@@ -598,16 +599,31 @@ int a_opus(Fuente& s, FILE* f, bool variable, int kbps) {
   return 0;
 }
 
+/// Un micrófono de un solo canal, grabado en estéreo, da lo mismo en los dos lados: ocuparía el doble para nada.
+bool iguales(const char* ruta) {
+  Wav w;
+  if (!w.leer(ruta) || w.canales != 2) return false;
+  std::vector<int32_t> b(kBloque * 2);
+  int n;
+  while ((n = w.seguir(b.data(), kBloque)) > 0) {
+    for (int i = 0; i < n; i++) {
+      if (std::llabs(int64_t(b[2 * i]) - b[2 * i + 1]) > (int64_t(2) << 16)) return false;
+    }
+  }
+  return true;
+}
+
 }  // namespace
 
 /// De un WAV de la grabadora a [formato]: 0 WAV, 1 MP3, 2 FLAC, 3 Opus. [calidad]: bits en WAV y FLAC; kbps, o de 0 a 9 en MP3 variable.
+/// [mono]: 0 como está, 1 sí, 2 solo si los dos lados son iguales.
 /// [van] va de 0 a 1000 y, si se pone negativo, se deja. 0 si va bien. Tarda: se llama en otro hilo.
 EXPORTAR int atril_convertir(const char* de, const char* a, int formato, int variable, int calidad, int mono, int32_t* van) {
   Fuente s;
   static_assert(sizeof(std::atomic<int32_t>) == sizeof(int32_t), "se comparte con Dart");
   s.van = reinterpret_cast<std::atomic<int32_t>*>(van);
   if (!s.w.leer(de)) return kNoLee;
-  s.mezclar = mono && s.w.canales == 2;
+  s.mezclar = s.w.canales == 2 && (mono == 1 || (mono == 2 && iguales(de)));
   s.c = s.mezclar ? 1 : s.w.canales;
   Archivo f(abrir(a, "wb+"));
   if (!f) return kNoEscribe;

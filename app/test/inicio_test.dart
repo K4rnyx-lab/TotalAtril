@@ -57,6 +57,8 @@ class Falsos extends Archivos {
   }
 
   @override
+  Future<void> borrar(String id) async => throw UnimplementedError();
+  @override
   Future<String> crearCarpeta(String donde, String nombre) async => throw UnimplementedError();
   @override
   Future<Elemento> guardarEn(String ruta, String carpeta, String nombre) async => throw UnimplementedError();
@@ -99,11 +101,11 @@ Future<void> foto(WidgetTester t, String n) async {
   });
 }
 
-Future<void> poner(WidgetTester t, Falsos f, Ajustes a, Size s) async {
+Future<void> poner(WidgetTester t, Falsos f, Ajustes a, Size s, {Directory? datos}) async {
   t.view.physicalSize = s;
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
-  await t.pumpWidget(RepaintBoundary(key: const Key('foto'), child: TotalAtril(abridor: Abridor(f, a, Directory('${Directory.systemTemp.path}/atril-pruebas-nada-$pid')))));
+  await t.pumpWidget(RepaintBoundary(key: const Key('foto'), child: TotalAtril(abridor: Abridor(f, a, Directory('${Directory.systemTemp.path}/atril-pruebas-nada-$pid'), datos: datos))));
   await esperar(t);
 }
 

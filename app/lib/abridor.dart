@@ -10,6 +10,8 @@ import 'archivos.dart';
 import 'buscar.dart';
 import 'coleccion.dart';
 import 'exportar.dart';
+import 'grabacion.dart';
+import 'grabadora_ui.dart';
 import 'escanear.dart';
 import 'ficha_ui.dart';
 import 'imprimir.dart';
@@ -56,6 +58,11 @@ class Abridor {
 
   /// Bloqueo de concierto: sigue puesto al pasar de una pieza a otra, hasta salir de la partitura.
   final concierto = ValueNotifier(false);
+
+  /// Una para toda la app: sigue grabando aunque se cambie de pantalla.
+  late final grabadora = Grabadora(datos);
+  final oidor = Oidor();
+  final navegador = GlobalKey<NavigatorState>();
 
   /// La pantalla no se apaga mientras se lee o se afina.
   void mirando(bool si) {
@@ -113,7 +120,7 @@ class Abridor {
         if (!ya) unawaited(nav.push(MaterialPageRoute<void>(settings: _enBuscar, builder: (_) => PantallaBuscar(abridor: this))));
       case Apartado.musica:
         await musica(nav, ultima);
-      case Apartado.metronomo || Apartado.afinador || Apartado.notas || Apartado.decibelios:
+      case Apartado.metronomo || Apartado.afinador || Apartado.notas || Apartado.audio || Apartado.decibelios:
         await musica(nav, Util.values.byName(a.name));
     }
   }
@@ -122,6 +129,55 @@ class Abridor {
     ultima = inicial;
     nav.popUntil((r) => r.settings.name != 'musica');
     return nav.push(MaterialPageRoute<void>(settings: _enMusica, builder: (_) => PantallaMusica(abridor: this, inicial: inicial)));
+  }
+
+  Future<void> audio(NavigatorState nav, {VistaAudio vista = VistaAudio.grabadora, Reciente? solo}) {
+    ultima = Util.audio;
+    nav.popUntil((r) => r.settings.name != 'musica');
+    return nav.push(MaterialPageRoute<void>(
+        settings: _enMusica, builder: (_) => PantallaMusica(abridor: this, inicial: Util.audio, vistaAudio: vista, solo: solo)));
+  }
+
+  Future<void> irAGrabar() async {
+    if (navegador.currentState case final n?) await audio(n);
+  }
+
+  /// Desde la pastilla: lo grabado espera en la grabadora hasta que se guarde.
+  Future<void> pararYAvisar() async {
+    await grabadora.parar();
+    final n = navegador.currentState;
+    if (n == null || !n.mounted || grabadora.toma == null) return;
+    final avisos = ScaffoldMessenger.of(n.context)..clearSnackBars();
+    avisos.showSnackBar(SnackBar(
+      duration: const Duration(seconds: 6),
+      content: Row(children: [
+        Expanded(child: Text('Grabación de ${duracion(grabadora.dura)} sin guardar')),
+        FilledButton(
+            onPressed: () {
+              avisos.hideCurrentSnackBar();
+              unawaited(audio(n));
+            },
+            child: const Text('Guardarla')),
+      ]),
+    ));
+  }
+
+  /// Graba mientras se toca con la partitura delante.
+  Future<void> grabarCon(NavigatorState nav, Reciente r) async {
+    if (grabadora.activa) return audio(nav);
+    if (grabadora.toma == null) grabadora.recuperar();
+    if (grabadora.toma != null) {
+      avisoCorto(nav, 'Antes, guarda o elimina la grabación anterior.');
+      return audio(nav);
+    }
+    await oidor.callar();
+    await grabadora.empezar(ajustes.comoGrabar, partitura: (r.ids, r.nombre));
+    if (!nav.mounted || grabadora.activa) return;
+    if (grabadora.sinPermiso) {
+      avisoCorto(nav, 'Para grabar hace falta permiso para usar el micrófono.');
+    } else if (grabadora.fallo case final f?) {
+      avisar(nav, 'No se puede grabar', f);
+    }
   }
 
   int _abiertos = 0, _lectores = 0;
@@ -582,6 +638,7 @@ class Abridor {
         metronomo: metronomo,
         concierto: concierto,
         afinar: () => musica(nav, Util.afinador),
+        grabar: r == null ? null : () => grabarCon(nav, r),
         ir: (a) => ir(nav, a),
       ),
     );

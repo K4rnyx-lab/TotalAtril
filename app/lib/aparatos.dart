@@ -462,6 +462,12 @@ class _Segmentos extends CustomPainter {
   void paint(Canvas canvas, Size z) {
     final h = z.height, g = h * 0.105, w = h * 0.46;
     for (final (i, c) in t.split('').indexed) {
+      if (c == ':') {
+        for (final y in [0.32, 0.68]) {
+          canvas.drawCircle(Offset(i * h * 0.6 + h * 0.3, h * y), g * 0.6, Paint()..color = tinta);
+        }
+        continue;
+      }
       canvas.save();
       canvas.translate(i * h * 0.6 + h * 0.09, 0);
       canvas.skew(-0.06, 0);

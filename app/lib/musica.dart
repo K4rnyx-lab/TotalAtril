@@ -14,6 +14,7 @@ import 'apartados.dart';
 import 'archivos.dart' show coincide;
 import 'dibujo.dart';
 import 'esfera.dart';
+import 'grabadora_ui.dart';
 import 'instrumentos.dart';
 import 'main.dart' show temaDe;
 import 'mesa.dart';
@@ -29,7 +30,8 @@ enum Util {
   metronomo('Metrónomo'),
   afinador('Afinador'),
   notas('De oído'),
-  decibelios('Decibelios');
+  decibelios('Decibelios'),
+  audio('Audio');
 
   const Util(this.nombre);
   final String nombre;
@@ -37,8 +39,12 @@ enum Util {
 
 /// Metrónomo, afinador, notas de referencia y medidor de decibelios.
 class PantallaMusica extends StatefulWidget {
-  const PantallaMusica({super.key, required this.abridor, this.inicial = Util.metronomo});
+  const PantallaMusica({super.key, required this.abridor, this.inicial = Util.metronomo, this.vistaAudio = VistaAudio.grabadora, this.solo});
   final Abridor abridor;
+  final VistaAudio vistaAudio;
+
+  /// En el reproductor, solo las grabaciones de esta partitura.
+  final Reciente? solo;
   final Util inicial;
 
   @override
@@ -47,6 +53,9 @@ class PantallaMusica extends StatefulWidget {
 
 class _PantallaMusicaState extends State<PantallaMusica> {
   late Util _util = widget.inicial;
+
+  late VistaAudio _audio = widget.vistaAudio;
+  late Reciente? _solo = widget.solo;
 
   /// El aparato ocupa toda la pantalla. La clave conserva el micrófono y lo que suena al cambiar.
   bool _entera = false;
@@ -74,6 +83,8 @@ class _PantallaMusicaState extends State<PantallaMusica> {
     super.dispose();
   }
 
+  bool get _enReproductor => _util == Util.audio && _audio == VistaAudio.reproductor;
+
   Ajustes get a => widget.abridor.ajustes;
 
   void _otraVista() {
@@ -88,6 +99,9 @@ class _PantallaMusicaState extends State<PantallaMusica> {
         m.vistaDb = otra(VistaDb.values, m.vistaDb);
       case Util.notas:
         m.pianoDeLado = !m.pianoDeLado;
+      case Util.audio:
+        a.vistaGrabar = otra(VistaGrabar.values, a.vistaGrabar);
+        return;
     }
     a.musicaCambiada();
   }
@@ -95,6 +109,7 @@ class _PantallaMusicaState extends State<PantallaMusica> {
   /// Lo que se elige una vez y casi no se toca.
   void _opciones() {
     if (_util == Util.metronomo) return unawaited(opcionesEstudio(context, widget.abridor.metronomo));
+    if (_util == Util.audio) return unawaited(ventana<void>(context, 'Opciones', (_) => OpcionesGrabar(widget.abridor)));
     void cambio(VoidCallback f) {
       f();
       a.musicaCambiada();
@@ -141,6 +156,9 @@ class _PantallaMusicaState extends State<PantallaMusica> {
       Util.afinador => _Afinador(a, key: clave, entera: _entera),
       Util.notas => _Notas(a, key: clave, entera: _entera),
       Util.decibelios => _Decibelios(a, key: clave, entera: _entera),
+      Util.audio => _audio == VistaAudio.grabadora
+          ? PanelGrabadora(widget.abridor, key: clave, entera: _entera, alGuardar: () => setState(() => _audio = VistaAudio.reproductor))
+          : PanelReproductor(widget.abridor, solo: _solo, quitarSolo: () => setState(() => _solo = null)),
     };
     if (_entera) {
       final tumbada = MediaQuery.orientationOf(context) == Orientation.landscape;
@@ -190,10 +208,26 @@ class _PantallaMusicaState extends State<PantallaMusica> {
       child: LayoutBuilder(
         builder: (context, c) => Scaffold(
           resizeToAvoidBottomInset: false,
-          appBar: AppBar(title: Text(_util.nombre), toolbarHeight: c.maxHeight < 560 ? 40 : 48, actions: [
-            IconButton(tooltip: 'Opciones', icon: const Icon(Icons.tune), onPressed: _opciones),
-            IconButton(tooltip: 'Pantalla completa', icon: const Icon(Icons.fullscreen), onPressed: () => _ponerEntera(true)),
-          ]),
+          appBar: AppBar(
+              title: _util == Util.audio
+                  ? SegmentedButton<VistaAudio>(
+                      showSelectedIcon: false,
+                      style: const ButtonStyle(visualDensity: VisualDensity(horizontal: -2, vertical: -3), padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 8))),
+                      segments: [
+                        ButtonSegment(value: VistaAudio.grabadora, label: rotulo('Grabadora')),
+                        ButtonSegment(value: VistaAudio.reproductor, label: rotulo('Reproductor')),
+                      ],
+                      selected: {_audio},
+                      onSelectionChanged: (v) => setState(() => _audio = v.single),
+                    )
+                  : Text(_util.nombre),
+              titleSpacing: _util == Util.audio ? 0 : null,
+              toolbarHeight: c.maxHeight < 560 ? 40 : 48,
+              actions: [
+                // En el reproductor no hacen nada, pero no se quitan: así no se mueve lo demás.
+                IconButton(tooltip: 'Opciones', icon: const Icon(Icons.tune), onPressed: _enReproductor ? null : _opciones),
+                IconButton(tooltip: 'Pantalla completa', icon: const Icon(Icons.fullscreen), onPressed: _enReproductor ? null : () => _ponerEntera(true)),
+              ]),
           body: SafeArea(child: util),
         ),
       ),

@@ -40,7 +40,7 @@ import 'movible.dart';
 enum Dedo { automatico, escribe, mueve }
 
 class Visor extends StatefulWidget {
-  const Visor({super.key, required this.inicial, this.sesion, this.ajustes, this.pagina = 0, this.vista = const VistaPartitura(), this.alCambiarPagina, this.alCambiarVista, this.abrirOtra, this.porElFinal = false, this.titulo, this.otraPieza, this.metronomo, this.afinar, this.concierto, this.ir, this.versos, this.editar, this.recargar, this.imprimir, this.ficha});
+  const Visor({super.key, required this.inicial, this.sesion, this.ajustes, this.pagina = 0, this.vista = const VistaPartitura(), this.alCambiarPagina, this.alCambiarVista, this.abrirOtra, this.porElFinal = false, this.titulo, this.otraPieza, this.metronomo, this.afinar, this.grabar, this.concierto, this.ir, this.versos, this.editar, this.recargar, this.imprimir, this.ficha});
 
   /// A otro apartado, sin cerrar la partitura.
   final ValueChanged<Apartado>? ir;
@@ -88,6 +88,9 @@ class Visor extends StatefulWidget {
 
   final Metronomo? metronomo;
   final Future<void> Function()? afinar;
+
+  /// Graba mientras se toca, y las grabaciones que ya tiene.
+  final Future<void> Function()? grabar;
 
   /// El bloqueo de concierto, que se conserva de una pieza a otra.
   final ValueNotifier<bool>? concierto;
@@ -2456,6 +2459,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
                 _boton(Icons.av_timer, 'Metrónomo', () => _alternarMenu(_Menu.metronomo),
                     activo: _menu == _Menu.metronomo, menu: _Menu.metronomo),
               if (widget.afinar != null) _boton(Icons.speed, 'Afinador', widget.afinar),
+              if (widget.grabar != null) _boton(Icons.mic_none, 'Grabar mientras tocas', widget.grabar),
             ],
             if (!estrecha) _boton(Icons.lock_outline, 'Bloqueo de concierto', () => _bloquear(true)),
             if (!anotar && MediaQuery.sizeOf(context).width >= 380)
@@ -2490,6 +2494,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
             if (_estrecha) ...[
               if (widget.metronomo != null) (Icons.av_timer, 'Metrónomo', () => _alternarMenu(_Menu.metronomo), false),
               if (widget.afinar != null) (Icons.speed, 'Afinador', widget.afinar!, false),
+              if (widget.grabar != null) (Icons.mic_none, 'Grabar mientras tocas', widget.grabar!, false),
               if (!anotar) (Icons.fullscreen, 'Pantalla completa', () => _pantallaCompleta(true), false),
               (Icons.lock_outline, 'Bloqueo de concierto', () => _bloquear(true), false),
               if (!enLetra) (Icons.grid_view, 'Ver todas las páginas', _verPaginas, false),
@@ -2890,7 +2895,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       if (widget.abrirOtra != null) BotonGrande('open_book', 'Abrir otra', y(_abrir)),
       if (widget.metronomo != null) de(Apartado.metronomo, () => _alternarMenu(_Menu.metronomo), 'Metrónomo, sin salir de la partitura'),
       if (widget.ir != null)
-        for (final a in const [Apartado.afinador, Apartado.notas, Apartado.decibelios, Apartado.ajustes]) de(a),
+        for (final a in const [Apartado.afinador, Apartado.notas, Apartado.audio, Apartado.decibelios, Apartado.ajustes]) de(a),
     ];
     return LayoutBuilder(
       builder: (context, c) => Card(

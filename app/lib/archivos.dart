@@ -83,6 +83,9 @@ abstract class Archivos {
   Future<Elemento> guardarEn(String ruta, String carpeta, String nombre);
   Future<void> sobrescribir(String ruta, String id);
 
+  /// Elimina una grabación, cuando lo pide y lo confirma la persona. Nunca una partitura.
+  Future<void> borrar(String id);
+
   /// «Guardar como…»: el sistema pregunta dónde (también Drive o Dropbox) y avisa si ya existe. null si se cancela.
   Future<Elemento?> elegirDestino(String nombre, {String? desde});
 
@@ -141,6 +144,9 @@ class ArchivosAndroid extends Archivos {
 
   @override
   Future<void> sobrescribir(String ruta, String id) => _canal.invokeMethod('sobrescribir', {'ruta': ruta, 'id': id});
+
+  @override
+  Future<void> borrar(String id) => _canal.invokeMethod('borrar', {'id': id});
 
   @override
   Future<Elemento?> elegirDestino(String nombre, {String? desde}) async =>
@@ -290,6 +296,9 @@ class ArchivosDisco extends Archivos {
       rethrow;
     }
   }
+
+  @override
+  Future<void> borrar(String id) => File(id).delete();
 
   @override
   Future<Elemento?> elegirDestino(String nombre, {String? desde}) async {

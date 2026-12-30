@@ -158,10 +158,16 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
   móvil, donde Ajustes y Ayuda van dentro de «Más».
 - **Nombres e iconos** (elegidos por el usuario): «Atril» (antes Lector), «Kit musical» (las herramientas, en el móvil) y «De oído»
   (antes Notas: el piano que da una nota). Dibujos propios: `atril`, `diapason`, `de_oido`, `grabar`, `mas`.
-- **Audio**: un solo botón en el Kit musical con dos pestañas. La grabadora, en la 17; el reproductor, con libVLC (LGPL 2.1), en la 18.
-- **Pendiente, para la 17**: la grabadora (el botón Grabar solo avisa). Micro del aparato o externo; MP3, WAV, FLAC y Opus con los
-  codificadores dentro de la app; MP3 variable V2 por defecto; preajustes «Para compartir», «Buena calidad», «Sin pérdida» y
-  «Personalizar…» (constante o variable); graba sin comprimir y convierte al parar; nivel, pausa, carpeta, unirla a la partitura.
+- **Audio** (`Util.audio`): un botón en el Kit musical con dos pestañas, Grabadora y Reproductor. «Grabar» en Inicio abre la primera.
+  - **Grabadora**, hecha: motor en `nativo/grabar.cpp` (codificadores en `nativo/codec`, ver su LEEME.md), control en `lib/grabacion.dart`
+    (`Grabadora`, una para toda la app, en `Abridor`) y pantallas en `lib/grabadora_ui.dart`. Graba siempre en un WAV de la memoria de la
+    app y convierte al guardar; si se corta, `recuperar()` lo encuentra. MP3 variable V2 de fábrica. Fuera de su pantalla sale una
+    pastilla con pausa y parar. En Android, `Audio.kt`: micrófonos, escuchar (MediaPlayer, provisional) y servicio en segundo plano.
+    Para probar la conversión de verdad: `SONIDO_LIB=…/libatril_sonido.so`.
+  - **Reproductor, para la 18, con libVLC** (LGPL 2.1, se dice en «Acerca de»): de momento la pestaña enseña y toca las grabaciones. Pedido por
+    el usuario: **audio y vídeo**, con los formatos, la **reproducción por red** y las opciones del VLC original. Además, unirlos a la
+    partitura, barra pequeña mientras se lee, más lento sin cambiar el tono, repetir un trozo y listas.
+    Sin saltarse la protección de DVD o Blu-ray.
 - **Pendiente**: lo que abre el botón de Ayuda (de momento solo avisa), al estilo de TotalTeca; y abajo de Inicio autores, tutorial e idioma.
 - Nombre: «TotalAtril 2027», «Atril Y Kit Digital Del Músico»; bajo el icono de Android, solo «TotalAtril». Para recorrer las carpetas, `Ajustes.carpetas`.
 - Lo que responde a cada lista de pruebas se apunta en `herramientas/listas/prueba-N-respuestas.md`.
