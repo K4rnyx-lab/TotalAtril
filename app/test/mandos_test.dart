@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 K4rNyX
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Parte de TotalAtril, https://github.com/K4rnyx-lab/TotalAtril (condiciones de procedencia en AVISO.txt)
+
 // Pedal, toques del bloqueo de concierto y números de página. PDFIUM_LIB y CAPTURAS, como en los demás.
 import 'dart:convert';
 

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 K4rNyX
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Parte de TotalAtril, https://github.com/K4rnyx-lab/TotalAtril (condiciones de procedencia en AVISO.txt)
+
 // Menús que caben y no se mueven, y opciones de las herramientas antes de usarlas. Con PDFIUM_LIB.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';

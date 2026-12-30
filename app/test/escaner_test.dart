@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 K4rNyX
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Parte de TotalAtril, https://github.com/K4rnyx-lab/TotalAtril (condiciones de procedencia en AVISO.txt)
+
 // Escanear por la red, con impresoras de mentira que contestan como las de verdad.
 import 'dart:convert';
 import 'dart:io';

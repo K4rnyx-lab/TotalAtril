@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 K4rNyX
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Parte de TotalAtril, https://github.com/K4rnyx-lab/TotalAtril (condiciones de procedencia en AVISO.txt)
+
 // Hecho con herramientas/sellos.py a partir de la fuente Bravura (SIL Open Font License 1.1). No se cambia a mano.
 part of 'sellos.dart';
 

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 K4rNyX
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Parte de TotalAtril, https://github.com/K4rnyx-lab/TotalAtril (condiciones de procedencia en AVISO.txt)
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:totalatril/ajustes.dart';

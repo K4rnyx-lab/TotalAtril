@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 K4rNyX
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Parte de TotalAtril, https://github.com/K4rnyx-lab/TotalAtril (condiciones de procedencia en AVISO.txt)
+
 /// Acordes escritos en español (LAm, Re7, Sol/Si) o en inglés (Am, D7, G/B), y cambiarlos de tono.
 final _acorde = RegExp(
     r'^[(\[|]*(do|re|mi|fa|sol|la|si|[a-g])(#|♯|b|♭)?'

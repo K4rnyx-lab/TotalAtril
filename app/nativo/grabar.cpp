@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 K4rNyX
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Parte de TotalAtril, https://github.com/K4rnyx-lab/TotalAtril (condiciones de procedencia en AVISO.txt)
+
 // La grabadora: del micrófono a un WAV sin comprimir y, al acabar, de ese WAV a MP3, FLAC u Opus.
 // Se usa desde Dart (lib/grabacion.dart). El hilo de audio deja las muestras en un anillo y otro hilo las escribe en el disco:
 // así un disco lento no corta la grabación. La cabecera del WAV se pone al día cada segundo: si se va la batería, se puede abrir.

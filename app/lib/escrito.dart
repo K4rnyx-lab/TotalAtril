@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 K4rNyX
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Parte de TotalAtril, https://github.com/K4rnyx-lab/TotalAtril (condiciones de procedencia en AVISO.txt)
+
 import 'dart:typed_data';
 
 /// Un escrito (Word o texto) ya leído: lo que hace falta para hacer sus hojas. Las medidas, en puntos.

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 K4rNyX
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Parte de TotalAtril, https://github.com/K4rnyx-lab/TotalAtril (condiciones de procedencia en AVISO.txt)
+
 # Genera lib/sellos_datos.dart con los signos de Bravura (OFL).
 from fontTools.ttLib import TTFont
 from fontTools.pens.recordingPen import DecomposingRecordingPen

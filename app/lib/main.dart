@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 K4rNyX
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Parte de TotalAtril, https://github.com/K4rnyx-lab/TotalAtril (condiciones de procedencia en AVISO.txt)
+
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -38,7 +42,7 @@ Future<void> main() async {
     }
   });
   LicenseRegistry.addLicense(() async* {
-    for (final (n, f) in const [('LAME 3.100 (MP3)', 'lame'), ('libFLAC 1.5.0', 'flac'), ('Opus 1.5.2', 'opus'), ('libogg 1.3.5', 'ogg')]) {
+    for (final (n, f) in const [('TotalAtril', 'totalatril'), ('LAME 3.100 (MP3)', 'lame'), ('libFLAC 1.5.0', 'flac'), ('Opus 1.5.2', 'opus'), ('libogg 1.3.5', 'ogg')]) {
       yield LicenseEntryWithLineBreaks([n], await rootBundle.loadString('assets/licencias/$f.txt'));
     }
   });

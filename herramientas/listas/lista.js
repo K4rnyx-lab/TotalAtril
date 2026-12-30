@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 K4rNyX
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Parte de TotalAtril, https://github.com/K4rnyx-lab/TotalAtril (condiciones de procedencia en AVISO.txt)
+
 // Listas de pruebas en Word, con un recuadro para responder en cada punto.
 // Uso: NODE_PATH=$(npm root -g) node lista.js prueba-16.json salida.docx
 const {Document,Packer,Paragraph,TextRun,Table,TableRow,TableCell,WidthType,ShadingType,BorderStyle,HeadingLevel,Footer,PageNumber,LevelFormat,VerticalAlign}=require('docx');

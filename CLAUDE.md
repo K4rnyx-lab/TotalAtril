@@ -197,7 +197,9 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
     Muestras a ciegas enviadas el 30/12/2026 (Brahms, dominio público), en cada archivo por este orden: 1.ª VLC (`scaletempo`, `scaletempo_pitch`),
     2.ª SoundTouch (LGPL), 3.ª Signalsmith Stretch (MIT).
     Al 50 % se notaban peores; se mandó además Rubber Band R3 (GPL 2 o posterior) y **eligió ese** (30/12/2026): suena mejor en todo el trozo. Obliga a
-    que TotalAtril sea GPL: **aceptado el 30/12/2026**, GPL 3 o posterior (`LICENSE`). Lo que se añada debe ser compatible con ella. Va a unas 16 veces el tiempo real en el ordenador; medirlo en la P605.
+    que TotalAtril sea GPL: **aceptado el 30/12/2026**, GPL 3 o posterior (`LICENSE`). Lo que se añada debe ser compatible con ella. No se va a vender ni cobrar nada. Quiere que toda copia
+    diga de dónde ha salido: `AVISO.txt` (condiciones de la sección 7, igual que `assets/licencias/totalatril.txt`), cabecera SPDX en cada archivo
+    propio (`herramientas/cabeceras.py`; pasarlo al crear archivos) y procedencia en la app y en el manifiesto. Ponerlo también en «Acerca de». Va a unas 16 veces el tiempo real en el ordenador; medirlo en la P605.
     Las pautas de 6 líneas de las Notas, confirmadas.
     Sin saltarse la protección de DVD o Blu-ray.
 - **Pendiente**: lo que abre el botón de Ayuda (de momento solo avisa), al estilo de TotalTeca; y abajo de Inicio autores, tutorial e idioma.

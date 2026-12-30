@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 K4rNyX
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Parte de TotalAtril, https://github.com/K4rnyx-lab/TotalAtril (condiciones de procedencia en AVISO.txt)
+
 import 'dart:typed_data';
 
 /// Los textos de dentro de un documento de Word antiguo (.doc, de 1997 a 2003). Solo las letras: ni tamaños ni colores.

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 K4rNyX
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Parte de TotalAtril, https://github.com/K4rnyx-lab/TotalAtril (condiciones de procedencia en AVISO.txt)
+
 // Escanear con la cámara: la foto se recorta, se limpia y se guarda en PDF, JPG o PNG.
 import 'dart:io';
 import 'dart:typed_data';

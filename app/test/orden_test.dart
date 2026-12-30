@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 K4rNyX
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Parte de TotalAtril, https://github.com/K4rnyx-lab/TotalAtril (condiciones de procedencia en AVISO.txt)
+
 // Las páginas en otro orden: repeticiones y saltos sin tocar la pantalla de más.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
