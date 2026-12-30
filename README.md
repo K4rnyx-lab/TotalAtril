@@ -34,3 +34,10 @@ El código es el mismo: no puede usar novedades de Dart posteriores a la 3.8.
 
 Pruebas: `PDFIUM_LIB=/ruta/libpdfium.so flutter test` (sin esa variable se saltan las que abren un PDF).
 
+## Licencia
+
+Copyright © 2026 K4rNyX.
+
+TotalAtril es software libre: se puede usar, estudiar, compartir y modificar con las condiciones de la
+[Licencia Pública General de GNU](LICENSE), versión 3 o posterior. Se ofrece sin ninguna garantía.
+Las bibliotecas y los sonidos de otros autores conservan su propia licencia.
