@@ -222,11 +222,14 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
   en `musica.dart`, `abrir_entrada` en `grabar.cpp`. Se guarda por nombre, con su subida y su corrección, y se vuelve a abrir sola al enchufar o desenchufar. En
   Android anterior al 8.1 no se puede elegir. Quiere probar con una pinza y con un micrófono inalámbrico USB-C con dos petacas. Sin probar en aparatos.
 - **Pedido el 30/12/2026: un teclado en pantalla como el de un PC** (Esc, F1-F12, Ctrl, Alt, flechas, Inicio, Fin, Supr…) con lo de Gboard, que es el que usa:
-  predicción, corrección, diccionario, emoticonos. Propuesto: aplicación aparte, para todo el aparato, partiendo de HeliBoard (GPL 3, minSdk 21), después de acabar Android. No escribe deslizando el dedo: no hace falta. Falta su sí a que sea aparte.
+  predicción, corrección, diccionario, emoticonos. Propuesto: aplicación aparte, para todo el aparato, partiendo de HeliBoard (GPL 3, minSdk 21), después de acabar Android. No escribe deslizando el dedo: no hace falta.
   Probado por el usuario el 30/12/2026: teclas muy pequeñas, y al abrir la barra de herramientas se pierden las sugerencias (comparten la misma fila en
   `SuggestionStripView`). El nuestro: teclas grandes de fábrica y filas separadas que se puedan ver a la vez (herramientas, sugerencias, números, teclas de PC).
-  **Diseño decidido (30/12/2026): aspecto y opciones como los de Gboard, con lo añadido.** Capturas enviadas: botón «PC» en la barra de herramientas, que muestra y
-  esconde las teclas de PC (3 filas en el móvil, 1 en la tableta, donde las letras ya van como en un teclado de PC español). Falta su visto bueno a las capturas.
+  **Decidido (30/12/2026): aplicación aparte, para cualquier aparato aunque no tenga TotalAtril**, con el aspecto y las opciones de su Gboard (mandó capturas):
+  oscuro, letra del sistema, números arriba, símbolos en las esquinas, cuadraditos a la izquierda que abren las herramientas en el sitio de las teclas, y las
+  sugerencias siempre a la vista. También símbolos, más símbolos, números, y temas claro, oscuro, negro, de color y según el sistema. Las teclas de PC, escondidas
+  hasta tocar «PC» (tumbado, la fila de números deja su sitio a Esc-F12). La predicción de HeliBoard le acierta bien. Repositorio propio (GPL 3).
+  Faltan: nombre, visto bueno a los últimos dibujos y si va antes o después de acabar Android.
 - **Pendiente**: lo que abre el botón de Ayuda (de momento solo avisa), al estilo de TotalTeca; y abajo de Inicio autores, tutorial e idioma.
 - Nombre: «TotalAtril 2027», «Atril Y Kit Digital Del Músico»; bajo el icono de Android, solo «TotalAtril». Para recorrer las carpetas, `Ajustes.carpetas`.
 - Lo que responde a cada lista de pruebas se apunta en `herramientas/listas/prueba-N-respuestas.md`.
