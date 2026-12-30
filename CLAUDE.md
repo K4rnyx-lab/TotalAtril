@@ -167,6 +167,8 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
   - **Reproductor, para la 18, con libVLC** (LGPL 2.1, se dice en «Acerca de»): de momento la pestaña enseña y toca las grabaciones. Pedido por
     el usuario: **audio y vídeo**, con los formatos, la **reproducción por red** y las opciones del VLC original. Además, unirlos a la
     partitura, barra pequeña mientras se lee, más lento sin cambiar el tono, repetir un trozo y listas.
+    Volumen por encima del 100 %, como VLC, y **cambiar de tono por semitonos** hacia agudo y hacia grave, sin cambiar la velocidad
+    (mirar si basta el filtro `scaletempo_pitch` de VLC y si se puede mover mientras suena; si no, se hace aparte).
     Sin saltarse la protección de DVD o Blu-ray.
 - **Pendiente**: lo que abre el botón de Ayuda (de momento solo avisa), al estilo de TotalTeca; y abajo de Inicio autores, tutorial e idioma.
 - Nombre: «TotalAtril 2027», «Atril Y Kit Digital Del Músico»; bajo el icono de Android, solo «TotalAtril». Para recorrer las carpetas, `Ajustes.carpetas`.
