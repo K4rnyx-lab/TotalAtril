@@ -42,11 +42,16 @@ Future<void> main() async {
       yield LicenseEntryWithLineBreaks([n], await rootBundle.loadString('assets/licencias/$f.txt'));
     }
   });
-  final carpeta = await getApplicationSupportDirectory();
+  await arrancar(await getApplicationSupportDirectory());
+}
+
+/// También después de recuperar una copia de seguridad: todo empieza de nuevo.
+Future<Abridor> arrancar(Directory carpeta) async {
   final ajustes = await Ajustes.cargar(File('${carpeta.path}${Platform.pathSeparator}ajustes.json'));
-  runApp(TotalAtril(
-    abridor: Abridor(Archivos(), ajustes, Directory('${carpeta.path}${Platform.pathSeparator}recuperacion'), datos: carpeta),
-  ));
+  final a = Abridor(Archivos(), ajustes, Directory('${carpeta.path}${Platform.pathSeparator}recuperacion'), datos: carpeta)
+    ..volverAEmpezar = () => arrancar(carpeta);
+  runApp(TotalAtril(key: UniqueKey(), abridor: a));
+  return a;
 }
 
 ThemeData temaDe(Color semilla, Brightness brillo) => ThemeData(

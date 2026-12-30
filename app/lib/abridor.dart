@@ -42,6 +42,9 @@ class Abridor {
   final Directory? datos;
   late final indice = Indice(archivos, ajustes, datos);
   final Archivos archivos;
+
+  /// Lee otra vez los ajustes y empieza de nuevo, con otro [Abridor]. null: no se puede (pruebas).
+  Future<Abridor> Function()? volverAEmpezar;
   final Ajustes ajustes;
   bool _ocupado = false;
 
@@ -98,7 +101,7 @@ class Abridor {
     void quitar(bool Function(Route<dynamic>) hasta) => nav.popUntil((r) => r.isFirst || r == _lector || hasta(r));
     switch (a) {
       case Apartado.ajustes:
-        await dialogo<void>(context: nav.context, builder: (_) => DialogoAjustes(archivos: archivos, ajustes: ajustes));
+        await dialogo<void>(context: nav.context, builder: (_) => DialogoAjustes(archivos: archivos, ajustes: ajustes, abridor: this));
       case Apartado.mas:
         break; // Lo abre la propia barra.
       case Apartado.ayuda:

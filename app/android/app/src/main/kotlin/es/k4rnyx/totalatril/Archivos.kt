@@ -72,7 +72,7 @@ class Archivos(private val actividad: Activity) {
             })
             "elegirDestino" -> lanzar(resultado, PEDIR_DESTINO, Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
-                type = PDF
+                type = if (llamada.argument<String>("nombre")?.endsWith(".totalatril") == true) "application/octet-stream" else PDF
                 putExtra(Intent.EXTRA_TITLE, llamada.argument<String>("nombre") ?: "Partitura.pdf")
                 empezarEn(id)
                 addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)

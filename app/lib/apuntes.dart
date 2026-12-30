@@ -301,11 +301,20 @@ class Apuntes extends ChangeNotifier {
     _espera = Timer(const Duration(milliseconds: 500), guardar);
   }
 
+  bool _cerrado = false;
+
+  /// Ya no se vuelve a escribir: el archivo va a ser otro.
+  Future<void> cerrar() {
+    _cerrado = true;
+    _espera?.cancel();
+    return _escritura;
+  }
+
   /// Primero a un archivo aparte: si se corta a medias, queda el anterior.
   Future<void> guardar() {
     _espera?.cancel();
     final f = _archivo;
-    if (f == null) return Future.value();
+    if (f == null || _cerrado) return Future.value();
     final texto = jsonEncode({
       'orden': _orden.name,
       'tarjetas': _tarjetas,

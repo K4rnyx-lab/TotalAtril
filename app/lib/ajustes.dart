@@ -846,11 +846,21 @@ class Ajustes extends ChangeNotifier {
     _espera = Timer(const Duration(milliseconds: 500), guardar);
   }
 
+  bool _cerrado = false;
+
+  /// Ya no se vuelve a escribir, ni las notas: los archivos van a ser otros.
+  Future<void> cerrar() async {
+    _cerrado = true;
+    _espera?.cancel();
+    await _escritura;
+    await apuntes.cerrar();
+  }
+
   /// Primero a un archivo aparte: si se corta a medias, queda el anterior.
   Future<void> guardar() {
     _espera?.cancel();
     final f = _archivo;
-    if (f == null) return Future.value();
+    if (f == null || _cerrado) return Future.value();
     final texto = jsonEncode({
       'tema': _tema.name,
       'color': _color,

@@ -27,6 +27,7 @@ import 'movible.dart';
 import 'ficha.dart';
 import 'ficha_ui.dart';
 import 'renombrar.dart';
+import 'respaldo_ui.dart';
 
 /// Lo primero que se ve: abrir, recientes, ubicaciones y unidades conectadas.
 class Inicio extends StatefulWidget {
@@ -1062,7 +1063,10 @@ Future<void> elegirFondo(BuildContext context, Ajustes ajustes) => dialogo<void>
 
 /// Tema claro, oscuro o del sistema, color principal y carpeta de las anotadas.
 class DialogoAjustes extends StatelessWidget {
-  const DialogoAjustes({super.key, required this.archivos, required this.ajustes});
+  const DialogoAjustes({super.key, required this.archivos, required this.ajustes, this.abridor});
+
+  /// Para las copias de seguridad.
+  final Abridor? abridor;
   final Archivos archivos;
   final Ajustes ajustes;
 
@@ -1104,6 +1108,27 @@ class DialogoAjustes extends StatelessWidget {
                 child: Text(ajustes.anotadas == null ? 'Elegir' : 'Cambiar'),
               ),
             ]),
+          ];
+          // En una sola fila, para que todo siga a la vista.
+          final respaldo = [
+            if (abridor case final ab?)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Row(children: [
+                  Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text('Copia de seguridad', style: t.labelLarge))),
+                  for (final (x, f) in [('Guardar', guardarRespaldo), ('Recuperar', recuperarDeRespaldo)])
+                    TextButton(
+                      style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 10)),
+                      onPressed: ab.datos == null
+                          ? null
+                          : () {
+                              final nav = Navigator.of(context)..pop();
+                              unawaited(f(nav, ab));
+                            },
+                      child: Text(x),
+                    ),
+                ]),
+              ),
           ];
           final aspecto = [
             titulo('Tema'),
@@ -1198,6 +1223,7 @@ class DialogoAjustes extends StatelessWidget {
               tira(ajustes.barras, [for (final b in BarrasSistema.values) (b, b.nombre)], (v) => ajustes.barras = v),
             ],
             if (!dos) ...carpeta,
+            ...respaldo,
           ];
           final leer = [
             titulo('Al abrir una partitura, empezar'),

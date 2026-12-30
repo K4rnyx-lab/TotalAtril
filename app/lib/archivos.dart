@@ -44,6 +44,8 @@ abstract class Archivos {
 
   /// null si se cancela.
   Future<List<Elemento>?> elegirArchivos({String? desde, bool imagenes = false});
+  /// Una copia de seguridad de la aplicación.
+  Future<Elemento?> elegirCopia() async => (await elegirArchivos())?.firstOrNull;
   Future<Elemento?> elegirCarpeta({String? desde, Unidad? unidad, bool escribir = false});
   Future<List<Elemento>> listar(String carpeta);
 
@@ -337,6 +339,12 @@ class ArchivosDisco extends Archivos {
           carpeta: s.type == FileSystemEntityType.directory, tamano: s.size, fecha: s.modified));
     }
     return out;
+  }
+
+  @override
+  Future<Elemento?> elegirCopia() async {
+    final f = await openFile(acceptedTypeGroups: [const XTypeGroup(label: 'Copias de TotalAtril', extensions: ['totalatril'])]);
+    return f == null ? null : Elemento(f.path, f.name);
   }
 
   @override

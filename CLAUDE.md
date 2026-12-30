@@ -192,6 +192,8 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
   grabarse tocando; duración del concierto con pausas y reloj.
 - **Tonalidad y propuesta de acordes** (básicos, con séptima, otros del tono; cifrado americano o español), siempre revisable. Sin
   transportar partituras. Falta decidir de dónde salen las notas.
+- **Copia de seguridad** (`respaldo.dart`, en Ajustes): un `.totalatril` (ZIP corriente) con ajustes.json, notas.json y sus fotos; sin partituras ni
+  grabaciones. Antes de recuperar guarda lo que hay (`antes_de_recuperar.totalatril`) y luego la aplicación vuelve a empezar (`arrancar` en main).
 - **Notas al estilo Keep** (`apuntes.dart`, `apuntes_ui.dart`, para la 17): tarjetas de color, texto o lista con casillas, fijadas arriba, buscar, etiquetas,
   unidas a una partitura (se ven desde el atril), archivo y papelera (nunca se vacía sola). Se guardan en `notas.json`, aparte de los ajustes.
   Pedido por el usuario el 30/12/2026: **a mano con lápiz** (`tinta.dart`: hojas DIN A4 seguidas, de pie o tumbadas, y líneas en tres tamaños: en pantalla hace falta más sitio que en papel; el dedo mueve en cuanto se ve un
