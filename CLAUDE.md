@@ -204,7 +204,10 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
     Las pautas de 6 líneas de las Notas, confirmadas.
     Sin saltarse la protección de DVD o Blu-ray.
     El diseño es nuestro, pero deben estar **todas las funciones de VLC** (30/12/2026): lo principal a la vista y el resto en «Más», por grupos (sonido,
-    reproducción, vídeo, archivo y red). Capturas enviadas para elegir: A aparato con ruedas, B ondas, C casete.
+    reproducción, vídeo, archivo y red). **Aspecto: los tres, a elegir en Ajustes** (A aparato con
+    ruedas, de fábrica; B ondas; C casete).
+  - **Propuesto, falta su sí**: grabar con acompañamiento (audio o MIDI de fondo con su tono y velocidad, compases de entrada, auriculares para que el micrófono
+    recoja solo el instrumento, luego volumen de cada pista, cuadrar en milisegundos y guardar solo la toma, la mezcla o las dos).
 - **Pedido el 30/12/2026: abrir partituras de otros programas**, sin editarlas: verlas, imprimirlas, sacarlas en PDF o imagen, oírlas, guardarlas en MIDI
   y convertirlas a MP3 y demás. Mirado, sin probar: pasarlo todo a MusicXML y dibujarlo con Verovio (LGPL; MusicXML y MEI a SVG y MIDI). MuseScore: XML abierto,
   hace falta un traductor propio. Encore (Passport y GVOX, `.enc`): Enc2MusicXML (GPL 3), sin letra de canciones. Finale (`.musx`, `.mus`): Denigma y musxdom
