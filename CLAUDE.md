@@ -225,6 +225,8 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
   predicción, corrección, diccionario, emoticonos. Propuesto: aplicación aparte, para todo el aparato, partiendo de HeliBoard (GPL 3, minSdk 21), después de acabar Android. No escribe deslizando el dedo: no hace falta. Falta su sí a que sea aparte.
   Probado por el usuario el 30/12/2026: teclas muy pequeñas, y al abrir la barra de herramientas se pierden las sugerencias (comparten la misma fila en
   `SuggestionStripView`). El nuestro: teclas grandes de fábrica y filas separadas que se puedan ver a la vez (herramientas, sugerencias, números, teclas de PC).
+  **Diseño decidido (30/12/2026): aspecto y opciones como los de Gboard, con lo añadido.** Capturas enviadas: botón «PC» en la barra de herramientas, que muestra y
+  esconde las teclas de PC (3 filas en el móvil, 1 en la tableta, donde las letras ya van como en un teclado de PC español). Falta su visto bueno a las capturas.
 - **Pendiente**: lo que abre el botón de Ayuda (de momento solo avisa), al estilo de TotalTeca; y abajo de Inicio autores, tutorial e idioma.
 - Nombre: «TotalAtril 2027», «Atril Y Kit Digital Del Músico»; bajo el icono de Android, solo «TotalAtril». Para recorrer las carpetas, `Ajustes.carpetas`.
 - Lo que responde a cada lista de pruebas se apunta en `herramientas/listas/prueba-N-respuestas.md`.
