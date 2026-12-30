@@ -261,7 +261,7 @@ void main() {
 
   testWidgets('carpeta: orden, búsqueda, subcarpeta y volver', (t) async {
     await poner(t, Falsos(), Ajustes(), const Size(800, 1232));
-    await t.tap(find.byTooltip('Tus sitios'));
+    if (find.byTooltip('Tus sitios').evaluate().isNotEmpty) await t.tap(find.byTooltip('Tus sitios'));
     await t.pump();
     await t.tap(find.text('Pendrive'));
     await esperar(t);
@@ -289,7 +289,7 @@ void main() {
     expect(find.text('Tarjeta o USB › Partituras'), findsOneWidget);
     // La chincheta la fija; quitarla pide confirmación.
     await t.tap(find.byTooltip('Fijar en tus carpetas'));
-    await t.tap(find.byTooltip('Tus sitios'));
+    if (find.byTooltip('Tus sitios').evaluate().isNotEmpty) await t.tap(find.byTooltip('Tus sitios'));
     await esperar(t);
     expect(find.text('Tarjeta o USB › Partituras'), findsNWidgets(2));
     await t.tap(find.byTooltip('Quitar de tus carpetas'));
@@ -413,7 +413,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('¿Quitar de la lista?'), findsOneWidget);
     await cerrar();
-    await t.tap(find.byTooltip('Tus sitios'));
+    if (find.byTooltip('Tus sitios').evaluate().isNotEmpty) await t.tap(find.byTooltip('Tus sitios'));
     await t.pumpAndSettle();
     final primera = a.tuyas.first.id;
     await t.tap(find.text('Jotas'), buttons: kSecondaryButton);
@@ -431,9 +431,10 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Poner en favoritos'));
     await t.pumpAndSettle();
-    await t.tap(find.byTooltip('Favoritos'));
+    await t.tap(find.byTooltip('Ver solo los favoritos').first);
     await t.pumpAndSettle();
-    expect(find.text('Estudio de violín n.º 3.pdf'), findsNWidgets(2));
+    await foto(t, 'solo-favoritos');
+    expect((find.text('Estudio de violín n.º 3.pdf').evaluate().length, find.text('Nocturno perdido.pdf').evaluate().length), (1, 0));
     // El cuadro mide lo mismo con una que con ninguna.
     expect(t.getSize(find.byType(Card).last).height, alto);
     final id = a.favoritas.single.ids.single;
@@ -495,10 +496,11 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byTooltip('Favorito'), findsOneWidget);
     await foto(t, 'audio-inicio');
-    await t.tap(find.byTooltip('Favoritos'));
+    await t.tap(find.byTooltip('Ver solo los favoritos').last);
     await t.pumpAndSettle();
     await t.tap(find.text('Jota.mp3'), buttons: kSecondaryButton);
     await t.pumpAndSettle();
+    expect(find.text('Vals nuevo'), findsNothing);
     expect((find.text('Escuchar').evaluate().length, find.text('Imprimir o guardar en PDF…').evaluate().length), (1, 0));
   });
 }

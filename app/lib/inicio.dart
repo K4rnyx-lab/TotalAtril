@@ -50,6 +50,9 @@ class _InicioState extends State<Inicio> {
   /// Las grabaciones, de la más nueva a la más antigua.
   List<Elemento> _audios = const [];
   bool _delante = true;
+
+  /// Las listas que ahora enseñan solo lo que lleva estrella.
+  final Set<String> _soloFavoritos = {};
   Timer? _reloj;
   late final AppLifecycleListener _vida;
 
@@ -262,11 +265,11 @@ class _InicioState extends State<Inicio> {
     final z = MediaQuery.sizeOf(context), movil = z.shortestSide < 560, estrecha = z.width < 1000 && !bajo, ultima = _ajustes.recientes.firstOrNull;
     _Tarjeta t(String d, String nombre, String corto, String texto, VoidCallback? f) => _Tarjeta(d, movil ? corto : nombre, texto, _borde, _papel(0.9), f, bajo: bajo, pila: estrecha);
     final l = [
-      t('musical_score', 'Seguir tocando', 'Seguir', ultima == null ? 'La última que abriste.' : 'Página ${ultima.pagina + 1} de ${ultima.nombre.replaceFirst(RegExp(r'\.\w{1,5}$'), '')}',
+      t('seguir', 'Seguir tocando', 'Seguir', ultima == null ? 'La última que abriste.' : 'Página ${ultima.pagina + 1} de ${ultima.nombre.replaceFirst(RegExp(r'\.\w{1,5}$'), '')}',
           ultima == null ? null : () => widget.abridor.ir(nav, Apartado.lector)),
-      t('open_book', 'Abrir partitura', 'Partitura', 'Una para tocar ya.', () => widget.abridor.elegir(nav)),
-      t('open_file_folder', 'Abrir carpeta', 'Carpeta', 'Ver todas las que tiene.', _elegirCarpeta),
-      t('escaner', 'Escanear', 'Escanear', 'Cámara o impresora.', () => unawaited(widget.abridor.escanearYAbrir(nav))),
+      t('partitura', 'Abrir partitura', 'Partitura', 'Una para tocar ya.', () => widget.abridor.elegir(nav)),
+      t('open_file_folder', 'Abrir carpeta', 'Carpeta', 'Ver lo que tiene.', _elegirCarpeta),
+      t('escanear', 'Escanear', 'Escanear', 'Cámara o impresora.', () => unawaited(widget.abridor.escanearYAbrir(nav))),
       t('grabar', 'Grabar', 'Grabar', 'Con el micrófono.', () => unawaited(widget.abridor.audio(nav))),
     ];
     Widget fila(List<Widget> l) => IntrinsicHeight(
@@ -287,8 +290,8 @@ class _InicioState extends State<Inicio> {
     final pisos = tumbado ? 1 : 2, hueco = z.maxHeight - (grande ? 330 : 230) * math.max(1.0, escala) - 60 - (pisos - 1) * 12;
     final filas = ((hueco / pisos - titulo) / linea).floor().clamp(4, tumbado && z.maxHeight < 860 ? 5 : 7);
     // Lo que se ha usado y dónde está; lo que se ha preparado o grabado.
-    final re = _recientes(), ub = _ubicaciones(), si = _sitios(), co = _colecciones(), au = _grabadas(), fa = _favoritas();
-    final dos = [[re, ub, si], [co, au, fa]];
+    final re = _conFavoritos(_recientes()), ub = _ubicaciones(), si = _sitios(), co = _colecciones(), au = _conFavoritos(_grabadas(), audio: true);
+    final dos = [[re, ub, si], [co, au]];
     // De [filas] elementos a la vista.
     Widget fila(List<List<_Lista>> l, int filas) {
       final alto = titulo + linea * filas;
@@ -310,14 +313,14 @@ class _InicioState extends State<Inicio> {
       final libre = z.maxHeight - 146 * math.max(1.0, escala) - 36, n = ((libre - titulo * 3) / linea).floor();
       cuadros = n < 5
           // No hay sitio para tres.
-          ? [fila([[re, ub, si, co, au, fa]], math.max(4, ((libre - titulo) / linea).floor()))]
+          ? [fila([[re, ub, si, co, au]], math.max(4, ((libre - titulo) / linea).floor()))]
           : [
               fila([[re, ub]], math.min(4, (n + 2) ~/ 3)), v,
-              fila([[si, fa]], math.min(4, (n + 1) ~/ 3)), v,
+              fila([[si]], math.min(4, (n + 1) ~/ 3)), v,
               fila([[co, au]], math.min(4, n ~/ 3)),
             ];
     } else {
-      cuadros = tumbado ? [fila(dos, filas)] : [fila([[re, ub]], filas), v, fila([[si, fa], [co, au]], filas)];
+      cuadros = tumbado ? [fila(dos, filas)] : [fila([[re, ub]], filas), v, fila([[si], [co, au]], filas)];
     }
     return Center(
       child: SizedBox(
@@ -346,27 +349,42 @@ class _InicioState extends State<Inicio> {
     );
   }
 
-  _Lista _favoritas() => _Lista(
-        'star',
-        'Favoritos',
-        'Favoritos',
-        vacio: 'Deja pulsada una partitura o una grabación y elige «Poner en favoritos». Llevará una estrella a la derecha.',
-        mover: _ajustes.moverFavorita,
-        [
-          for (final x in _ajustes.favoritas)
-            _fila(
-              key: ValueKey(x.ids.first),
-              dibujoDe(x.nombre),
-              x.nombre,
-              lugarDe(x.ids.first),
-              falta: _falta(x),
-              estrella: true,
-              abrir: () => esAudio(x.nombre) ? _oir(_deFavorito(x)) : _abrirReciente(x),
-              quitar: () => _quitarFavorita(x),
-              opciones: () => esAudio(x.nombre) ? _deAudio(_deFavorito(x)) : _deReciente(x, favorita: true),
-            ),
-        ],
-      );
+  /// Con el botón de la estrella, que cambia la lista por sus favoritos. Salen aunque ya no estén entre los recientes.
+  _Lista _conFavoritos(_Lista l, {bool audio = false}) {
+    final solo = _soloFavoritos.contains(l.titulo);
+    final boton = IconButton(
+      tooltip: solo ? 'Ver todos' : 'Ver solo los favoritos',
+      isSelected: solo,
+      icon: const Icon(Icons.star_border, size: 24),
+      selectedIcon: const Dibujo('star', tamano: 22),
+      onPressed: () => setState(() => solo ? _soloFavoritos.remove(l.titulo) : _soloFavoritos.add(l.titulo)),
+    );
+    if (!solo) return _Lista(l.dibujo, l.corto, l.titulo, l.filas, vacio: l.vacio, menu: l.menu, mover: l.mover, estrella: boton);
+    final suyas = _ajustes.favoritas.where((x) => esAudio(x.nombre) == audio).toList();
+    return _Lista(
+      l.dibujo,
+      l.corto,
+      l.titulo,
+      vacio: 'Deja pulsada una ${audio ? 'grabación' : 'partitura'} y elige «Poner en favoritos». Llevará una estrella a la derecha.',
+      estrella: boton,
+      menu: audio ? l.menu : null,
+      mover: (de, a) => _ajustes.moverFavorita(_ajustes.favoritas.indexOf(suyas[de]), _ajustes.favoritas.indexOf(suyas[a])),
+      [
+        for (final x in suyas)
+          _fila(
+            key: ValueKey(x.ids.first),
+            dibujoDe(x.nombre),
+            x.nombre,
+            lugarDe(x.ids.first),
+            falta: _falta(x),
+            estrella: true,
+            abrir: () => audio ? _oir(_deFavorito(x)) : _abrirReciente(x),
+            quitar: () => _quitarFavorita(x),
+            opciones: () => audio ? _deAudio(_deFavorito(x)) : _deReciente(x, favorita: true),
+          ),
+      ],
+    );
+  }
 
   Elemento _deFavorito(Reciente r) => _audios.where((e) => mismoArchivo(e.id, r.ids.first)).firstOrNull ?? Elemento(r.ids.first, r.nombre);
 
@@ -491,6 +509,8 @@ class _InicioState extends State<Inicio> {
                     ),
                   ),
                 ),
+            // Mide lo mismo en todas las pestañas: no se mueven al cambiar de una a otra.
+            if (listas.any((x) => x.estrella != null)) SizedBox(width: 42, child: l.estrella),
             SizedBox(width: listas.length > 1 || l.menu != null ? 46 : 0, child: l.menu),
           ]),
         ),
@@ -917,7 +937,7 @@ class _ConBarraState extends State<_ConBarra> {
 
 /// Lo que hay en cada cuadro de Inicio.
 class _Lista {
-  const _Lista(this.dibujo, this.corto, this.titulo, this.filas, {required this.vacio, this.menu, this.mover, this.apartados});
+  const _Lista(this.dibujo, this.corto, this.titulo, this.filas, {required this.vacio, this.menu, this.mover, this.apartados, this.estrella});
   final String dibujo;
 
   /// El de la pestaña y el del cuadro.
@@ -928,6 +948,9 @@ class _Lista {
 
   /// Si se pueden ordenar arrastrando: de dónde y a dónde.
   final void Function(int, int)? mover;
+
+  /// El botón de ver solo los favoritos.
+  final Widget? estrella;
 
   /// En vez de [filas], partes con su título.
   final List<Widget>? apartados;

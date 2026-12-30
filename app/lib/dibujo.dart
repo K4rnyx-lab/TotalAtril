@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import 'archivos.dart';
+import 'grabacion.dart' show esAudio;
 import 'movible.dart';
 
 /// Los iconos de colores, o los clásicos de una sola tinta. Va encima de toda la aplicación.
@@ -55,6 +56,10 @@ class Dibujo extends StatelessWidget {
     'de_oido': Icons.hearing,
     'audio': Icons.library_music,
     'nube': Icons.cloud,
+    'seguir': Icons.bookmark_outline,
+    'partitura': Icons.file_open_outlined,
+    'escanear': Icons.document_scanner_outlined,
+    'notas': Icons.sticky_note_2_outlined,
     'atril': Icons.queue_music,
     'musical_score': Icons.queue_music,
     'open_book': Icons.menu_book,
@@ -67,7 +72,6 @@ class Dibujo extends StatelessWidget {
     'up_arrow': Icons.arrow_upward,
     'down_arrow': Icons.arrow_downward,
     'counterclockwise_arrows_button': Icons.refresh,
-    'escaner': Icons.document_scanner_outlined,
     'camera': Icons.photo_camera_outlined,
     'plus': Icons.add,
     'input_numbers': Icons.pin_outlined,
@@ -88,7 +92,7 @@ class Dibujo extends StatelessWidget {
 
 /// El dibujo de un archivo según su nombre.
 String dibujoDe(String nombre) =>
-    nombre.toLowerCase().endsWith('.pdf') ? 'closed_book' : esLetra(nombre) ? 'page_facing_up' : 'framed_picture';
+    nombre.toLowerCase().endsWith('.pdf') ? 'closed_book' : esAudio(nombre) ? 'audio' : esLetra(nombre) ? 'page_facing_up' : 'framed_picture';
 
 Future<bool> confirmar(BuildContext context, String titulo, String texto, String si) async =>
     await dialogo<bool>(

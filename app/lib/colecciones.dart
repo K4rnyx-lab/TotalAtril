@@ -235,7 +235,7 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
           title: const Text('Archivos sueltos…'),
           onTap: () => Navigator.pop(d, 'archivos'),
         ),
-        ListTile(leading: const Dibujo('escaner'), title: const Text('Escanear…'), onTap: () => Navigator.pop(d, 'escanear')),
+        ListTile(leading: const Dibujo('escanear'), title: const Text('Escanear…'), onTap: () => Navigator.pop(d, 'escanear')),
       ]),
     );
     if (r == null) return;

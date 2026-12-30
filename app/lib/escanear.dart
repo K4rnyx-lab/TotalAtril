@@ -378,7 +378,7 @@ class PantallaEscanearState extends State<PantallaEscanear> {
       builder: (d) => SimpleDialog(title: const Text('¿Con qué aparato?'), children: [
         for (final e in {for (final e in [?_escaner, ..._hay]) e.url.host: e}.values)
           ListTile(
-            leading: const Dibujo('escaner'),
+            leading: const Dibujo('escanear'),
             title: Text(e.nombre),
             subtitle: Text(e.url.host),
             selected: e.url.host == _escaner?.url.host,
@@ -424,7 +424,7 @@ class PantallaEscanearState extends State<PantallaEscanear> {
                   dimension: 30,
                   child: trabajando
                       ? const Padding(padding: EdgeInsets.all(3), child: CircularProgressIndicator(strokeWidth: 2.5))
-                      : const Dibujo('escaner', tamano: 30)),
+                      : const Dibujo('escanear', tamano: 30)),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -659,7 +659,7 @@ class PantallaEscanearState extends State<PantallaEscanear> {
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            if (_escaneando) const CircularProgressIndicator() else Dibujo(_camara ? 'camera' : 'escaner', tamano: 64),
+            if (_escaneando) const CircularProgressIndicator() else Dibujo(_camara ? 'camera' : 'escanear', tamano: 64),
             const SizedBox(height: 16),
             Text(
               _escaneando
@@ -750,7 +750,7 @@ class PantallaEscanearState extends State<PantallaEscanear> {
         final titulo = Row(children: [
           const BackButton(),
           if (bajo) Expanded(child: _modos()),
-          if (!bajo) const Dibujo('escaner', tamano: 26),
+          if (!bajo) const Dibujo('escanear', tamano: 26),
           const SizedBox(width: 8),
           if (!bajo) Expanded(
             child: Text(widget.para == null ? 'Escanear partituras' : 'Escanear para «${widget.para}»',
