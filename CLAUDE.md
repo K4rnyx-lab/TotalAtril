@@ -158,7 +158,8 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
   «Tus sitios» lleva apartados que se pliegan (tus carpetas, unidades, en la nube) y se recuerda (`Ajustes.plegados`). La estrella va a la derecha: el
   dibujo de la izquierda dice siempre el tipo de archivo. En Audio, de momento, las grabaciones; con el reproductor, también carpetas de audios.
 - **Pendiente: Ajustes, «Nube y compartir»**: cuentas o carpetas de Drive y otras nubes, por dónde compartir y si va el original o la copia anotada.
-  Y un sexto botón «Notas» arriba, junto con las Notas: su icono ya está (`notas.svg`, nota amarilla con lápiz azul).
+- **Notas, dónde van** (lo pidió el usuario): botón **en la barra**, detrás de Atril, en todos los aparatos (también en la de abajo del móvil), y su pestaña
+  en Inicio. **No** arriba con los cinco botones. Icono: `notas.svg`, nota amarilla con lápiz azul. Se ponen cuando funcionen.
 - **Inicio, botones**: Seguir tocando (apagado sin recientes), Abrir partitura, Abrir carpeta, Escanear y Grabar, en todos los aparatos.
   Cuadros y botones con sombra suave solo por fuera (`_Sombra`, el papel es translúcido) y borde claro.
 - **Barra de apartados**: a la izquierda si la pantalla es apaisada (también en la Chuwi); de pie, arriba en tabletas y abajo en el
