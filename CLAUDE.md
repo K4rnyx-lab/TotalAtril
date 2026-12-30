@@ -153,7 +153,7 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
   (`Ajustes.favoritas`, las de la estrella: `ponerFicha` con `nombre`). Apaisado, dos: archivos recientes, carpetas recientes y tus
   carpetas; colecciones, favoritas y unidades. 5 filas en la tableta apaisada. Se llama siempre «Carpetas recientes», no «Ubicaciones».
 - **Pestañas de Inicio** (elegidas el 30/12/2026, mandan sobre lo anterior): Archivos recientes · Carpetas recientes · **Tus sitios** | Colecciones · Audio ·
-  **Notas** (cuando existan; hasta entonces no hay tercera). De pie, tres cuadros. **No hay pestaña de favoritos** (la suprimió el usuario):
+  **Notas** . De pie, tres cuadros. **No hay pestaña de favoritos** (la suprimió el usuario):
   se ven con el botón de la estrella de Archivos recientes y de Audio.
   «Tus sitios» lleva apartados que se pliegan (tus carpetas, unidades, en la nube) y se recuerda (`Ajustes.plegados`). La estrella va a la derecha: el
   dibujo de la izquierda dice siempre el tipo de archivo. En Audio, de momento, las grabaciones; con el reproductor, también carpetas de audios.
@@ -192,5 +192,9 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
   grabarse tocando; duración del concierto con pausas y reloj.
 - **Tonalidad y propuesta de acordes** (básicos, con séptima, otros del tono; cifrado americano o español), siempre revisable. Sin
   transportar partituras. Falta decidir de dónde salen las notas.
-- **Notas al estilo Keep**, sincronizadas con una cuenta.
+- **Notas al estilo Keep** (`apuntes.dart`, `apuntes_ui.dart`, para la 17): tarjetas de color, texto o lista con casillas, fijadas arriba, buscar, etiquetas,
+  unidas a una partitura (se ven desde el atril), archivo y papelera (nunca se vacía sola). Se guardan en `notas.json`, aparte de los ajustes.
+  Pedido por el usuario el 30/12/2026: **a mano con lápiz** (`tinta.dart`: hojas DIN A4 seguidas, de pie o tumbadas, y líneas en tres tamaños: en pantalla hace falta más sitio que en papel; el dedo mueve en cuanto se ve un
+  lápiz), **fotos** (`fotos_nota.dart`, copiadas en `fotos_notas/`), papel liso, rayas, cuadros y **pautas de 4, 5 y 6 líneas**, texto con rayas, e
+  **imprimir, guardar en PDF y compartir en DIN A4** (`nota_pdf.dart`, con la pantalla de imprimir de siempre). Falta sincronizarlas (con «Nube y compartir»).
 - Girar páginas, capas, sellos propios.

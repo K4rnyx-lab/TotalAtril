@@ -6,6 +6,9 @@ import 'package:flutter/services.dart';
 
 import 'ajustes.dart';
 import 'apartados.dart';
+import 'apuntes.dart' show Apunte;
+import 'apuntes_ui.dart';
+import 'nota_pdf.dart';
 import 'archivos.dart';
 import 'buscar.dart';
 import 'coleccion.dart';
@@ -83,7 +86,7 @@ class Abridor {
   bool enLector(String id) =>
       _lector != null && [...?_sesion?.reciente.ids, ?_sesion?.copia?.id].any((x) => mismoArchivo(x, id));
 
-  static const _enBuscar = RouteSettings(name: 'buscar'), _enMusica = RouteSettings(name: 'musica');
+  static const _enBuscar = RouteSettings(name: 'buscar'), _enMusica = RouteSettings(name: 'musica'), _enApuntes = RouteSettings(name: 'apuntes');
 
   /// La última de las útiles musicales que se ha usado.
   Util ultima = Util.metronomo;
@@ -118,12 +121,23 @@ class Abridor {
           return true;
         });
         if (!ya) unawaited(nav.push(MaterialPageRoute<void>(settings: _enBuscar, builder: (_) => PantallaBuscar(abridor: this))));
+      case Apartado.apuntes:
+        await apuntes(nav);
       case Apartado.musica:
         await musica(nav, ultima);
       case Apartado.metronomo || Apartado.afinador || Apartado.notas || Apartado.audio || Apartado.decibelios:
         await musica(nav, Util.values.byName(a.name));
     }
   }
+
+  /// Las notas escritas. Con [solo], las de esa partitura. Debajo sigue lo que hubiera: la partitura abierta, por ejemplo.
+  Future<void> apuntes(NavigatorState nav, {Reciente? solo}) {
+    nav.popUntil((r) => r.settings.name != 'apuntes' && r.settings.name != 'apunte');
+    return nav.push(MaterialPageRoute<void>(settings: _enApuntes, builder: (_) => PantallaApuntes(abridor: this, solo: solo)));
+  }
+
+  /// La partitura que hay abierta en el atril.
+  Reciente? get abierta => _lector == null ? null : _sesion?.reciente;
 
   Future<void> musica(NavigatorState nav, [Util inicial = Util.metronomo]) {
     ultima = inicial;
@@ -367,6 +381,32 @@ class Abridor {
       _ocupado = false;
       if (sesion == null) s?.cerrar();
     }
+  }
+
+  /// Una nota, en hojas DIN A4: vista previa, imprimir, guardar en PDF o compartir.
+  Future<void> imprimirNota(NavigatorState nav, Apunte a) async {
+    if (_ocupado) return;
+    final tmp = await Directory.systemTemp.createTemp('nota');
+    try {
+      if (!nav.mounted) return;
+      await _pantallaImprimir(nav, ParaImprimir(_nombreNota(a), (_) => notaAPdf(a, ajustes.apuntes, tmp)));
+    } catch (e) {
+      _aviso(nav, 'No se ha podido preparar la nota', e);
+    } finally {
+      unawaited(colaPdf.hacer(() => tmp.delete(recursive: true)).then((_) {}, onError: (_) {}));
+    }
+  }
+
+  static String _nombreNota(Apunte a) {
+    final n = a.nombre.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), ' ').replaceAll(RegExp(r' +'), ' ').trim();
+    return n.isEmpty ? 'Nota' : n.length > 60 ? n.substring(0, 60).trim() : n;
+  }
+
+  /// La nota en PDF, por Bluetooth, correo…
+  Future<void> compartirNota(Apunte a) async {
+    final tmp = await Directory.systemTemp.createTemp('nota');
+    final f = await File(await notaAPdf(a, ajustes.apuntes, tmp)).rename('${tmp.path}${Platform.pathSeparator}${_nombreNota(a)}.pdf');
+    await archivos.enviar([f.path]);
   }
 
   /// Una colección entera, con su índice delante.
@@ -639,6 +679,8 @@ class Abridor {
         concierto: concierto,
         afinar: () => musica(nav, Util.afinador),
         grabar: r == null ? null : () => grabarCon(nav, r),
+        notas: r == null ? null : () => apuntes(nav, solo: r),
+        cuantasNotas: r == null ? null : () => ajustes.apuntes.cuantasDe(r),
         ir: (a) => ir(nav, a),
       ),
     );

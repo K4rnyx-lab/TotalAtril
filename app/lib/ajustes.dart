@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'grabacion.dart' show ComoGrabar;
 import 'grabadora_ui.dart' show VistaGrabar;
 import 'afinacion.dart';
+import 'apuntes.dart';
 import 'barras.dart';
 import 'fondos.dart';
 import 'archivos.dart';
@@ -227,6 +228,9 @@ class Ajustes extends ChangeNotifier {
 
   /// null: no se guarda nada (pruebas).
   final File? _archivo;
+
+  /// Las notas escritas, en su propio archivo.
+  late final apuntes = Apuntes(_archivo == null ? null : File('${_archivo.parent.path}${Platform.pathSeparator}notas.json'));
   ThemeMode _tema = ThemeMode.system;
   String _color = coloresTema.first.$1;
   final List<Reciente> recientes = [];
@@ -593,6 +597,7 @@ class Ajustes extends ChangeNotifier {
     } catch (_) {
       // Un archivo de ajustes dañado no debe impedir que la app abra.
     }
+    await a.apuntes.leer();
     return a;
   }
 
@@ -777,6 +782,7 @@ class Ajustes extends ChangeNotifier {
     for (final r in [...recientes, ...favoritas, ..._audios.values, for (final c in colecciones) for (final p in c.piezas) p.partitura]) {
       r.renombrado(antes, ahora);
     }
+    apuntes.renombrado(antes, ahora);
     final de = claveArchivo(antes), a = claveArchivo(ahora.id);
     void mover<T>(Map<String, T> m) {
       for (final k in m.keys.where((k) => k.split('\n').contains(de)).toList()) {
@@ -813,6 +819,7 @@ class Ajustes extends ChangeNotifier {
         ?_escaneadas?.id,
         ?_grabaciones?.id,
         for (final r in _audios.values) ...r.ids,
+        for (final a in apuntes.todos) ...?a.partitura?.ids,
       ].any((x) => x == id || x.startsWith('$id/'));
 
   void quitarReciente(Reciente r) {

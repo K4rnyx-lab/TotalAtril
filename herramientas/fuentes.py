@@ -34,7 +34,7 @@ for k,(p,es) in fams.items():
 cs=None
 for e,w in (('R',400),('B',700)):
     f=instancer.instantiateVariableFont(TTFont(F+'Caveat.ttf'),{'wght':w}); cs=U&set(f.getBestCmap()); faltan['mano']=U-cs; guarda(f,cs,'mano-'+e)
-tot=set().union(*faltan.values()); guarda(TTFont(F+'DejaVuSans.ttf'),tot,'simbolos-R')
+tot=set().union(*faltan.values()); guarda(TTFont(F+'DejaVuSans.ttf'),tot|{0x2610,0x2611},'simbolos-R') # y las casillas de las listas de las notas
 def esc(s): return ''.join('\\u%04x'%c for c in sorted(s))
 print({k:len(v) for k,v in faltan.items()})
 with open(A+'lib/cobertura.dart','w') as h:

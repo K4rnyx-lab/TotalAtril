@@ -103,6 +103,15 @@ class Archivos(private val actividad: Activity) {
             } catch (e: Exception) {
                 resultado.error("sin_compartir", "Este aparato no tiene con qué compartirlo.", null)
             }
+            "enviarTexto" -> try {
+                val t = Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, llamada.argument<String>("texto"))
+                    .putExtra(Intent.EXTRA_SUBJECT, llamada.argument<String>("titulo"))
+                actividad.startActivity(Intent.createChooser(t, null))
+                resultado.success(null)
+            } catch (e: Exception) {
+                resultado.error("sin_compartir", "Este aparato no tiene con qué compartirlo.", null)
+            }
             "verCarpeta" -> try {
                 verCarpeta(Uri.parse(id))
                 resultado.success(null)

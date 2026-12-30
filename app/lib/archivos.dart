@@ -57,6 +57,7 @@ abstract class Archivos {
   /// El menú de compartir del sistema (Bluetooth, correo…) con estos archivos, ya preparados.
   bool get puedeCompartir => false;
   Future<void> enviar(List<String> rutas) async {}
+  Future<void> enviarTexto(String texto, String titulo) async {}
 
   /// La ventana de imprimir del sistema, con las hojas ya compuestas en [t]. Si ahí se elige otro papel, llama a
   /// [componer] con su medida en puntos. false si se cancela.
@@ -169,6 +170,8 @@ class ArchivosAndroid extends Archivos {
   bool get puedeCompartir => true;
   @override
   Future<void> enviar(List<String> rutas) => _canal.invokeMethod('enviar', {'rutas': rutas});
+  @override
+  Future<void> enviarTexto(String texto, String titulo) => _canal.invokeMethod('enviarTexto', {'texto': texto, 'titulo': titulo});
 
   @override
   Future<Elemento> renombrar(String id, String nombre) async =>

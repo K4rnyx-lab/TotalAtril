@@ -9,6 +9,8 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'abridor.dart';
 import 'ajustes.dart';
 import 'apartados.dart';
+import 'apuntes.dart';
+import 'apuntes_ui.dart';
 import 'archivos.dart';
 import 'barras.dart';
 import 'carpeta.dart';
@@ -59,7 +61,10 @@ class _InicioState extends State<Inicio> {
   @override
   void initState() {
     super.initState();
-    _vida = AppLifecycleListener(onResume: () => _mirar(todo: true), onPause: () => unawaited(_ajustes.guardar()));
+    _vida = AppLifecycleListener(onResume: () => _mirar(todo: true), onPause: () {
+      unawaited(_ajustes.guardar());
+      unawaited(_ajustes.apuntes.guardar());
+    });
     _mirar(todo: true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(widget.abridor.ofrecerRecuperar(Navigator.of(context)));
@@ -227,7 +232,7 @@ class _InicioState extends State<Inicio> {
       child: Scaffold(
         body: SafeArea(
           child: ListenableBuilder(
-            listenable: _ajustes,
+            listenable: Listenable.merge([_ajustes, _ajustes.apuntes]),
             builder: (context, _) => LayoutBuilder(builder: (context, c) {
               final ancho = c.maxWidth >= 700, bajo = c.maxHeight < 560;
               final escala = MediaQuery.textScalerOf(context).scale(10) / 10;
@@ -290,8 +295,8 @@ class _InicioState extends State<Inicio> {
     final pisos = tumbado ? 1 : 2, hueco = z.maxHeight - (grande ? 330 : 230) * math.max(1.0, escala) - 60 - (pisos - 1) * 12;
     final filas = ((hueco / pisos - titulo) / linea).floor().clamp(4, tumbado && z.maxHeight < 860 ? 5 : 7);
     // Lo que se ha usado y dónde está; lo que se ha preparado o grabado.
-    final re = _conFavoritos(_recientes()), ub = _ubicaciones(), si = _sitios(), co = _colecciones(), au = _conFavoritos(_grabadas(), audio: true);
-    final dos = [[re, ub, si], [co, au]];
+    final re = _conFavoritos(_recientes()), ub = _ubicaciones(), si = _sitios(), co = _colecciones(), au = _conFavoritos(_grabadas(), audio: true), no = _notas();
+    final dos = [[re, ub, si], [co, au, no]];
     // De [filas] elementos a la vista.
     Widget fila(List<List<_Lista>> l, int filas) {
       final alto = titulo + linea * filas;
@@ -313,14 +318,14 @@ class _InicioState extends State<Inicio> {
       final libre = z.maxHeight - 146 * math.max(1.0, escala) - 36, n = ((libre - titulo * 3) / linea).floor();
       cuadros = n < 5
           // No hay sitio para tres.
-          ? [fila([[re, ub, si, co, au]], math.max(4, ((libre - titulo) / linea).floor()))]
+          ? [fila([[re, ub, si, co, au, no]], math.max(4, ((libre - titulo) / linea).floor()))]
           : [
               fila([[re, ub]], math.min(4, (n + 2) ~/ 3)), v,
-              fila([[si]], math.min(4, (n + 1) ~/ 3)), v,
+              fila([[si, no]], math.min(4, (n + 1) ~/ 3)), v,
               fila([[co, au]], math.min(4, n ~/ 3)),
             ];
     } else {
-      cuadros = tumbado ? [fila(dos, filas)] : [fila([[re, ub]], filas), v, fila([[si], [co, au]], filas)];
+      cuadros = tumbado ? [fila(dos, filas)] : [fila([[re, ub]], filas), v, fila([[si, no], [co, au]], filas)];
     }
     return Center(
       child: SizedBox(
@@ -404,6 +409,37 @@ class _InicioState extends State<Inicio> {
       if (_conEstrella(e.id)) ('star', 'Quitar de favoritos…', () => unawaited(_quitarFavorita(r))),
     ];
   }
+
+  _Lista _notas() => _Lista(
+        'notas',
+        'Notas',
+        'Notas',
+        vacio: 'Digitaciones, el orden de un concierto, cuerdas que comprar… Empieza una con el +.',
+        menu: BotonMenu<int>(
+          tooltip: 'Empezar una nota',
+          onSelected: (x) => unawaited(x > 2 ? nuevaConFoto(context, widget.abridor, camara: x == 3) : x == 2 ? nuevaAMano(Navigator.of(context), widget.abridor) : nuevoApunte(Navigator.of(context), widget.abridor, lista: x == 1)),
+          itemBuilder: (_) => [
+            const PopupMenuItem(value: 0, child: Row(children: [Dibujo('notas'), SizedBox(width: 12), Text('Nota de texto')])),
+            const PopupMenuItem(value: 1, child: Row(children: [Dibujo('clipboard'), SizedBox(width: 12), Text('Lista con casillas')])),
+            const PopupMenuItem(value: 2, child: Row(children: [Dibujo('pencil'), SizedBox(width: 12), Text('Escrita a mano')])),
+            if (widget.abridor.archivos.puedeFoto) const PopupMenuItem(value: 3, child: Row(children: [Dibujo('camera'), SizedBox(width: 12), Text('Con una foto nueva')])),
+            const PopupMenuItem(value: 4, child: Row(children: [Dibujo('open_file_folder'), SizedBox(width: 12), Text('Con fotos que ya tengo')])),
+          ],
+          child: const SizedBox(width: 44, height: 44, child: Center(child: Dibujo('plus', tamano: 20))),
+        ),
+        [
+          for (final a in _ajustes.apuntes.en(SitioNotas.notas).take(40))
+            _fila(
+              key: ValueKey(a.id),
+              a.fijado ? 'round_pushpin' : a.lista == null ? 'notas' : 'clipboard',
+              a.nombre,
+              resumenDe(a),
+              falta: false,
+              abrir: () => unawaited(abrirApunte(Navigator.of(context), widget.abridor, a)),
+              opciones: () => opcionesDe(context, widget.abridor, a),
+            ),
+        ],
+      );
 
   _Lista _grabadas() => _Lista(
         'audio',
@@ -712,6 +748,7 @@ class _InicioState extends State<Inicio> {
     if (await confirmar(context, '¿Salir de TotalAtril?',
         hechas == null ? 'No hay cambios sin guardar.' : 'Hay anotaciones sin guardar en «$hechas». Si sales, la próxima vez podrás recuperarlas.', 'Salir')) {
       await _ajustes.guardar();
+      await _ajustes.apuntes.guardar();
       await SystemNavigator.pop();
     }
   }

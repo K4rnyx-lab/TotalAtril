@@ -172,7 +172,7 @@ Future<List<Verso>?> abrirLetra(String ruta, {String? hojas}) async {
   final imagenes = <String, ImagenLista>{};
   for (final MapEntry(:key, :value) in e.imagenes.entries) {
     try {
-      imagenes[key] = await _imagen(value);
+      imagenes[key] = await imagenParaPdf(value);
     } catch (_) {
       // Un dibujo que no se puede leer (los .wmf de Word antiguo) no impide ver la letra.
     }
@@ -192,7 +192,7 @@ Future<String> textoDeLetra(String ruta) => Isolate.run(() {
       }
     });
 
-Future<ImagenLista> _imagen(Uint8List b) async {
+Future<ImagenLista> imagenParaPdf(Uint8List b) async {
   final j = Jpeg.leer(b);
   if (j != null && j.canales != 4 && j.giro == 1) return (ancho: j.ancho, alto: j.alto, jpeg: true, gris: j.canales == 1, datos: b);
   final c = await ui.instantiateImageCodecWithSize(await ui.ImmutableBuffer.fromUint8List(b), getTargetSize: (w, h) {

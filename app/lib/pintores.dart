@@ -73,12 +73,12 @@ class PintorTrazos extends CustomPainter {
     // El grosor no se deforma: el trazo sigue pareciendo de la misma punta.
     final escala = (e.ex + e.ey) / 2;
     for (final t in trazos()) {
-      _pintar(canvas, t, e, escala);
+      pintar(canvas, t, e, escala);
     }
     canvas.restore();
   }
 
-  void _pintar(Canvas c, Trazo t, Encaje e, double escala) {
+  static void pintar(Canvas c, Trazo t, Encaje e, double escala) {
     if (t.puntos.isEmpty) return;
     if (t.texto != null) {
       // Repartido en la medida de la página: al deformar o ampliar no cambian los renglones.

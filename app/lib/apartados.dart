@@ -8,6 +8,7 @@ enum Apartado {
   inicio('Inicio', 'house'),
   buscar('Buscar', 'magnifying_glass_tilted_left'),
   lector('Atril', 'atril'),
+  apuntes('Notas', 'notas'),
   metronomo('Metrónomo', 'metronomo'),
   afinador('Afinador', 'afinador'),
   notas('De oído', 'de_oido'),
@@ -72,7 +73,7 @@ class _ConApartadosState extends State<ConApartados> {
     final sitio = lado && grande ? 84.0 : arriba || lado ? 72.0 : 64.0;
     final grupos = grande
         ? const [
-            [Apartado.inicio, Apartado.buscar, Apartado.lector],
+            [Apartado.inicio, Apartado.buscar, Apartado.lector, Apartado.apuntes],
             [Apartado.metronomo, Apartado.afinador, Apartado.notas, Apartado.audio, Apartado.decibelios],
             [Apartado.ajustes, Apartado.ayuda],
           ]
@@ -82,7 +83,7 @@ class _ConApartadosState extends State<ConApartados> {
                 [Apartado.metronomo, Apartado.afinador, Apartado.notas, Apartado.audio, Apartado.decibelios],
               ]
             : const [
-                [Apartado.inicio, Apartado.buscar, Apartado.lector, Apartado.musica, Apartado.mas],
+                [Apartado.inicio, Apartado.buscar, Apartado.lector, Apartado.apuntes, Apartado.musica, Apartado.mas],
               ];
     final c = Theme.of(context).colorScheme, oscuro = c.brightness == Brightness.dark;
     final fondo = oscuro ? c.primaryContainer : c.primary, frente = oscuro ? c.onPrimaryContainer : c.onPrimary;
