@@ -27,6 +27,7 @@ import 'panel_utiles.dart';
 import 'sellos.dart';
 import 'numero.dart';
 import 'pasar_hoja.dart';
+import 'orden.dart';
 import 'pintores.dart';
 import 'sesion.dart';
 import 'trazos.dart';
@@ -41,7 +42,7 @@ import 'movible.dart';
 enum Dedo { automatico, escribe, mueve }
 
 class Visor extends StatefulWidget {
-  const Visor({super.key, required this.inicial, this.sesion, this.ajustes, this.pagina = 0, this.vista = const VistaPartitura(), this.alCambiarPagina, this.alCambiarVista, this.abrirOtra, this.porElFinal = false, this.titulo, this.otraPieza, this.empezo, this.quedan, this.metronomo, this.afinar, this.grabar, this.notas, this.cuantasNotas, this.concierto, this.ir, this.versos, this.editar, this.recargar, this.imprimir, this.ficha});
+  const Visor({super.key, required this.inicial, this.sesion, this.ajustes, this.pagina = 0, this.vista = const VistaPartitura(), this.alCambiarPagina, this.alCambiarVista, this.abrirOtra, this.porElFinal = false, this.titulo, this.otraPieza, this.orden = const [], this.ponerOrden, this.empezo, this.quedan, this.metronomo, this.afinar, this.grabar, this.notas, this.cuantasNotas, this.concierto, this.ir, this.versos, this.editar, this.recargar, this.imprimir, this.ficha});
 
   /// A otro apartado, sin cerrar la partitura.
   final ValueChanged<Apartado>? ir;
@@ -89,6 +90,10 @@ class Visor extends StatefulWidget {
 
   /// Para el reloj del concierto: cuándo empezó y los segundos que dura de aquí al final. null: no se sabe.
   final DateTime? Function()? empezo;
+
+  /// Las páginas en el orden en que se tocan. Vacío: el de la partitura.
+  final List<int> orden;
+  final ValueChanged<List<int>>? ponerOrden;
   final int? quedan;
 
   final Metronomo? metronomo;
@@ -419,7 +424,12 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     setState(() {
       _doc = d;
       anotaciones = widget.sesion?.anotaciones ?? Anotaciones();
+      orden = [for (final p in orden) if (p < d.paginas) p];
+      if (orden.isNotEmpty && primera == 0) primera = orden.first;
+      if (orden.isNotEmpty && primera >= d.paginas) primera = orden.last;
       pagina = primera.clamp(0, math.max(0, d.paginas - 1));
+      puesto = widget.porElFinal ? orden.length - 1 : 0;
+      _buscarPuesto();
       mitad = _quiereMitades ? 1 : 0;
       _msPeor = 0;
       _mostrada = (-1, 0);
@@ -485,6 +495,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       setState(() {
         pagina = p;
         mitad = m;
+        _buscarPuesto();
       });
       await _colocar(ajustar: true);
       if (!mounted || _mostrada != (p, m)) return;
@@ -768,26 +779,49 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     _cache.clear();
   }
 
-  (int, int)? _paso(int d) {
-    var p = pagina, m = mitad;
-    if (m == 0) {
-      p += d;
-    } else if (d > 0) {
-      if (m == 1) {
-        m = 2;
-      } else {
-        m = 1;
-        p++;
-      }
-    } else {
-      if (m == 2) {
-        m = 1;
-      } else {
-        m = 2;
-        p--;
-      }
+  /// Las páginas en el orden en que se tocan, si no es el de la partitura, y por qué puesto se va. -1: en una que no está.
+  late List<int> orden = widget.orden;
+  int puesto = -1;
+
+  void _buscarPuesto() => puesto = orden.isEmpty ? -1 : puestoDe(orden, pagina, puesto);
+
+  /// El puesto al que se pasa desde el de ahora. null: ninguno, o fuera del orden.
+  int? _otroPuesto(int d) {
+    if (puesto < 0) return null;
+    var i = puesto + d;
+    // Con la hoja entera a la vista, repetir la misma página no cambia nada.
+    while (mitad == 0 && i >= 0 && i < orden.length && orden[i] == orden[puesto]) {
+      i += d;
     }
-    return p < 0 || p >= (_doc?.paginas ?? 0) ? null : (p, m);
+    return i;
+  }
+
+  (int, int)? _paso(int d) {
+    final n = _doc?.paginas ?? 0;
+    if (mitad == (d > 0 ? 1 : 2)) return (pagina, 3 - mitad);
+    var p = pagina + d;
+    if (_otroPuesto(d) case final i?) {
+      if (i < 0 || i >= orden.length) return null;
+      p = orden[i];
+    }
+    return p < 0 || p >= n ? null : (p, mitad == 0 ? 0 : d > 0 ? 1 : 2);
+  }
+
+  Future<void> _cambiarOrden() async {
+    final doc = _doc;
+    if (doc == null) return;
+    _terminarTexto();
+    final l = await pedirOrden(context, doc.paginas, [for (final p in orden) if (p < doc.paginas) p]);
+    if (l == null || !mounted) return;
+    widget.ponerOrden?.call(l);
+    setState(() {
+      orden = l;
+      puesto = 0;
+      _buscarPuesto();
+    });
+    // Las de al lado pueden ser otras.
+    await _colocar();
+    _avisoCorto(l.isEmpty ? 'Las páginas pasan seguidas.' : 'Las páginas pasan en el orden que has puesto.');
   }
 
   /// Lo siguiente que hay que leer: más abajo si la página no cabe, o la página de al lado.
@@ -901,14 +935,17 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       final (f, papel) = _retrato(lienzo, _mostrada.$1);
       _sale = (f, papel, d > 0);
     }
-    _irA(s);
+    _irA(s, d);
   }
 
-  void _irA((int, int) s) {
+  /// [d]: se pasa a la de al lado, 1 o -1; si no, se va a una elegida.
+  void _irA((int, int) s, [int d = 0]) {
+    final i = d != 0 && mitad != (d > 0 ? 1 : 2) ? _otroPuesto(d) : null;
     setState(() {
       seleccion = null;
       pagina = s.$1;
       mitad = s.$2;
+      i == null ? _buscarPuesto() : puesto = i;
     });
     _colocar(ajustar: true);
   }
@@ -1009,7 +1046,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     final d = _giro!.adelante ? 1 : -1;
     if (pasa) {
       if (d < 0 && _aLoLargo && _haciaArriba) _alFinal = true;
-      _irA(_paso(d)!);
+      _irA(_paso(d)!, d);
       if (_avance.value == 1) return;
       _soltarHoja(1, 260);
     } else {
@@ -1440,9 +1477,11 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       case Accion.siguiente:
         pasar(1);
       case Accion.primera:
-        if (n > 0) _irA((0, m));
+        puesto = 0;
+        if (n > 0) _irA((orden.firstOrNull ?? 0, m));
       case Accion.ultima:
-        if (n > 0) _irA((n - 1, m));
+        if (n > 0) _irA((orden.lastOrNull ?? n - 1, m));
+        if (orden.isNotEmpty) puesto = orden.length - 1;
       case Accion.elegir:
         unawaited(_verPaginas());
       case Accion.metronomo:
@@ -2420,10 +2459,13 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
         _flota = false;
       });
 
-  bool get _estrecha => MediaQuery.sizeOf(context).width < 600;
+  bool get _estrecha => MediaQuery.sizeOf(context).width < 700;
+
+  /// También caben la grabadora y las notas; si no, van al menú.
+  bool get _sobra => MediaQuery.sizeOf(context).width >= 800;
 
   /// Una tableta en vertical o un móvil tumbado: casi todo cabe en una fila, y lo menos usado va al menú.
-  bool get _justa => !_estrecha && MediaQuery.sizeOf(context).width < 870;
+  bool get _justa => !_estrecha && MediaQuery.sizeOf(context).width < 980;
 
   Widget _barraArriba() {
     final d = _doc;
@@ -2477,8 +2519,8 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
                 _boton(Icons.av_timer, 'Metrónomo', () => _alternarMenu(_Menu.metronomo),
                     activo: _menu == _Menu.metronomo, menu: _Menu.metronomo),
               if (widget.afinar != null) _boton(Icons.speed, 'Afinador', widget.afinar),
-              if (widget.grabar != null) _boton(Icons.mic_none, 'Grabar mientras tocas', widget.grabar),
-              if (widget.notas != null) _boton(Icons.sticky_note_2_outlined, _deNotas, widget.notas),
+              if (_sobra && widget.grabar != null) _boton(Icons.mic_none, 'Grabar mientras tocas', widget.grabar),
+              if (_sobra && widget.notas != null) _boton(Icons.sticky_note_2_outlined, _deNotas, widget.notas),
             ],
             if (!estrecha) _boton(Icons.lock_outline, 'Bloqueo de concierto', () => _bloquear(true)),
             if (!anotar && MediaQuery.sizeOf(context).width >= 380)
@@ -2490,6 +2532,8 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
               if (!conMenu && widget.imprimir != null) _boton(Icons.print_outlined, 'Imprimir o guardar en PDF (Ctrl+P)', _imprimir),
             ],
             if (!conMenu && widget.ficha != null) _boton(Icons.assignment_outlined, 'Ficha', () => unawaited(widget.ficha!(context))),
+            if (!conMenu && !enLetra && widget.ponerOrden != null)
+              _boton(Icons.repeat, 'Repeticiones: orden de las páginas', () => unawaited(_cambiarOrden()), activo: orden.isNotEmpty),
             if (conMenu) _masOpciones() else _boton(Icons.info_outline, 'Datos del lápiz', _alternarDatos, activo: _verPanel),
           ],
         ),
@@ -2510,11 +2554,11 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
             if (widget.sesion != null) (Icons.save_as, 'Guardar como…', () => _guardar(como: true), false),
             if (widget.imprimir != null) (Icons.print_outlined, 'Imprimir o guardar en PDF…', _imprimir, false),
             if (widget.ficha != null) (Icons.assignment_outlined, 'Ficha…', () => unawaited(widget.ficha!(context)), false),
+            if (!_sobra && widget.grabar != null) (Icons.mic_none, 'Grabar mientras tocas', widget.grabar!, false),
+            if (!_sobra && widget.notas != null) (Icons.sticky_note_2_outlined, _deNotas, widget.notas!, false),
             if (_estrecha) ...[
               if (widget.metronomo != null) (Icons.av_timer, 'Metrónomo', () => _alternarMenu(_Menu.metronomo), false),
               if (widget.afinar != null) (Icons.speed, 'Afinador', widget.afinar!, false),
-              if (widget.grabar != null) (Icons.mic_none, 'Grabar mientras tocas', widget.grabar!, false),
-              if (widget.notas != null) (Icons.sticky_note_2_outlined, _deNotas, widget.notas!, false),
               if (!anotar) (Icons.fullscreen, 'Pantalla completa', () => _pantallaCompleta(true), false),
               (Icons.lock_outline, 'Bloqueo de concierto', () => _bloquear(true), false),
               if (!enLetra) (Icons.grid_view, 'Ver todas las páginas', _verPaginas, false),
@@ -2526,6 +2570,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
               if (!enLetra) (Icons.crop, 'Quitar márgenes', _alternarMargenes, margenes != Margenes.hoja),
               if (anotar) (Icons.touch_app, _textoDedo, _cambiarDedo, false),
             ],
+            if (!enLetra && widget.ponerOrden != null) (Icons.repeat, 'Repeticiones: orden de las páginas…', () => unawaited(_cambiarOrden()), orden.isNotEmpty),
             // También sin estar anotando: para dejar la partitura limpia de una vez.
             if (!anotaciones.vacia) (Icons.delete_sweep_outlined, 'Limpiar anotaciones…', _borrarPagina, false),
             if (!enLetra) (Icons.info_outline, 'Datos del lápiz', _alternarDatos, _verPanel),

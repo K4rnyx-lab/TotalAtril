@@ -182,6 +182,9 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
     Hace falta un sintetizador y un banco de sonidos libre: **uno pequeño dentro de la app y otro grande que se descarga si se quiere**
     (preguntando antes, con su tamaño, y se puede quitar), o uno propio desde un archivo. Comparar licencia y cómo suena, y mandar
     al usuario el mismo MIDI con cada uno para que elija. Aceptado: callar un instrumento o subir solo uno, para tocar esa parte.
+    Mirado el 30/12/2026: `libvlc-all` 3.7.8 (Maven Central, minSdk 17) trae fluidsynth y `pitch-shift`; unos 24 MB comprimidos por ABI. Bancos de los
+    paquetes de Ubuntu: TimGM6mb 6 MB (GPL 2), FluidR3Mono sf3 23 MB, MuseScore General Lite sf3 38 MB, FluidR3 141 MB (los tres MIT, según MuseScore;
+    confirmarlo antes de incluir uno). Muestras A–D enviadas; falta que elija.
     Sin saltarse la protección de DVD o Blu-ray.
 - **Pendiente**: lo que abre el botón de Ayuda (de momento solo avisa), al estilo de TotalTeca; y abajo de Inicio autores, tutorial e idioma.
 - Nombre: «TotalAtril 2027», «Atril Y Kit Digital Del Músico»; bajo el icono de Android, solo «TotalAtril». Para recorrer las carpetas, `Ajustes.carpetas`.
@@ -192,6 +195,9 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
   grabarse tocando; duración del concierto con pausas y reloj.
 - **Tonalidad y propuesta de acordes** (básicos, con séptima, otros del tono; cifrado americano o español), siempre revisable. Sin
   transportar partituras. Falta decidir de dónde salen las notas.
+- **Duración del concierto** (`tiempos.dart`): en la colección, segundos entre piezas, descansos tras una pieza y hora de empezar. Las versiones de una
+  pieza cuentan como una. Reloj mientras se toca, apagado de fábrica, en Toques en concierto → Más opciones.
+- **Repeticiones** (`orden.dart`): el orden de las páginas de cada partitura; el toque, el dedo y el pedal lo siguen (`Visor._paso`, `puesto`).
 - **Copia de seguridad** (`respaldo.dart`, en Ajustes): un `.totalatril` (ZIP corriente) con ajustes.json, notas.json y sus fotos; sin partituras ni
   grabaciones. Antes de recuperar guarda lo que hay (`antes_de_recuperar.totalatril`) y luego la aplicación vuelve a empezar (`arrancar` en main).
 - **Notas al estilo Keep** (`apuntes.dart`, `apuntes_ui.dart`, para la 17): tarjetas de color, texto o lista con casillas, fijadas arriba, buscar, etiquetas,

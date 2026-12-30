@@ -22,6 +22,7 @@ import 'instrumentos.dart';
 import 'mandos.dart';
 import 'nombres.dart';
 import 'numero.dart';
+import 'orden.dart';
 import 'metronomo.dart';
 import 'utiles.dart';
 import 'vista.dart';
@@ -293,6 +294,15 @@ class Ajustes extends ChangeNotifier {
     _pulsos.remove(clave);
     _pulsos[clave] = p;
     if (_pulsos.length > 3000) _pulsos.remove(_pulsos.keys.first);
+    _cambio();
+  }
+
+  /// Las páginas en el orden en que se tocan, si no es el de la partitura.
+  final Map<String, List<int>> _ordenes = {};
+  List<int> ordenDe(Reciente? r) => _ordenes[r?.clave] ?? const [];
+  void ponerOrden(Reciente r, List<int> l) {
+    _ordenes.remove(r.clave);
+    if (l.isNotEmpty) _ordenes[r.clave] = l;
     _cambio();
   }
 
@@ -660,6 +670,11 @@ class Ajustes extends ChangeNotifier {
         if (Pulso.leer(value) case final p?) _pulsos[Reciente.claveDe('$key')] = p;
       }
     }
+    if (j['ordenes'] case final Map<dynamic, dynamic> m) {
+      for (final MapEntry(:key, :value) in m.entries) {
+        if (leerOrden(value) case final l when l.isNotEmpty) _ordenes[Reciente.claveDe('$key')] = l;
+      }
+    }
     if (j['copias'] case final Map<dynamic, dynamic> m) {
       for (final MapEntry(:key, :value) in m.entries) {
         if (Copia.leer(value) case final c?) _copias[Reciente.claveDe('$key')] = c;
@@ -793,6 +808,7 @@ class Ajustes extends ChangeNotifier {
     if (de != a) {
       mover(_vistas);
       mover(_pulsos);
+      mover(_ordenes);
       mover(_copias);
       mover(_fichas);
       mover(_audios);
@@ -902,6 +918,7 @@ class Ajustes extends ChangeNotifier {
       'fondo': _fondo.name,
       'vistas': {for (final MapEntry(:key, :value) in _vistas.entries) key: value.json},
       'musica': _musica.json,
+      if (_ordenes.isNotEmpty) 'ordenes': _ordenes,
       'pulsos': {for (final MapEntry(:key, :value) in _pulsos.entries) key: value.json},
       'copias': {for (final MapEntry(:key, :value) in _copias.entries) key: value.json},
       'favoritas': [for (final r in favoritas) r.json],

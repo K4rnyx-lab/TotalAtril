@@ -676,6 +676,8 @@ class Abridor {
                   final x? => () => abrirColeccion(nav, x, cambiar: true, porElFinal: d < 0 && !alPrincipio),
                   _ => null,
                 },
+        orden: ajustes.ordenDe(r),
+        ponerOrden: r == null ? null : (l) => ajustes.ponerOrden(r, l),
         empezo: () => _empezo,
         quedan: en == null ? null : quedanDe(ajustes, en),
         vista: ajustes.vistaDe(r),
