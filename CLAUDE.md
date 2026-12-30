@@ -218,6 +218,8 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
   y convertirlas a MP3 y demás. Mirado, sin probar: pasarlo todo a MusicXML y dibujarlo con Verovio (LGPL; MusicXML y MEI a SVG y MIDI). MuseScore: XML abierto,
   hace falta un traductor propio. Encore (Passport y GVOX, `.enc`): Enc2MusicXML (GPL 3), sin letra de canciones. Finale (`.musx`, `.mus`): Denigma y musxdom
   (MIT). Sibelius (`.sib`): cifrado y sin lector libre; solo exportado a MusicXML. Antes de prometer nada, probar con archivos suyos (nunca al repositorio).
+- **Preguntado el 30/12/2026**: micrófono o pastilla por cable en el afinador y los decibelios. Hoy usan la entrada que elige Android; solo la grabadora deja
+  escogerla (`atril_grabar_abrir`, `Microfono`). Propuesto, falta su sí: el mismo selector en ambos, nivel de entrada, y ajuste de decibelios por entrada.
 - **Pedido el 30/12/2026: un teclado en pantalla como el de un PC** (Esc, F1-F12, Ctrl, Alt, flechas, Inicio, Fin, Supr…) con lo de Gboard, que es el que usa:
   predicción, corrección, diccionario, emoticonos. Propuesto: aplicación aparte, para todo el aparato, partiendo de HeliBoard (GPL 3, minSdk 21), después de acabar Android. No escribe deslizando el dedo: no hace falta. Falta su sí a que sea aparte.
 - **Pendiente**: lo que abre el botón de Ayuda (de momento solo avisa), al estilo de TotalTeca; y abajo de Inicio autores, tutorial e idioma.
