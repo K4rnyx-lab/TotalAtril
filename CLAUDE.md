@@ -208,6 +208,7 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
     ruedas, de fábrica; B ondas; C casete).
   - **Propuesto, falta su sí**: grabar con acompañamiento (audio o MIDI de fondo con su tono y velocidad, compases de entrada, auriculares para que el micrófono
     recoja solo el instrumento, luego volumen de cada pista, cuadrar en milisegundos y guardar solo la toma, la mezcla o las dos).
+    Pide (30/12/2026) dos volúmenes separados: el de grabación y el de lo que oye. Tiene auriculares de cable y Bluetooth. Propuesto: oírse a uno mismo, solo con cable.
 - **Pedido el 30/12/2026: abrir partituras de otros programas**, sin editarlas: verlas, imprimirlas, sacarlas en PDF o imagen, oírlas, guardarlas en MIDI
   y convertirlas a MP3 y demás. Mirado, sin probar: pasarlo todo a MusicXML y dibujarlo con Verovio (LGPL; MusicXML y MEI a SVG y MIDI). MuseScore: XML abierto,
   hace falta un traductor propio. Encore (Passport y GVOX, `.enc`): Enc2MusicXML (GPL 3), sin letra de canciones. Finale (`.musx`, `.mus`): Denigma y musxdom
