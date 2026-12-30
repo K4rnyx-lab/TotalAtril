@@ -203,6 +203,12 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
     propio (`herramientas/cabeceras.py`; pasarlo al crear archivos) y procedencia en la app y en el manifiesto. Ponerlo también en «Acerca de». Va a unas 16 veces el tiempo real en el ordenador; medirlo en la P605.
     Las pautas de 6 líneas de las Notas, confirmadas.
     Sin saltarse la protección de DVD o Blu-ray.
+    El diseño es nuestro, pero deben estar **todas las funciones de VLC** (30/12/2026): lo principal a la vista y el resto en «Más», por grupos (sonido,
+    reproducción, vídeo, archivo y red). Capturas enviadas para elegir: A aparato con ruedas, B ondas, C casete.
+- **Pedido el 30/12/2026: abrir partituras de otros programas**, sin editarlas: verlas, imprimirlas, sacarlas en PDF o imagen, oírlas, guardarlas en MIDI
+  y convertirlas a MP3 y demás. Mirado, sin probar: pasarlo todo a MusicXML y dibujarlo con Verovio (LGPL; MusicXML y MEI a SVG y MIDI). MuseScore: XML abierto,
+  hace falta un traductor propio. Encore (Passport y GVOX, `.enc`): Enc2MusicXML (GPL 3), sin letra de canciones. Finale (`.musx`, `.mus`): Denigma y musxdom
+  (MIT). Sibelius (`.sib`): cifrado y sin lector libre; solo exportado a MusicXML. Antes de prometer nada, probar con archivos suyos (nunca al repositorio).
 - **Pendiente**: lo que abre el botón de Ayuda (de momento solo avisa), al estilo de TotalTeca; y abajo de Inicio autores, tutorial e idioma.
 - Nombre: «TotalAtril 2027», «Atril Y Kit Digital Del Músico»; bajo el icono de Android, solo «TotalAtril». Para recorrer las carpetas, `Ajustes.carpetas`.
 - Lo que responde a cada lista de pruebas se apunta en `herramientas/listas/prueba-N-respuestas.md`.
