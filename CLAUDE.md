@@ -229,7 +229,8 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
   oscuro, letra del sistema, números arriba, símbolos en las esquinas, cuadraditos a la izquierda que abren las herramientas en el sitio de las teclas, y las
   sugerencias siempre a la vista. También símbolos, más símbolos, números, y temas claro, oscuro, negro, de color y según el sistema. Las teclas de PC, escondidas
   hasta tocar «PC» (tumbado, la fila de números deja su sitio a Esc-F12). La predicción de HeliBoard le acierta bien. Repositorio propio (GPL 3).
-  Nombre: el usuario propone TotalKey (falta confirmarlo). Su letra de Android es la «Cool jazz» de Samsung: usar la del sistema, no copiarla.
+  **Hecho el 30/12/2026: TotalKey 0.1.0** (nombre y dibujos aprobados; pidió hacerlo antes que el MIDI). Repositorio propio K4rnyx-lab/TotalKey; prueba 1 entregada.
+  Hasta que se escribe, arriba hay iconos (Ajustes, Portapapeles, Dictar), como en Gboard. Su letra de Android es la «Cool jazz» de Samsung: usar la del sistema, no copiarla.
   Faltan: visto bueno a los últimos dibujos y si va antes o después de acabar Android.
 - **Pendiente**: lo que abre el botón de Ayuda (de momento solo avisa), al estilo de TotalTeca; y abajo de Inicio autores, tutorial e idioma.
 - Nombre: «TotalAtril 2027», «Atril Y Kit Digital Del Músico»; bajo el icono de Android, solo «TotalAtril». Para recorrer las carpetas, `Ajustes.carpetas`.
