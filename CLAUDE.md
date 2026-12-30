@@ -184,7 +184,8 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
     al usuario el mismo MIDI con cada uno para que elija. Aceptado: callar un instrumento o subir solo uno, para tocar esa parte.
     Mirado el 30/12/2026: `libvlc-all` 3.7.8 (Maven Central, minSdk 17) trae fluidsynth y `pitch-shift`; unos 24 MB comprimidos por ABI. Bancos de los
     paquetes de Ubuntu: TimGM6mb 6 MB (GPL 2), FluidR3Mono sf3 23 MB, MuseScore General Lite sf3 38 MB, FluidR3 141 MB (los tres MIT, según MuseScore;
-    confirmarlo antes de incluir uno). Muestras A–D enviadas; falta que elija.
+    confirmarlo antes de incluir uno). Oídas las muestras (30/12/2026), duda entre MuseScore Lite y FluidR3 completo:
+    propuesto dentro el de 23 MB y los otros dos para descargar. Las pautas de 6 líneas de las Notas, confirmadas.
     Sin saltarse la protección de DVD o Blu-ray.
 - **Pendiente**: lo que abre el botón de Ayuda (de momento solo avisa), al estilo de TotalTeca; y abajo de Inicio autores, tutorial e idioma.
 - Nombre: «TotalAtril 2027», «Atril Y Kit Digital Del Músico»; bajo el icono de Android, solo «TotalAtril». Para recorrer las carpetas, `Ajustes.carpetas`.
