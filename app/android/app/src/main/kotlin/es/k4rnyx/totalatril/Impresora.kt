@@ -47,8 +47,7 @@ class Impresora(private val actividad: Activity, private val canal: MethodChanne
                 atributos.setDuplexMode(
                     when {
                         llamada.argument<Boolean>("doble") != true -> PrintAttributes.DUPLEX_MODE_NONE
-                        // Las tumbadas se pasan como un calendario.
-                        ancho > alto -> PrintAttributes.DUPLEX_MODE_SHORT_EDGE
+                        llamada.argument<Boolean>("corto") == true -> PrintAttributes.DUPLEX_MODE_SHORT_EDGE
                         else -> PrintAttributes.DUPLEX_MODE_LONG_EDGE
                     },
                 )

@@ -13,6 +13,7 @@ import 'fondos.dart';
 import 'archivos.dart';
 import 'busqueda.dart';
 import 'columnas.dart';
+import 'ipp.dart' show Impresora;
 import 'escaner.dart' show ComoEscanear, Escaner;
 import 'esfera.dart';
 import 'limpiar.dart' show ComoFoto;
@@ -359,6 +360,22 @@ class Ajustes extends ChangeNotifier {
     _cambio();
   }
 
+  /// La elegida para imprimir sin pasar por la ventana del sistema.
+  Impresora? _impresora;
+  Impresora? get impresora => _impresora;
+  set impresora(Impresora? e) {
+    _impresora = e;
+    _cambio();
+  }
+
+  /// Prefiere la ventana de imprimir del sistema.
+  bool _imprimeSistema = false;
+  bool get imprimeSistema => _imprimeSistema;
+  set imprimeSistema(bool v) {
+    _imprimeSistema = v;
+    _cambio();
+  }
+
   ComoEscanear _comoEscanear = const ComoEscanear();
   ComoEscanear get comoEscanear => _comoEscanear;
   set comoEscanear(ComoEscanear c) {
@@ -639,6 +656,8 @@ class Ajustes extends ChangeNotifier {
     _concierto = OpcionesConcierto.leer(j['concierto']);
     _impresion = Impresion.leer(j['impresion']);
     _escaner = Escaner.leer(j['escaner']);
+    _impresora = Impresora.leer(j['impresora']);
+    _imprimeSistema = j['imprimeSistema'] == true;
     _comoEscanear = ComoEscanear.leer(j['comoEscanear']);
     _comoFoto = ComoFoto.leer(j['comoFoto']);
     _escaneadas = Ubicacion.leer(j['escaneadas']);
@@ -896,6 +915,8 @@ class Ajustes extends ChangeNotifier {
       'concierto': _concierto.json,
       'impresion': _impresion.json,
       if (_escaner case final e?) 'escaner': e.json,
+      if (_impresora case final e?) 'impresora': e.json,
+      if (_imprimeSistema) 'imprimeSistema': true,
       'comoEscanear': _comoEscanear.json,
       'comoFoto': _comoFoto.json,
       if (_escaneadas case final u?) 'escaneadas': u.json,

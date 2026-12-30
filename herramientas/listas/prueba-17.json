@@ -81,6 +81,18 @@
    ["En **Ajustes**, busca «Copia de seguridad» y toca **Guardar**. Guárdala en el móvil o en Drive.", "Dice cuántas colecciones, fichas y notas lleva."],
    ["Crea una nota de prueba. Vuelve a Ajustes, toca **Recuperar** y elige la copia.", "Pregunta antes. Después, la nota de prueba ya no está y lo demás sí."],
    ["Toca otra vez **Recuperar** y elige **Volver a como estaba antes de recuperar**.", "La nota de prueba vuelve."]
+  ]},
+  {"titulo": "Imprimir derecho a la impresora", "pruebas": [
+   ["Con la impresora encendida y en la misma wifi que el móvil, abre una partitura y toca **Imprimir**. Espera unos segundos.", "Arriba sale sola tu impresora y pone «Lista para imprimir». No has tenido que escribir ninguna dirección. Si pone otra cosa, cópiame el texto."],
+   ["Pon **Páginas**: solo la que estabas viendo, y toca **Imprimir 1 hoja**.", "Va diciendo «Preparando», «Mandando» e «Imprimiendo», y sale la hoja sin que se abra la ventana de Android. Las líneas de los pentagramas salen finas y limpias."],
+   ["Imprime la misma página con **2 copias** y en **Blanco y negro**.", "Salen dos hojas, en blanco y negro."],
+   ["Con una partitura de dos páginas o más, en **Hojas** elige **Dos caras, automática**.", "Sale una hoja impresa por los dos lados. Se pasa como un libro y las dos caras están derechas."],
+   ["Pon **Orientación** tumbada, **En cada cara** dos páginas y **Hojas** en **Dos caras, borde corto**. Hacen falta tres páginas o más.", "La hoja sale tumbada y, al girarla por el lado corto, la otra cara está derecha."],
+   ["Saca el papel de la bandeja e imprime una hoja. Después, vuelve a ponerlo.", "Dice que no tiene papel y que está esperando. Al ponerlo, sale la hoja."],
+   ["Imprime varias hojas y toca **Parar** enseguida.", "Deja de imprimir. Alguna hoja que ya estuviera en marcha puede salir."],
+   ["Apaga la impresora, sal de Imprimir y vuelve a entrar.", "Dice que no contesta. Al encenderla, tócala en la lista y vuelve a estar lista."],
+   ["Toca la impresora y elige **Conectar una que no sale…**. Prueba **Escribirla** con la dirección que sale en la pantalla de la impresora.", "La encuentra igual que antes."],
+   ["Solo si quieres: activa Wi-Fi Direct en la impresora. En **Conectar una que no sale…**, toca **Ver redes**, elige la que empieza por DIRECT y vuelve a la aplicación.", "La encuentra sin pasar por el router e imprime. Después, vuelve a tu wifi de siempre."]
   ]}
  ],
  "final": [

@@ -13,8 +13,11 @@ import 'colecciones.dart' show pedirTexto;
 import 'dibujo.dart';
 import 'documento.dart';
 import 'hojas.dart';
+import 'ipp.dart';
+import 'elegir_impresora.dart';
 import 'movible.dart';
 import 'notas_pdf.dart';
+import 'raster.dart';
 
 /// Lo que se imprime. [pdf] lo da con las hojas y los márgenes originales, con o sin lo anotado.
 class ParaImprimir {
@@ -34,7 +37,8 @@ enum _Cuales { todas, esta, algunas }
 
 /// Vista previa y opciones para imprimir o guardar en PDF, todo a la vista.
 class PantallaImprimir extends StatefulWidget {
-  const PantallaImprimir({super.key, required this.que, required this.archivos, required this.ajustes});
+  const PantallaImprimir({super.key, required this.que, required this.archivos, required this.ajustes, this.buscador = BuscadorImpresoras.new});
+  final BuscadorImpresoras Function() buscador;
   final ParaImprimir que;
   final Archivos archivos;
   final Ajustes ajustes;
@@ -63,6 +67,15 @@ class PantallaImprimirState extends State<PantallaImprimir> {
   int _hechos = 0;
   final _fotos = <(bool, int), Future<ui.Image>>{};
   late final _hojas = PageController();
+  late final _impresora = LaImpresora(widget.ajustes, widget.buscador);
+  int _copias = 1;
+
+  /// Lo que se le está mandando a la impresora, y por dónde va.
+  ConexionImpresora? _mandando;
+  bool _parado = false;
+  Future<void>? _parando;
+  String _fase = '';
+  double? _avance;
 
   bool get _conNotas => _que.hayNotas && _o.notas;
   Documento? get _doc => _docs[_conNotas];
@@ -71,10 +84,15 @@ class PantallaImprimirState extends State<PantallaImprimir> {
   void initState() {
     super.initState();
     unawaited(_abrir());
+    if (widget.archivos.puedeImprimir && !_o.aPdf) _impresora.empezar();
   }
 
   @override
   void dispose() {
+    // Lo que ya le ha llegado, sale: solo se deja de preguntar.
+    _parado = true;
+    _mandando?.cerrar();
+    _impresora.dispose();
     _hojas.dispose();
     for (final d in _docs.values) {
       d.cerrar();
@@ -120,6 +138,7 @@ class PantallaImprimirState extends State<PantallaImprimir> {
     setState(() => _o = o);
     widget.ajustes.impresion = widget.archivos.puedeImprimir ? o : o.con(aPdf: widget.ajustes.impresion.aPdf);
     unawaited(_abrir());
+    if (!o.aPdf) _impresora.empezar();
   }
 
   Future<ui.Image> _foto(int p) => _fotos[(_conNotas, p)] ??= () {
@@ -172,14 +191,96 @@ class PantallaImprimirState extends State<PantallaImprimir> {
 
   Future<bool> _mandar(Documento d, List<Cara> Function(List<Cara>) tanda) async {
     final caras = tanda(_caras(d)), ruta = await _componer(caras);
+    if (_impresora.directa) return _directa(ruta, caras);
     return widget.archivos.imprimir(
       Trabajo(ruta, _que.nombre,
-          caras: caras.length, papel: _o.papel.name, hoja: caras.first.hoja, color: _o.color, doble: _o.caras == Caras.automatica),
+          caras: caras.length, papel: _o.papel.name, hoja: caras.first.hoja, color: _o.color, doble: _o.caras.sola, corto: _o.caras.porElCorto(caras.first.hoja)),
       (papel) async {
         final l = tanda(_caras(d, papel: papel));
         return (await _componer(l), l.length);
       },
     );
+  }
+
+  void _va(String fase, [double? avance]) {
+    if (!mounted || _parado) return;
+    setState(() {
+      _fase = fase;
+      _avance = avance;
+    });
+  }
+
+  /// Derecho a la impresora de la red. false si se ha parado.
+  Future<bool> _directa(String ruta, List<Cara> caras) async {
+    final papel = _o.papel, doble = _o.caras.sola && caras.length > 1, corto = _o.caras.porElCorto(caras.first.hoja), copias = _copias;
+    _parado = false;
+    _parando = null;
+    ScaffoldMessenger.of(context).clearSnackBars();
+    _va('Hablando con la impresora…');
+    try {
+      final (i, s) = await _impresora.ahora();
+      final f = s.formato!;
+      if (!s.conPapel(papel.medida)) throw FalloImpresora('${i.nombre} no puede con papel ${papel.nombre}. Elige otro.');
+      if (doble && !s.dobleCara) throw FalloImpresora('${i.nombre} no imprime sola por las dos caras. En «Hojas», elige a mano.');
+      final color = _o.color && s.color;
+      var archivo = File(ruta);
+      if (f != FormatoImpresion.pdf) {
+        final d = await Documento.abrir([ruta]);
+        archivo = File('$ruta.hojas');
+        try {
+          await escribirRaster(
+              d,
+              archivo.path,
+              ComoRaster(f, s.ppp, papel.puntos,
+                  color: color && s.puedeRgb || !s.puedeGris, doble: doble, corto: corto, detras: s.detras, medida: papel.medida),
+              gris: !color,
+              va: (p) => _va('Preparando ${p + 1} de ${caras.length}…', p / caras.length),
+              parar: () => _parado);
+        } finally {
+          d.cerrar();
+        }
+      }
+      // Si no sabe repetir, se le manda las veces que haga falta.
+      final deUna = s.copias >= copias;
+      var visto = true;
+      for (var k = 0; k < (deUna ? 1 : copias); k++) {
+        final c = _mandando = ConexionImpresora(i);
+        try {
+          await c.mandar(s, PedidoImpresion(_que.nombre, papel.medida, color: color, doble: doble, corto: corto, copias: deUna ? copias : 1), f,
+              archivo, va: (x) => _va('Mandando…', x));
+          visto = await c.seguir(_va);
+        } finally {
+          _mandando = null;
+          // Que le dé tiempo a llegar a la orden de parar.
+          await _parando;
+          c.cerrar();
+        }
+        if (_parado) throw ImpresionParada();
+      }
+      _aviso(visto ? 'Impreso en ${i.nombre}' : 'Mandado a ${i.nombre}');
+      return true;
+    } on ImpresionParada {
+      _aviso('Se ha parado la impresión. Lo que ya estaba en marcha puede salir.');
+      return false;
+    } finally {
+      if (mounted) setState(() => _fase = '');
+    }
+  }
+
+  void _parar() {
+    setState(() {
+      _parado = true;
+      _fase = 'Parando…';
+      _avance = null;
+    });
+    _parando = _mandando?.parar();
+  }
+
+  Future<void> _elegirCopias(int n) async {
+    if (n > 0) return setState(() => _copias = n);
+    final x = await pedirTexto(context, 'Cuántas copias', inicial: '$_copias', ayuda: 'De 1 a 99');
+    final c = int.tryParse((x ?? '').trim());
+    if (c != null && mounted) setState(() => _copias = c.clamp(1, 99));
   }
 
   Future<void> _imprimir() => _hacer('No se ha podido imprimir', (d) async {
@@ -294,7 +395,27 @@ class PantallaImprimirState extends State<PantallaImprimir> {
             ButtonSegment(value: true, icon: Dibujo('closed_book', tamano: 20), label: Text('PDF')),
           ],
           selected: {o.aPdf},
-          onSelectionChanged: (s) => _poner(_o.con(aPdf: s.first)),
+          onSelectionChanged: _fase.isEmpty ? (s) => _poner(_o.con(aPdf: s.first)) : null,
+        ),
+      if (imprime)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Row(children: [
+            Expanded(flex: 5, child: CampoImpresora(_impresora, apagado: o.aPdf || _ocupado)),
+            const SizedBox(width: 6),
+            Expanded(
+              flex: 2,
+              child: ListenableBuilder(
+                listenable: _impresora,
+                // La ventana del sistema tiene las suyas.
+                builder: (_, _) {
+                  final si = !o.aPdf && _impresora.directa;
+                  return Campo<int>('Copias', si ? '$_copias' : '–', [for (final n in const [1, 2, 3, 4, 5, 6, 8, 10]) (n, '$n', ''), (0, 'Otra cantidad…', '')], _copias,
+                      si ? _elegirCopias : null);
+                },
+              ),
+            ),
+          ]),
         ),
       fila(
         _campo('Páginas', switch (_cuales) {
@@ -340,7 +461,17 @@ class PantallaImprimirState extends State<PantallaImprimir> {
       ),
       const SizedBox(height: 8),
       Row(children: [
-        if (!o.aPdf)
+        if (_fase.isNotEmpty) ...[
+          Expanded(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              FittedBox(fit: BoxFit.scaleDown, child: Text(_fase, maxLines: 1)),
+              const SizedBox(height: 6),
+              LinearProgressIndicator(value: _avance),
+            ]),
+          ),
+          const SizedBox(width: 10),
+          OutlinedButton.icon(onPressed: _parado ? null : _parar, icon: const Icon(Icons.stop), label: const Text('Parar')),
+        ] else if (!o.aPdf)
           Expanded(
             child: FilledButton.icon(
                 onPressed: caras.isEmpty || _ocupado ? null : _imprimir,

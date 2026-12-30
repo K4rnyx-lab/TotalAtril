@@ -12,6 +12,7 @@ import 'package:totalatril/archivos.dart';
 import 'package:totalatril/documento.dart';
 import 'package:totalatril/hojas.dart';
 import 'package:totalatril/imprimir.dart';
+import 'package:totalatril/ipp.dart';
 import 'package:totalatril/notas_pdf.dart';
 import 'package:totalatril/trazos.dart';
 
@@ -204,6 +205,7 @@ void main() {
                 home: PantallaImprimir(
                     que: ParaImprimir('Estudio de ejemplo', (x) async => x ? conNotas : ejemplo, hayNotas: true, pagina: 1, originales: {ejemplo}),
                     archivos: f,
+                    buscador: () => SinNinguna(),
                     ajustes: a))));
         await pasa(t, 12);
         expect(malCortados(t), isEmpty);
@@ -266,6 +268,11 @@ void main() {
       });
     }
   });
+}
+
+class SinNinguna extends BuscadorImpresoras {
+  @override
+  Future<void> buscar({String? direccion, Duration espera = Duration.zero}) async {}
 }
 
 class Falsa extends ArchivosDisco {

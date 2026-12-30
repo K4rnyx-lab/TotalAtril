@@ -30,11 +30,11 @@ bool esLetra(String nombre) => extensionesLetra.contains(_extension(nombre));
 
 /// Unas hojas listas para la impresora. [hoja], en puntos y ya de pie o tumbada; [papel], el nombre de [TipoPapel].
 class Trabajo {
-  const Trabajo(this.ruta, this.nombre, {required this.caras, required this.papel, required this.hoja, this.color = true, this.doble = false});
+  const Trabajo(this.ruta, this.nombre, {required this.caras, required this.papel, required this.hoja, this.color = true, this.doble = false, this.corto = false});
   final String ruta, nombre, papel;
   final int caras;
   final Size hoja;
-  final bool color, doble;
+  final bool color, doble, corto;
 }
 
 /// Acceso a los archivos del aparato. Nunca escribe en los originales.
@@ -199,6 +199,7 @@ class ArchivosAndroid extends Archivos {
             'alto': t.hoja.height,
             'color': t.color,
             'doble': t.doble,
+            'corto': t.corto,
           }) ??
           false;
     } finally {

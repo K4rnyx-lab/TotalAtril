@@ -9,6 +9,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private lateinit var archivos: Archivos
     private lateinit var audio: Audio
+    private lateinit var redes: Redes
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -21,12 +22,16 @@ class MainActivity : FlutterActivity() {
         val imprimir = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "totalatril/imprimir")
         val impresora = Impresora(this, imprimir)
         imprimir.setMethodCallHandler { llamada, resultado -> impresora.manejar(llamada, resultado) }
+        redes = Redes(this)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "totalatril/red")
+            .setMethodCallHandler { llamada, resultado -> redes.manejar(llamada, resultado) }
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         super.cleanUpFlutterEngine(flutterEngine)
         archivos.cerrar()
         audio.cerrar()
+        redes.cerrar()
     }
 
     @Deprecated("Deprecated in Java")

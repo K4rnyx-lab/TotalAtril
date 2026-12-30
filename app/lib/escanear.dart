@@ -13,6 +13,7 @@ import 'campo.dart';
 import 'colecciones.dart' show pedirTexto;
 import 'dibujo.dart';
 import 'escaner.dart';
+import 'red.dart';
 import 'esquinas.dart';
 import 'limpiar.dart';
 import 'movible.dart';
@@ -68,6 +69,7 @@ class PantallaEscanearState extends State<PantallaEscanear> {
   void dispose() {
     _turno++;
     _busca?.cerrar();
+    unawaited(const RedPropia().porLaWifi(false));
     unawaited(_conexion?.cancelar());
     _paginas.dispose();
     _taller?.apuntar();
@@ -199,6 +201,7 @@ class PantallaEscanearState extends State<PantallaEscanear> {
     });
     setState(() => _mirando = true);
     try {
+      await const RedPropia().porLaWifi(true);
       await b.buscar(direccion: direccion, espera: Duration(seconds: direccion == null ? 7 : 4));
       if (mounted && b == _busca && direccion != null && b.encontrados.value.isEmpty) {
         _aviso('En $direccion no contesta ningún escáner.');

@@ -138,6 +138,11 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
 - **Imprimir** (`imprimir.dart`): `hojas.dart` reparte las páginas en las caras, `hojas_pdf.dart` compone el PDF con PDFium (sin
   pasarlo a imagen) y `Impresora.kt` lo da a Android, que elige impresora y copias. Siempre con los márgenes originales: los ajustados
   son solo para la pantalla.
+  Derecho a la impresora, sin la ventana de Android y para cualquier marca: `ipp.dart` la busca (mDNS, por su UUID aunque cambie de IP), le
+  pregunta qué sabe hacer, manda y sigue el trabajo; `raster.dart` dibuja las hojas (PWG o URF) si no entiende el PDF; `elegir_impresora.dart`
+  es el recuadro y la ayuda para conectar (misma red, Wi-Fi Direct, IP, complementos de Android). `Redes.kt` habla por la wifi aunque no
+  tenga internet. `red.dart` es lo común con los escáneres. Probado con `ippeveprinter` de CUPS y una de mentira (`impresora_test.dart`);
+  con impresoras de verdad, sin confirmar. Bluetooth y USB, solo con el complemento de la marca. NFC, sin hacer: la Brother no lo tiene.
 - **Cambiar nombres** (`renombrar.dart`): uno suelto o los de una colección, numerados. Cambia solo el nombre; `Ajustes.renombrado` e
   `Indice.renombrado` lo ponen al día en todo lo apuntado. Una lista nueva que guarde direcciones de archivos debe añadirse ahí.
 - **Escanear** (`escanear.dart`): `escaner.dart` habla eSCL (AirPrint, Mopria) y WSD (Windows), sin nada de la marca, y
@@ -190,7 +195,10 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
     **Lo principal del reproductor** (30/12/2026): cambiar tono y velocidad por separado en **audio real** (MP3 y demás), no solo en MIDI. Hacerlo
     primero y con buena calidad; comparar el filtro de VLC con un motor propio de licencia compatible y enviarle muestras.
     Muestras a ciegas enviadas el 30/12/2026 (Brahms, dominio público), en cada archivo por este orden: 1.ª VLC (`scaletempo`, `scaletempo_pitch`),
-    2.ª SoundTouch (LGPL), 3.ª Signalsmith Stretch (MIT). Falta que elija. Las pautas de 6 líneas de las Notas, confirmadas.
+    2.ª SoundTouch (LGPL), 3.ª Signalsmith Stretch (MIT).
+    Al 50 % se notaban peores; se mandó además Rubber Band R3 (GPL 2 o posterior) y **eligió ese** (30/12/2026): suena mejor en todo el trozo. Obliga a
+    que TotalAtril sea GPL (o a pagar licencia): falta que el usuario lo acepte. Va a unas 16 veces el tiempo real en el ordenador; medirlo en la P605.
+    Las pautas de 6 líneas de las Notas, confirmadas.
     Sin saltarse la protección de DVD o Blu-ray.
 - **Pendiente**: lo que abre el botón de Ayuda (de momento solo avisa), al estilo de TotalTeca; y abajo de Inicio autores, tutorial e idioma.
 - Nombre: «TotalAtril 2027», «Atril Y Kit Digital Del Músico»; bajo el icono de Android, solo «TotalAtril». Para recorrer las carpetas, `Ajustes.carpetas`.

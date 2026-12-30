@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Solo para escanear: hablar con la impresora de la red. La aplicación no manda nada a internet. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Para saber si hay wifi al buscar impresoras y escáneres, y hablarles por ella aunque no tenga internet. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Para el afinador, el medidor de decibelios y la grabadora. Se pide al usarlos; solo guarda sonido la grabadora. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Para seguir grabando con la pantalla apagada o en otra aplicación. -->

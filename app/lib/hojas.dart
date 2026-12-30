@@ -6,18 +6,21 @@ const puntosPorMm = 72 / 25.4;
 
 /// Los papeles que se ofrecen, en milímetros. La impresora dice luego cuáles tiene, y si se elige otro se vuelve a componer.
 enum TipoPapel {
-  original('Como el original', 0, 0),
-  a4('A4', 210, 297),
-  a3('A3', 297, 420),
-  a5('A5', 148, 210),
-  a6('A6', 105, 148),
-  b5('B5', 182, 257),
-  carta('Carta', 215.9, 279.4),
-  legal('Legal', 215.9, 355.6),
-  folio('Folio', 215.9, 330.2);
+  original('Como el original', 0, 0, ''),
+  a4('A4', 210, 297, 'iso_a4_210x297mm'),
+  a3('A3', 297, 420, 'iso_a3_297x420mm'),
+  a5('A5', 148, 210, 'iso_a5_148x210mm'),
+  a6('A6', 105, 148, 'iso_a6_105x148mm'),
+  b5('B5', 182, 257, 'jis_b5_182x257mm'),
+  carta('Carta', 215.9, 279.4, 'na_letter_8.5x11in'),
+  legal('Legal', 215.9, 355.6, 'na_legal_8.5x14in'),
+  folio('Folio', 215.9, 330.2, 'na_foolscap_8.5x13in');
 
-  const TipoPapel(this.nombre, this.ancho, this.alto);
+  const TipoPapel(this.nombre, this.ancho, this.alto, this.medida);
   final String nombre;
+
+  /// Como lo llaman las impresoras de red.
+  final String medida;
   final double ancho, alto;
   Size get puntos => Size(ancho * puntosPorMm, alto * puntosPorMm);
 }
@@ -52,11 +55,19 @@ enum PorCara {
 
 enum Caras {
   una('Una cara', ''),
-  automatica('Dos caras, automática', 'La impresora da la vuelta a la hoja'),
+  automatica('Dos caras, automática', 'Se pasa como un libro, de pie o tumbada'),
+  largo('Dos caras, borde largo', 'La impresora la gira por el lado largo'),
+  corto('Dos caras, borde corto', 'La impresora la gira por el lado corto'),
   mano('Dos caras, a mano', 'Te aviso de cuándo darle la vuelta');
 
   const Caras(this.nombre, this.ayuda);
   final String nombre, ayuda;
+
+  /// Lo hace la impresora.
+  bool get sola => this == automatica || this == largo || this == corto;
+
+  /// Por qué lado gira: una hoja tumbada se pasa como un libro por el corto.
+  bool porElCorto(Size hoja) => this == corto || this == automatica && hoja.width > hoja.height;
 }
 
 /// Cómo se imprime. Es lo último que se eligió, sea cual sea la partitura.
