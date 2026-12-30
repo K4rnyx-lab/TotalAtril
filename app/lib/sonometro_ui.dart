@@ -20,6 +20,12 @@ class _DecibeliosState extends State<_Decibelios> with _Escucha {
   final _historia = <double>[];
   int _pasos = 0;
 
+  @override
+  Ajustes get susAjustes => widget.ajustes;
+  @override
+  String? get entrada => widget.ajustes.musica.entradaDb;
+  double get _correccion => widget.ajustes.musica.correcciones[EntradaViva.usando.value] ?? 0;
+
   /// Lo que se escribe en grande cambia despacio, para poder leerlo.
   double _enGrande = 0;
 
@@ -28,7 +34,7 @@ class _DecibeliosState extends State<_Decibelios> with _Escucha {
 
   @override
   void empieza(int hz) {
-    _s = Sonometro(hz)..correccion = widget.ajustes.musica.correccionDb;
+    _s = Sonometro(hz)..correccion = _correccion;
     _historia.clear();
   }
 
@@ -36,7 +42,7 @@ class _DecibeliosState extends State<_Decibelios> with _Escucha {
   void mirar(int nuevas) {
     final s = _s!..oir(Sonido.actual.oido(math.min(nuevas, 32768)).$2);
     // Al cambiar la corrección, lo ya medido sube o baja con ella.
-    final d = widget.ajustes.musica.correccionDb - s.correccion;
+    final d = _correccion - s.correccion;
     if (d != 0) {
       s.correccion += d;
       for (var i = 0; i < _historia.length; i++) {
@@ -184,7 +190,11 @@ class _DecibeliosState extends State<_Decibelios> with _Escucha {
             ),
             FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text('Medida orientativa. Se corrige en Opciones, arriba.', style: Theme.of(context).textTheme.bodySmall)),
+                child: Text(
+                    EntradaViva.usando.value.isEmpty || EntradaViva.usando.value == 'El de este aparato'
+                        ? 'Medida orientativa. Se corrige en Opciones, arriba.'
+                        : 'Orientativa. Con una pinza o una pastilla no son decibelios reales.',
+                    style: Theme.of(context).textTheme.bodySmall)),
           ]),
         );
       },

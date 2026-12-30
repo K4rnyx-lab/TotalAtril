@@ -48,7 +48,7 @@ class Audio(private val actividad: Activity) {
         return sonido.getDevices(AudioManager.GET_DEVICES_INPUTS).mapNotNull { d ->
             val n = when (d.type) {
                 AudioDeviceInfo.TYPE_BUILTIN_MIC -> "El de este aparato"
-                AudioDeviceInfo.TYPE_WIRED_HEADSET -> "Auriculares con cable"
+                AudioDeviceInfo.TYPE_WIRED_HEADSET -> "Toma de auriculares"
                 AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_ACCESSORY, AudioDeviceInfo.TYPE_USB_HEADSET -> "USB: ${d.productName}"
                 AudioDeviceInfo.TYPE_LINE_ANALOG, AudioDeviceInfo.TYPE_LINE_DIGITAL -> "Entrada de línea"
                 else -> return@mapNotNull null

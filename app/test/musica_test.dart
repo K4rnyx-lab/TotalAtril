@@ -14,6 +14,8 @@ import 'package:pdfrx/pdfrx.dart';
 import 'package:totalatril/afinacion.dart';
 import 'package:totalatril/ajustes.dart';
 import 'package:totalatril/esfera.dart';
+import 'package:totalatril/grabacion.dart' show Microfono;
+import 'package:totalatril/musica.dart' show EntradaViva;
 import 'package:totalatril/metronomo.dart';
 import 'package:totalatril/sonido.dart';
 import 'package:totalatril/visor.dart';
@@ -55,7 +57,14 @@ class SonidoFalso extends Sonido {
   }
 
   @override
-  Future<int?> escuchar() async {
+  Future<List<Microfono>> microfonos() async => hay;
+  List<Microfono> hay = const [];
+  int por = -1;
+  bool manda = true;
+  @override
+  Future<int?> escuchar([int microfono = -1]) async {
+    por = microfono;
+    manda = true;
     oye = permiso;
     return permiso ? 44100 : null;
   }
@@ -64,7 +73,7 @@ class SonidoFalso extends Sonido {
   void noEscuchar() => oye = false;
   @override
   (int, Float32List) oido(int n) {
-    if (n == 1) van += 4410;
+    if (n == 1 && manda) van += 4410;
     return (van, Float32List.fromList([for (var i = 0; i < n; i++) pico * math.sin(2 * math.pi * tono * i / 44100)]));
   }
 }
@@ -461,7 +470,7 @@ void main() {
       await tocar(find.byTooltip('Opciones'));
       await esperar(t);
       await t.tap(find.byType(Slider));
-      a.musica.correccionDb = 5;
+      a.musica.correcciones[''] = 5;
       a.musicaCambiada();
       await esperar(t);
       await t.tap(find.text('Cerrar'));
@@ -500,6 +509,100 @@ void main() {
         await esperar(t);
         await foto(t, 'c$i-e-$n');
         await t.tap(find.byTooltip('Salir de pantalla completa'));
+        await esperar(t);
+      }
+    });
+  }
+
+  test('entrada: lo de cada micrófono se guarda, y lo de antes se conserva', () {
+    final m = AjustesMusica.leer({'correccionDb': 4, 'entradaDb': 3});
+    expect([m.correcciones, m.entradaDb, m.entradaAfinador], [{'': 4.0}, null, null]);
+    m
+      ..entradaAfinador = 'USB: Pinza'
+      ..subidas['USB: Pinza'] = 90
+      ..correcciones['USB: Zoom'] = -3;
+    final n = AjustesMusica.leer(m.json);
+    expect([n.entradaAfinador, n.subidas, n.correcciones], ['USB: Pinza', {'USB: Pinza': 40.0}, {'': 4.0, 'USB: Zoom': -3.0}]);
+  });
+
+  testWidgets('entrada: se elige, se enchufa y se desenchufa', (t) async {
+    final a = Ajustes();
+    s.hay = const [Microfono(7, 'El de este aparato'), Microfono(9, 'USB: Pinza')];
+    await poner(t, Falsos(), a, const Size(411, 870));
+    await aMusica(t);
+    await esperar(t);
+    await t.tap(find.byTooltip('Afinador'));
+    await esperar(t);
+    expect((s.oye, s.por), (true, -1));
+    await t.tap(find.byTooltip('Micrófono, pinza o pastilla'));
+    await esperar(t);
+    s.pico = 0.002;
+    await t.tap(find.text('USB: Pinza'));
+    await esperar(t);
+    expect((s.oye, s.por, EntradaViva.usando.value), (true, 9, 'USB: Pinza'));
+    double nivel() => t.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).value!;
+    await t.pump(const Duration(milliseconds: 100));
+    final bajo = nivel();
+    await t.tap(find.byType(Slider)); // al medio: 20 dB
+    await t.pump(const Duration(milliseconds: 100));
+    expect(a.musica.subidas, {'USB: Pinza': 20.0});
+    expect(nivel() - bajo, closeTo(20 / 60, 0.02));
+    await foto(t, 'm-entrada');
+    // Se quita: se sigue con el que haya, y al volver, otra vez con ella aunque su número sea otro.
+    s
+      ..hay = const [Microfono(7, 'El de este aparato')]
+      ..manda = false;
+    await t.pump(const Duration(milliseconds: 1600));
+    await esperar(t);
+    expect((s.oye, s.por, EntradaViva.usando.value), (true, -1, ''));
+    expect(find.text('USB: Pinza (sin enchufar)'), findsOneWidget);
+    s.hay = const [Microfono(7, 'El de este aparato'), Microfono(12, 'USB: Pinza')];
+    await t.pump(const Duration(milliseconds: 1600));
+    await esperar(t);
+    expect(s.por, 12);
+    // Sin aviso de Android, pero sin mandar nada: se vuelve a abrir solo.
+    s.manda = false;
+    await t.pump(const Duration(milliseconds: 1000));
+    expect(s.manda, isFalse);
+    for (var i = 0; i < 25; i++) {
+      await t.pump(const Duration(milliseconds: 60));
+    }
+    expect(s.manda, isTrue);
+    await t.tap(find.text('Cerrar'));
+    await esperar(t);
+    // Los decibelios tienen el suyo.
+    await t.tap(find.byTooltip('Decibelios'));
+    await esperar(t);
+    expect(s.por, -1);
+    await t.tap(find.byTooltip('Micrófono, pinza o pastilla'));
+    await esperar(t);
+    await t.tap(find.text('USB: Pinza'));
+    await esperar(t);
+    await foto(t, 'm-entradadb');
+    await t.tap(find.text('Cerrar'));
+    await esperar(t);
+    expect(s.por, 12);
+    expect(find.textContaining('no son decibelios reales'), findsOneWidget);
+    expect((a.musica.entradaAfinador, a.musica.entradaDb), ('USB: Pinza', 'USB: Pinza'));
+  });
+
+  for (final (tam, letra) in const [(Size(320, 568), 1.0), (Size(360, 780), 1.6), (Size(568, 320), 1.0), (Size(1280, 752), 1.0)]) {
+    testWidgets('entrada: cabe en ${tam.width.round()}×${tam.height.round()}, letra $letra', (t) async {
+      t.platformDispatcher.textScaleFactorTestValue = letra;
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      final a = Ajustes()..musica.entradaAfinador = 'USB: Tarjeta de sonido que no está';
+      s.hay = const [Microfono(7, 'El de este aparato'), Microfono(8, 'Toma de auriculares'), Microfono(9, 'USB: Pinza')];
+      await poner(t, Falsos(), a, tam);
+      await aMusica(t);
+      await esperar(t);
+      for (final u in ['Afinador', 'Decibelios']) {
+        await t.tap(find.byTooltip(u));
+        await esperar(t);
+        await t.tap(find.byTooltip('Micrófono, pinza o pastilla'));
+        await esperar(t);
+        await foto(t, 'm-entrada-$u-${tam.width.round()}');
+        expect(find.byWidgetPredicate((w) => w is Scrollable && w.axis == Axis.vertical), findsNothing);
+        await t.tap(find.text('Cerrar'));
         await esperar(t);
       }
     });

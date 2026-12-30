@@ -233,6 +233,34 @@ void escribir_disco() {
 
 }  // namespace
 
+/// Prepara el micrófono [aparato] (el número que le da Android, o su puesto en la lista; -1, el que elija el sistema).
+/// Lo usan la grabadora y, en sonido.cpp, el afinador y los decibelios.
+ma_result abrir_entrada(int aparato, ma_device_config& c, ma_device& d) {
+  ma_device_id id;
+  std::memset(&id, 0, sizeof id);
+  if (aparato >= 0) {
+#if defined(__ANDROID__)
+    id.aaudio = aparato;
+    c.capture.pDeviceID = &id;
+#else
+    ma_device_info* l;
+    ma_uint32 n;
+    if (!hay_contexto && ma_context_init(nullptr, 0, nullptr, &contexto) == MA_SUCCESS) hay_contexto = true;
+    if (hay_contexto && ma_context_get_devices(&contexto, nullptr, nullptr, &l, &n) == MA_SUCCESS && ma_uint32(aparato) < n) {
+      id = l[aparato].id;
+      c.capture.pDeviceID = &id;
+    }
+#endif
+  }
+  ma_result r = ma_device_init(hay_contexto ? &contexto : nullptr, &c, &d);
+  // Un micrófono que no graba en estéreo o que ya no está: el de siempre.
+  if (r != MA_SUCCESS && c.capture.pDeviceID) {
+    c.capture.pDeviceID = nullptr;
+    r = ma_device_init(nullptr, &c, &d);
+  }
+  return r;
+}
+
 EXPORTAR void atril_grabar_cerrar();
 EXPORTAR int64_t atril_grabar_parar();
 
@@ -261,28 +289,7 @@ EXPORTAR int atril_grabar_abrir(int canales_, int hz_, int aparato) {
   c.opensl.recordingPreset = ma_opensl_recording_preset_voice_recognition;
   c.dataCallback = al_llegar;
   c.notificationCallback = al_avisar;
-  ma_device_id id;
-  std::memset(&id, 0, sizeof id);
-  if (aparato >= 0) {
-#if defined(__ANDROID__)
-    id.aaudio = aparato;
-    c.capture.pDeviceID = &id;
-#else
-    ma_device_info* l;
-    ma_uint32 n;
-    if (!hay_contexto && ma_context_init(nullptr, 0, nullptr, &contexto) == MA_SUCCESS) hay_contexto = true;
-    if (hay_contexto && ma_context_get_devices(&contexto, nullptr, nullptr, &l, &n) == MA_SUCCESS && ma_uint32(aparato) < n) {
-      id = l[aparato].id;
-      c.capture.pDeviceID = &id;
-    }
-#endif
-  }
-  ma_result r = ma_device_init(hay_contexto ? &contexto : nullptr, &c, &micro);
-  // Un micrófono que no graba en estéreo o que ya no está: el de siempre.
-  if (r != MA_SUCCESS && c.capture.pDeviceID) {
-    c.capture.pDeviceID = nullptr;
-    r = ma_device_init(nullptr, &c, &micro);
-  }
+  ma_result r = abrir_entrada(aparato, c, micro);
   if (r != MA_SUCCESS) return r < 0 ? r : -1;
   hay_micro = true;
   r = ma_device_start(&micro);

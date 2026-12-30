@@ -5,6 +5,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -15,6 +16,7 @@ import 'afinacion.dart';
 import 'aparatos.dart';
 import 'ajustes.dart';
 import 'barras.dart';
+import 'grabacion.dart' show Microfono;
 import 'apartados.dart';
 import 'archivos.dart' show coincide;
 import 'dibujo.dart';
@@ -149,17 +151,45 @@ class _PantallaMusicaState extends State<PantallaMusica> {
               titulo('Índice acústico'),
               fichas(m.indice, [for (final x in IndiceAcustico.values) (x, x.nombre)], (v) => cambio(() => m.indice = v)),
             ] else ...[
-              const Text('Cada micrófono oye distinto. Si tienes un sonómetro, iguálalo aquí.', textAlign: TextAlign.center),
-              const SizedBox(height: 8),
-              Text('Corrección: ${m.correccionDb > 0 ? '+' : m.correccionDb < 0 ? '−' : ''}${m.correccionDb.abs().round()} dB',
-                  style: Theme.of(context).textTheme.titleMedium),
-              Slider(value: m.correccionDb, min: -30, max: 30, divisions: 60, onChanged: (v) => cambio(() => m.correccionDb = v)),
+              ValueListenableBuilder(
+                valueListenable: EntradaViva.usando,
+                builder: (context, n, _) {
+                  final c = m.correcciones[n] ?? 0;
+                  return Column(mainAxisSize: MainAxisSize.min, children: [
+                    const Text('Cada micrófono oye distinto y guarda su corrección. Si tienes un sonómetro, iguálalo aquí.', textAlign: TextAlign.center),
+                    const SizedBox(height: 8),
+                    Text('Corrección: ${c > 0 ? '+' : c < 0 ? '−' : ''}${c.abs().round()} dB', style: Theme.of(context).textTheme.titleMedium),
+                    Slider(value: c, min: -30, max: 30, divisions: 60, onChanged: (v) => cambio(() => m.correcciones[n] = v)),
+                  ]);
+                },
+              ),
             ],
           ]);
         },
       ),
     ));
   }
+
+  /// Por dónde entra el sonido. Cada herramienta recuerda el suyo.
+  void _micro() => unawaited(ventana<void>(
+        context,
+        'Micrófono, pinza o pastilla',
+        (context) => ListenableBuilder(
+          listenable: a,
+          builder: (context, _) {
+            final m = a.musica;
+            void cambio(VoidCallback f) {
+              f();
+              a.musicaCambiada();
+            }
+
+            return _util == Util.decibelios
+                ? ElegirEntrada(m.entradaDb, (v) => cambio(() => m.entradaDb = v))
+                : ElegirEntrada(m.entradaAfinador, (v) => cambio(() => m.entradaAfinador = v),
+                    subida: (n) => m.subidas[n] ?? 0, alSubir: (n, v) => cambio(() => m.subidas[n] = v));
+          },
+        ),
+      ));
 
   @override
   Widget build(BuildContext context) {
@@ -237,6 +267,8 @@ class _PantallaMusicaState extends State<PantallaMusica> {
               titleSpacing: _util == Util.audio ? 0 : null,
               toolbarHeight: c.maxHeight < 560 ? 40 : 48,
               actions: [
+                if (_util == Util.afinador || _util == Util.decibelios)
+                  IconButton(tooltip: 'Micrófono, pinza o pastilla', icon: const Icon(Icons.mic_none), onPressed: _micro),
                 IconButton(tooltip: 'Opciones', icon: const Icon(Icons.tune), onPressed: _opciones),
                 // En el reproductor no hace nada, pero no se quita: así no se mueve lo demás.
                 IconButton(tooltip: 'Pantalla completa', icon: const Icon(Icons.fullscreen), onPressed: _enReproductor ? null : () => _ponerEntera(true)),
@@ -252,6 +284,15 @@ String numero(double x, [int decimales = 1]) => x.toStringAsFixed(decimales).rep
 
 // ---- Micrófono --------------------------------------------------------------
 
+/// Lo que entra ahora por el micrófono, para enseñarlo en las opciones.
+class EntradaViva {
+  static final nivel = ValueNotifier<double>(0);
+  static final lista = ValueNotifier<List<Microfono>>(const []);
+
+  /// El que se está usando. '': el que haya elegido el sistema.
+  static final usando = ValueNotifier<String>('');
+}
+
 /// Escucha mientras se ve la pantalla, y deja el micrófono al esconderla.
 mixin _Escucha<T extends StatefulWidget> on State<T> {
   Timer? _reloj;
@@ -263,6 +304,20 @@ mixin _Escucha<T extends StatefulWidget> on State<T> {
   /// Cada cuánto se mira y con cuántas muestras. [nuevas]: las que han llegado desde la última vez.
   Duration get cada;
   void empieza(int hz);
+
+  /// El micrófono que se quiere, y cuánto se sube.
+  Ajustes get susAjustes;
+  String? get entrada => susAjustes.musica.entradaAfinador;
+  double get _subida => math.pow(10, (susAjustes.musica.subidas[EntradaViva.usando.value] ?? 0) / 20).toDouble();
+  Float32List subido(Float32List l) {
+    final g = _subida;
+    if (g != 1) {
+      for (var i = 0; i < l.length; i++) {
+        l[i] *= g;
+      }
+    }
+    return l;
+  }
   void mirar(int nuevas);
 
   @override
@@ -273,7 +328,31 @@ mixin _Escucha<T extends StatefulWidget> on State<T> {
       _dejar();
       alEsconder();
     }, onShow: () => sinPermiso ? null : unawaited(escuchar()));
+    susAjustes.addListener(_mirarEntrada);
     unawaited(escuchar());
+  }
+
+  /// Los micrófonos que había al abrir, y el que se abrió.
+  String _habia = '';
+  int _abierto = -1, _quieto = 0, _desde = 0;
+  bool _mirando = false;
+
+  static int _cual(List<Microfono> l, String? n) => l.where((m) => m.nombre == n).firstOrNull?.id ?? -1;
+
+  /// Si se elige otro, o se enchufa o desenchufa algo, se vuelve a abrir.
+  Future<void> _mirarEntrada() async {
+    if (_mirando || _pidiendo || hz == 0) return;
+    _mirando = true;
+    try {
+      final l = await Sonido.actual.microfonos();
+      if (_fuera || hz == 0) return;
+      EntradaViva.lista.value = l;
+      if (_cual(l, entrada) == _abierto && '${l.map((m) => m.id)}' == _habia) return;
+      _dejar();
+      await escuchar();
+    } finally {
+      _mirando = false;
+    }
   }
 
   /// Al esconder la app, la nota de referencia se ha callado.
@@ -306,13 +385,17 @@ mixin _Escucha<T extends StatefulWidget> on State<T> {
     _reloj = null;
     if (hz > 0) Sonido.actual.noEscuchar();
     hz = 0;
+    EntradaViva.nivel.value = 0;
   }
 
   Future<void> escuchar() async {
     if (_pidiendo || hz > 0) return;
     _pidiendo = true;
     try {
-      final r = await Sonido.actual.escuchar();
+      final l = await Sonido.actual.microfonos();
+      _habia = '${l.map((m) => m.id)}';
+      _abierto = _cual(l, entrada);
+      final r = await Sonido.actual.escuchar(_abierto);
       if (_fuera) {
         if (r != null) Sonido.actual.noEscuchar();
         return;
@@ -321,14 +404,32 @@ mixin _Escucha<T extends StatefulWidget> on State<T> {
       sinPermiso = r == null;
       if (r != null) {
         hz = r;
+        _quieto = _desde = 0;
+        EntradaViva.lista.value = l;
+        EntradaViva.usando.value = _abierto < 0 ? '' : entrada!;
         empieza(r);
         _van = Sonido.actual.oido(1).$1;
         _reloj = Timer.periodic(cada, (_) {
           final van = Sonido.actual.oido(1).$1;
-          if (van == _van) return;
+          final ms = cada.inMilliseconds;
+          if ((_desde += ms) >= 1500) {
+            _desde = 0;
+            unawaited(_mirarEntrada());
+          }
+          if (van == _van) {
+            // Un micrófono desenchufado deja de mandar: se abre el que haya.
+            if ((_quieto += ms) >= 2000) {
+              _dejar();
+              unawaited(escuchar());
+            }
+            return;
+          }
+          _quieto = 0;
           final n = van - _van;
           _van = van;
-          if (mounted) mirar(n);
+          if (!mounted) return;
+          EntradaViva.nivel.value = Sonido.actual.oido(math.min(n, 4096)).$2.fold(0.0, (a, x) => math.max(a, x.abs()));
+          mirar(n);
         });
       }
     } catch (e) {
@@ -342,6 +443,7 @@ mixin _Escucha<T extends StatefulWidget> on State<T> {
   @override
   void dispose() {
     _fuera = true;
+    susAjustes.removeListener(_mirarEntrada);
     _vida?.dispose();
     _callar();
     _dejar();
@@ -364,6 +466,57 @@ mixin _Escucha<T extends StatefulWidget> on State<T> {
             FilledButton(onPressed: escuchar, child: const Text('Permitir el micrófono')),
           ]),
         );
+}
+
+/// Elegir por dónde entra el sonido, con lo que llega y, en el afinador, cuánto se sube.
+class ElegirEntrada extends StatelessWidget {
+  const ElegirEntrada(this.valor, this.alElegir, {super.key, this.subida, this.alSubir});
+  final String? valor;
+  final ValueChanged<String?> alElegir;
+  final double Function(String)? subida;
+  final void Function(String, double)? alSubir;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: Listenable.merge([EntradaViva.lista, EntradaViva.usando]),
+        builder: (context, _) {
+          final l = EntradaViva.lista.value, n = EntradaViva.usando.value, t = Theme.of(context), db = subida?.call(n) ?? 0;
+          final falta = valor != null && !l.any((m) => m.nombre == valor);
+          return Column(mainAxisSize: MainAxisSize.min, children: [
+            fichas<String?>(valor, [(null, 'Automático'), for (final m in l) (m.nombre, m.nombre), if (falta) (valor, '$valor (sin enchufar)')], alElegir),
+            const SizedBox(height: 4),
+            Text(
+                l.isEmpty
+                    ? 'Este Android no deja elegir: usa lo que enchufes.'
+                    : falta
+                        ? 'Mientras no lo enchufes, se usa el automático.'
+                        : 'Automático: el que elija Android, normalmente el último enchufado.',
+                textAlign: TextAlign.center,
+                style: t.textTheme.bodySmall),
+            const SizedBox(height: 8),
+            Row(children: [
+              const Text('Llega'),
+              const SizedBox(width: 10),
+              Expanded(
+                child: ValueListenableBuilder(
+                  valueListenable: EntradaViva.nivel,
+                  builder: (context, x, _) {
+                    // De −60 dB a 0.
+                    final v = x <= 0 ? 0.0 : ((20 * math.log(x) / math.ln10 + db + 60) / 60).clamp(0.0, 1.0);
+                    return LinearProgressIndicator(
+                        value: v, minHeight: 10, borderRadius: BorderRadius.circular(5), color: v > 0.97 ? const Color(0xffd84315) : null, semanticsLabel: 'Nivel que llega');
+                  },
+                ),
+              ),
+            ]),
+            if (subida != null)
+              Row(children: [
+                SizedBox(width: 92, child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text('Subir ${db.round()} dB'))),
+                Expanded(child: Slider(value: db, max: 40, divisions: 20, label: '${db.round()} dB', onChanged: (v) => alSubir!(n, v))),
+              ]),
+          ]);
+        },
+      );
 }
 
 // ---- La de referencia y nombres ---------------------------------------------
@@ -513,6 +666,8 @@ class _AfinadorState extends State<_Afinador> with _Escucha {
   Oido? _oido;
   var _aguja = Aguja();
   double? _hz;
+  @override
+  Ajustes get susAjustes => widget.ajustes;
 
   @override
   Duration get cada => const Duration(milliseconds: 60);
@@ -527,7 +682,7 @@ class _AfinadorState extends State<_Afinador> with _Escucha {
   @override
   void mirar(int nuevas) {
     final o = _oido!;
-    final x = _aguja.poner(o.escuchar(Sonido.actual.oido(o.muestras).$2)?.hz);
+    final x = _aguja.poner(o.escuchar(subido(Sonido.actual.oido(o.muestras).$2))?.hz);
     if (x != _hz) setState(() => _hz = x);
   }
 

@@ -10,6 +10,8 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 import 'package:flutter/services.dart';
 
+import 'grabacion.dart' show Microfono, MotorGrabar;
+
 /// El altavoz y el micrófono. El motor está en nativo/sonido.cpp; las pruebas usan uno de mentira.
 abstract class Sonido {
   static Sonido actual = _SonidoNativo();
@@ -28,7 +30,11 @@ abstract class Sonido {
   void nota({required bool si, required double hz, int timbre = 1, double volumen = 0.6});
 
   /// Pide permiso si hace falta y empieza a escuchar. Devuelve las muestras por segundo, o null si no se da permiso.
-  Future<int?> escuchar();
+  /// [microfono]: el de [microfonos], o -1 para el que elija el sistema.
+  Future<int?> escuchar([int microfono = -1]);
+
+  /// Los que hay enchufados. Vacía si el sistema no deja elegir (antes de Android 8.1).
+  Future<List<Microfono>> microfonos();
   void noEscuchar();
 
   /// Cuántas muestras se han oído desde el principio, y las últimas [n].
@@ -47,7 +53,7 @@ class _SonidoNativo extends Sonido {
   late final _estudio = _lib.lookupFunction<Void Function(Int32, Int32, Int32), void Function(int, int, int)>('atril_estudio');
   late final _golpe = _lib.lookupFunction<Int64 Function(), int Function()>('atril_golpe', isLeaf: true);
   late final _nota = _lib.lookupFunction<Void Function(Int32, Float, Int32, Float), void Function(int, double, int, double)>('atril_nota');
-  late final _escuchar = _lib.lookupFunction<Int32 Function(), int Function()>('atril_escuchar');
+  late final _escuchar = _lib.lookupFunction<Int32 Function(Int32), int Function(int)>('atril_escuchar');
   late final _noEscuchar = _lib.lookupFunction<Void Function(), void Function()>('atril_no_escuchar');
   late final _oido = _lib.lookupFunction<Int64 Function(Pointer<Float>, Int32), int Function(Pointer<Float>, int)>('atril_oido');
 
@@ -102,9 +108,12 @@ class _SonidoNativo extends Sonido {
   }
 
   @override
-  Future<int?> escuchar() async {
+  Future<List<Microfono>> microfonos() => MotorGrabar.actual.microfonos();
+
+  @override
+  Future<int?> escuchar([int microfono = -1]) async {
     if (Platform.isAndroid && await _canal.invokeMethod<bool>('microfono') != true) return null;
-    final hz = _escuchar();
+    final hz = _escuchar(microfono);
     if (hz <= 0) throw FormatException('El micrófono no responde (error ${-hz}).');
     return hz;
   }

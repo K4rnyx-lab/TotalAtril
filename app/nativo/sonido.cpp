@@ -335,8 +335,11 @@ EXPORTAR void atril_nota(int on, float hz, int timbre, float vol) {
   nota_on.store(on != 0);
 }
 
-/// Empieza a escuchar. Devuelve las muestras por segundo, o un error negativo.
-EXPORTAR int atril_escuchar() {
+/// En grabar.cpp.
+ma_result abrir_entrada(int aparato, ma_device_config& c, ma_device& d);
+
+/// Empieza a escuchar por [aparato] (-1: el que elija el sistema). Devuelve las muestras por segundo, o un error negativo.
+EXPORTAR int atril_escuchar(int aparato) {
   if (!hay_entrada) {
     ma_device_config c = ma_device_config_init(ma_device_type_capture);
     c.capture.format = ma_format_f32;
@@ -347,7 +350,7 @@ EXPORTAR int atril_escuchar() {
     c.aaudio.inputPreset = ma_aaudio_input_preset_voice_recognition;
     c.opensl.recordingPreset = ma_opensl_recording_preset_voice_recognition;
     c.dataCallback = al_entrar;
-    const ma_result r = ma_device_init(nullptr, &c, &entrada);
+    const ma_result r = abrir_entrada(aparato, c, entrada);
     if (r != MA_SUCCESS) return r < 0 ? r : -1;
     hay_entrada = true;
   }

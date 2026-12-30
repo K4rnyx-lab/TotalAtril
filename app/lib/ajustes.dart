@@ -175,7 +175,18 @@ class AjustesMusica {
   /// Con la pantalla de pie y entera: el piano de lado, con las teclas anchas, o dos octavas una sobre otra.
   bool pianoDeLado = true;
   double volumenNota = 0.6;
-  double correccionDb = 0;
+
+  /// El micrófono elegido, por su nombre: el número cambia cada vez que se enchufa. null: el que elija el sistema.
+  String? entradaAfinador, entradaDb;
+
+  /// Lo que se sube la señal en el afinador, en decibelios, y lo que se corrige el medidor. Con cada micrófono, lo suyo ('': automático).
+  final Map<String, double> subidas = {}, correcciones = {};
+
+  static Map<String, double> _porEntrada(Object? j, double a, double b) => {
+        if (j is Map)
+          for (final MapEntry(:key, :value) in j.entries)
+            if (key is String && value is num) key: value.toDouble().clamp(a, b),
+      };
 
   static AjustesMusica leer(Object? j) {
     final m = AjustesMusica();
@@ -204,7 +215,11 @@ class AjustesMusica {
       ..octava = n('octava', 4, 0, 8).round()
       ..pianoDeLado = j['pianoDeLado'] != false
       ..volumenNota = n('volumenNota', 0.6, 0, 1)
-      ..correccionDb = n('correccionDb', 0, -30, 30);
+      ..entradaAfinador = j['entradaAfinador'] is String ? j['entradaAfinador'] as String : null
+      ..entradaDb = j['entradaDb'] is String ? j['entradaDb'] as String : null
+      ..subidas.addAll(_porEntrada(j['subidas'], 0, 40))
+      // Hasta la prueba 17 solo había una.
+      ..correcciones.addAll(_porEntrada(j['correcciones'] ?? {'': j['correccionDb']}, -30, 30));
   }
 
   Map<String, Object?> get json => {
@@ -226,7 +241,10 @@ class AjustesMusica {
         'timbreNota': timbreNota,
         'octava': octava,
         'volumenNota': volumenNota,
-        'correccionDb': correccionDb,
+        'entradaAfinador': entradaAfinador,
+        'entradaDb': entradaDb,
+        'subidas': subidas,
+        'correcciones': correcciones,
       };
 }
 

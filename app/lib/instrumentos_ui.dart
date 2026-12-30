@@ -109,6 +109,8 @@ class _PantallaInstrumentoState extends State<PantallaInstrumento> with _Escucha
   Oido? _oido;
   var _aguja = Aguja();
   double? _hz;
+  @override
+  Ajustes get susAjustes => widget.ajustes;
   AjustesMusica get m => widget.ajustes.musica;
 
   @override
@@ -122,7 +124,7 @@ class _PantallaInstrumentoState extends State<PantallaInstrumento> with _Escucha
 
   @override
   void mirar(int nuevas) {
-    final x = _aguja.poner(_oido!.escuchar(Sonido.actual.oido(_oido!.muestras).$2)?.hz);
+    final x = _aguja.poner(_oido!.escuchar(subido(Sonido.actual.oido(_oido!.muestras).$2))?.hz);
     if (x != _hz) setState(() => _hz = x);
   }
 
