@@ -24,7 +24,7 @@ d.bloques.forEach((q,i)=>{
     new TableRow({tableHeader:true,cantSplit:true,children:['N.º','Qué hacer','Qué debe pasar'].map((t,k)=>cel(COL[k],[p(t,{spacing:{before:0,after:0},keepNext:true},{bold:true,color:'FFFFFF'})],AZ))}),
     ...q.pruebas.flatMap(([a,c,num],n)=>[new TableRow({cantSplit:true,children:[
       cel(COL[0],[p(num??`${q.num??i+1}.${n+1}`,{spacing:{before:0,after:0},keepNext:true},{bold:true,color:AZ})],'EAF1FB',{rowSpan:2}),
-      cel(COL[1],[p(a,{spacing:{before:0,after:0},keepNext:true})]),cel(COL[2],[p(c,{spacing:{before:0,after:0},keepNext:true})])]}),
+      cel(COL[1],a.split('\n').map(l=>p(l,{spacing:{before:0,after:0},keepNext:true}))),cel(COL[2],[p(c,{spacing:{before:0,after:0},keepNext:true})])]}),
       new TableRow({cantSplit:true,children:[resp(COL[1]+COL[2],{columnSpan:2})]})])]}));
 });
 if(d.final){cu.push(new Paragraph({heading:HeadingLevel.HEADING_1,children:[new TextRun('Para decirme cuando acabes')]}));cu.push(new Table({width:{size:W,type:WidthType.DXA},columnWidths:[W],borders:bs,rows:d.final.flatMap(x=>[new TableRow({cantSplit:true,children:[cel(W,[p(x,{spacing:{before:0,after:0},keepNext:true})])]}),new TableRow({cantSplit:true,children:[resp(W,{})]})])}));}
