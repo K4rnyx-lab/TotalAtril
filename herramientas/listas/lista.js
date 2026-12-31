@@ -13,7 +13,7 @@ const tr=(s,o={})=>s.split('**').map((t,i)=>new TextRun({text:t,font:F,size:24,.
 const p=(s,o={},r={})=>new Paragraph({spacing:{before:0,after:100},...o,children:tr(s,r)});
 const cel=(w,k,sh,o={})=>new TableCell({...o,width:{size:w,type:WidthType.DXA},verticalAlign:VerticalAlign.CENTER,shading:sh?{type:ShadingType.CLEAR,fill:sh}:undefined,margins:{top:90,bottom:90,left:110,right:110},children:k});
 // Donde escribe el usuario: la etiqueta y, detrás, letra normal.
-const resp=(w,o)=>cel(w,[new Paragraph({spacing:{before:40,after:40},children:[new TextRun({text:'Respuesta:',font:F,size:20,color:'7A6A1F'}),new TextRun({text:'  ',font:F,size:24,color:'000000'})]})],'FFF8D6',o);
+const resp=(w,o)=>cel(w,[new Paragraph({spacing:{before:40,after:40},run:{font:F,size:24,color:'000000'},children:[]})],'FFF8D6',o);
 const b={style:BorderStyle.SINGLE,size:4,color:'B8C4D6'},bs={top:b,bottom:b,left:b,right:b,insideHorizontal:b,insideVertical:b};
 const cu=[p(d.titulo,{heading:HeadingLevel.TITLE},{size:40,bold:true,color:AZ}),p(d.sub,{spacing:{before:0,after:200}},{color:'555555'})];
 for(const x of d.intro) cu.push(new Paragraph({numbering:{reference:'pt',level:0},spacing:{before:0,after:80},children:tr(x)}));
