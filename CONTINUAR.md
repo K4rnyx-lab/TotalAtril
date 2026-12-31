@@ -32,3 +32,5 @@ Para empezar un chat nuevo: leer esto, `CLAUDE.md` y `herramientas/listas/prueba
 - Cada lista, también en Word (`herramientas/listas/lista.js`), paso a paso y con la casilla de respuesta vacía.
 - Todo lo que borra o quita algo pide confirmación. Los originales no se tocan.
 - Firma: «Creado por KnX & Claude (Anthropic)», © 2026 KnX, GPL-3.0-or-later.
+- **Llave de firma**: antes de compilar, pedir al usuario `llave-de-firma.zip` y poner su `debug.keystore` en `~/.android/`. El certificado ha de
+  empezar por `8346b099ae23`; con otra llave no se puede actualizar lo instalado. Nunca al repositorio.
