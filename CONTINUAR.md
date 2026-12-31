@@ -1,0 +1,34 @@
+# Por dónde seguir (31/12/2026)
+
+Para empezar un chat nuevo: leer esto, `CLAUDE.md` y `herramientas/listas/prueba-16-respuestas.md`. Se habla en castellano.
+
+## Estado
+
+- Entregada la prueba 17 (0.15.0, código 17), compilada desde el commit `e7a3014`, con `herramientas/listas/prueba-17.json`:
+  lista única con lo nuevo y todo lo que quedaba de la 16. Se espera el Word con las respuestas (A55 primero; la P605, después).
+- En la rama `claude/prueba-minima` ya está la primera parte de la 18 (0.16.0, código 18): el reproductor, con volumen de más del 100 %,
+  tono por semitonos y velocidad sin cambiar la afinación. No se entrega hasta tener las respuestas de la 17.
+
+## Falta para la 18
+
+1. MIDI: tocar, silenciar o subir un instrumento, pasar a MP3 con las calidades de la grabadora. Bancos: dentro FluidR3Mono (23 MB);
+   para descargar y quitar, MuseScore General Lite (38 MB) y FluidR3 (141 MB). Citar a sus autores.
+2. Funciones de VLC (libVLC, LGPL) reunidas en «Más»: ecualizador, pista, retraso, canales, igualar volumen, aleatorio, marcadores, capítulos,
+   apagar solo, datos, vídeo, subtítulos, ventanita, capturar, red y enviar a la tele. Sin discos protegidos.
+3. Seguir sonando al salir, barra pequeña mientras se lee, unir un audio a una partitura.
+
+## Después, ya aprobado
+
+- Grabar con acompañamiento: MP3 o MIDI de fondo con tono y velocidad; entrada de ninguno, 1, 2 o 4 compases; entera o de A a B; auriculares;
+  guardar tomas; volúmenes aparte para grabar y para oír; «Cuadrar» en ms; «Probar nivel»; «Oírme» solo con cable; avisar si no hay auriculares.
+- Abrir partituras de MuseScore, Encore, Finale y MusicXML (Sibelius, solo por MusicXML): ver, imprimir, PDF, imagen, tocar, MIDI y MP3.
+  Faltan archivos de muestra, que nunca van al repositorio.
+- «Nube y compartir»; tonalidad y acordes; lista para la P605; al final, tutorial, ayuda, idiomas (español, inglés y francés) y «Acerca de»;
+  Windows, lo último.
+
+## Normas
+
+- No entregar versiones a media lista. No compilar hasta que se diga. Enseñar capturas y opciones antes de decidir un diseño.
+- Cada lista, también en Word (`herramientas/listas/lista.js`), paso a paso y con la casilla de respuesta vacía.
+- Todo lo que borra o quita algo pide confirmación. Los originales no se tocan.
+- Firma: «Creado por KnX & Claude (Anthropic)», © 2026 KnX, GPL-3.0-or-later.

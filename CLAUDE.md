@@ -252,3 +252,7 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
   lápiz), **fotos** (`fotos_nota.dart`, copiadas en `fotos_notas/`), papel liso, rayas, cuadros y **pautas de 4, 5 y 6 líneas**, texto con rayas, e
   **imprimir, guardar en PDF y compartir en DIN A4** (`nota_pdf.dart`, con la pantalla de imprimir de siempre). Falta sincronizarlas (con «Nube y compartir»).
 - Girar páginas, capas, sellos propios.
+
+## Por dónde seguir
+
+Está en `CONTINUAR.md`: leerlo al empezar un chat nuevo.

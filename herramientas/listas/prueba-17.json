@@ -1,99 +1,417 @@
 {
- "titulo": "TotalAtril, prueba 17: lista de pruebas",
+ "titulo": "TotalAtril, prueba 17: lista completa",
  "sub": "Para el móvil Galaxy A55 · versión 0.15.0",
  "intro": [
   "Lee esta lista en la tableta y ve probando en el móvil.",
   "Escribe en el recuadro amarillo **«bien»**, o lo que falla, lo que cambiarías o lo que se te ocurra.",
+  "Esta lista sustituye a la 16: lleva lo nuevo y todo lo que quedaba por probar. Lo que ya contestaste no se repite, salvo lo corregido.",
   "Puedes parar en cualquier bloque y mandarme el documento a medias. Los recuadros vacíos cuentan como sin probar.",
   "Si algo falla, ayuda una captura con el número de la prueba.",
   "Usa **copias** de tus partituras, no las únicas que tengas."
  ],
  "bloques": [
-  {"titulo": "Instalar e Inicio nuevo", "pruebas": [
-   ["Abre **TotalAtril-prueba-17.apk** en el móvil y pulsa Instalar o Actualizar.", "Se abre como **TotalAtril 2027** y conserva lo que ya tenías."],
-   ["Mira los cinco botones de arriba: **Seguir**, **Partitura**, **Carpeta**, **Escanear** y **Grabar**.", "Los cinco del mismo tamaño y sin letras cortadas. Los dibujos se entienden."],
-   ["Toca las pestañas: **Archivos recientes**, **Carpetas recientes**, **Tus sitios**, **Notas**, **Colecciones** y **Audio**.", "Los cuadros no cambian de tamaño ni de sitio."],
-   ["En **Tus sitios**, toca los títulos **Tus carpetas** y **Unidades conectadas**.", "Cada apartado se pliega y se abre. Se distinguen las carpetas de las unidades."],
-   ["Mantén el dedo en un archivo reciente y toca **Poner en favoritos**. Después toca la estrella de arriba de ese cuadro.", "Sale una estrella a la derecha del archivo. Con la estrella de arriba se ven solo los favoritos."],
-   ["En la barra de abajo, toca **Más**.", "Salen los demás apartados, con Ajustes y Ayuda."],
-   ["Pon el móvil tumbado y mira Inicio.", "La barra pasa a la izquierda y todo cabe."]
-  ]},
-  {"titulo": "Leer: lo corregido", "nota": "Son cosas que fallaban o pediste en la 16.", "pruebas": [
-   ["Abre una partitura y pasa hojas con el toque y arrastrando.", "La animación va más rápida y suave."],
-   ["Pon el móvil tumbado y pasa hasta el final.", "Se ve cada mitad una vez: la de arriba y luego la de abajo."],
-   ["Toca **Vista → Pasar** y elige **De arriba abajo** para la pantalla en vertical.", "Las hojas pasan hacia arriba. Tumbado sigue como estaba."],
-   ["En **Vista → Márgenes**, toca **Elegir área…** y marca con el dedo lo que quieres ver.", "Se ve solo esa zona. Puedes ajustar sus lados y sus esquinas."],
-   ["En **Vista → Página → Cómo se ve…**, cambia el sitio, el tamaño y el color del número.", "El número cambia al momento."],
-   ["Abre cada menú de arriba. Ciérralo tocando fuera, tocando otra vez su icono y con Atrás.", "Se cierra de las tres maneras."],
-   ["Toca **⋮ → Pantalla completa**. Para volver, toca el botón de arriba a la derecha.", "Queda solo la partitura. Al tocar el botón vuelven los menús."]
-  ]},
-  {"titulo": "Anotar: lo corregido", "pruebas": [
-   ["Dibuja una figura y escribe un texto. Tócalos después para cogerlos.", "Salen esquinas para agrandar y un mango para girar."],
-   ["Mantén el dedo en la goma y elige borrar una zona. Marca una con anotaciones.", "Se borra solo lo de dentro."],
-   ["Toca **⋮ → Limpiar anotaciones…**.", "Pregunta si toda la partitura o solo la página."],
-   ["Elige **Las de esta página**. Después entra en Anotar y toca **Deshacer**.", "Las anotaciones vuelven."]
-  ]},
-  {"titulo": "Repeticiones", "nota": "Usa una partitura de tres páginas o más.", "pruebas": [
-   ["Toca **⋮ → Repeticiones: orden de las páginas…**. Toca 1, 2, 1, 2, 3 y Aceptar.", "Los números van saliendo en el recuadro, en ese orden."],
-   ["Pasa hojas hasta el final y vuelve hasta el principio.", "Siguen ese orden, también hacia atrás."],
-   ["Cierra la partitura y ábrela otra vez.", "Conserva el orden. En ⋮ sale marcado."],
-   ["Entra otra vez en Repeticiones y toca **Quitar**.", "Pregunta antes. Después las páginas pasan seguidas."]
-  ]},
-  {"titulo": "Ficha, nombres y colecciones", "pruebas": [
-   ["En una carpeta, abre las opciones de un archivo y toca **Ficha…**. Pon la tonalidad, la dificultad y la duración.", "Se ven debajo del nombre. El archivo no cambia."],
-   ["En esas mismas opciones, toca **Cambiar el nombre…** y escribe uno en minúsculas con espacios.", "Queda con espacios y con la primera letra en mayúscula."],
-   ["En una colección, toca **Numerar los archivos** y mira cómo quedarían.", "Salen como «01 - Vals De Ana.pdf»."],
-   ["Pon la duración en la ficha de varias piezas. En la colección, toca **⋮ → Duración del concierto…**.", "Dice cuánto dura y si falta la de alguna pieza."],
-   ["Ahí mismo, pon un minuto entre piezas, un descanso y la hora de empezar.", "Dice a qué hora acaba. En la lista sale una taza donde está el descanso."]
-  ]},
-  {"titulo": "Concierto", "pruebas": [
-   ["En **Ajustes → Toques en concierto → Más opciones**, pon el reloj en **La hora y lo que queda**.", "Se guarda al elegirlo."],
-   ["Toca una colección desde el principio y pon el bloqueo de concierto.", "Arriba se ven la hora y los minutos que quedan. Dime si molesta."],
-   ["Pasa de una pieza a otra con el bloqueo puesto.", "Sigue bloqueado y lo que queda va bajando."]
-  ]},
-  {"titulo": "Notas", "pruebas": [
-   ["En la barra, toca **Notas** y después **Nota**. Escribe un título y un texto.", "Queda como una tarjeta."],
-   ["Toca **Lista** y pon tres cosas. Marca una.", "La marcada se tacha."],
-   ["Cambia el color de una nota, ponle una etiqueta y fíjala arriba.", "Se ve el color, y la nota sube a Fijadas."],
-   ["En Inicio, en la pestaña Notas, toca **+ → Escrita a mano**. Escribe con el dedo.", "El trazo sigue al dedo. Con dos dedos se mueve la hoja."],
-   ["Toca **Papel** y prueba las pautas de 5, 4 y 6 líneas, los tres tamaños y la hoja tumbada.", "Las líneas se ven bien y cabe el dedo entre ellas. Dime qué tamaño prefieres."],
-   ["Añade a una nota una foto nueva y otra que ya tengas.", "Se ven las dos en la tarjeta. La foto original no cambia."],
-   ["En las opciones de una nota, toca **Imprimir o guardar en PDF…** y guárdala.", "El PDF sale en DIN A4 con el texto, lo escrito a mano y las fotos."],
-   ["Compártela por WhatsApp o por correo.", "Deja elegir: PDF, texto, lo escrito a mano o las fotos."],
-   ["Abre una partitura y toca **⋮ → Notas de esta partitura**. Crea una.", "La nota queda unida a esa partitura."],
-   ["Lleva una nota a la papelera y recupérala.", "Pregunta antes de llevarla. Al recuperarla está completa."]
-  ]},
-  {"titulo": "Grabadora", "pruebas": [
-   ["Toca **Grabar** en Inicio y permite el micrófono. Toca algo.", "La aguja se mueve antes de empezar a grabar."],
-   ["Graba un minuto, con una pausa en medio, y pulsa **Parar**.", "Al escucharlo no se nota ningún corte raro."],
-   ["Guárdala en MP3. Repite con otro formato y otra calidad.", "Se guarda en tu carpeta y se oye bien."],
-   ["Abre una partitura y toca **⋮ → Grabar mientras tocas**. Pasa hojas mientras graba.", "Sigue grabando. La grabación queda unida a la partitura."],
-   ["Empieza a grabar, apaga la pantalla un minuto y vuelve.", "Ha seguido grabando."],
-   ["Mira la pestaña **Audio** de Inicio.", "Están las grabaciones y se escuchan desde ahí."]
-  ]},
-  {"titulo": "Escanear", "pruebas": [
-   ["Haz una foto de una partitura con **Escanear → Cámara**, también con poca luz.", "Encuentra la hoja y queda recta."],
-   ["Mueve los bordes por las esquinas y también por los lados.", "El borde sigue al dedo."],
-   ["Guarda en JPG y abre el archivo guardado.", "Se guarda como .jpg y se abre."],
-   ["Sal del escaneo sin guardar y vuelve a entrar.", "Las hojas siguen ahí."]
-  ]},
-  {"titulo": "Copia de seguridad", "pruebas": [
-   ["En **Ajustes**, busca «Copia de seguridad» y toca **Guardar**. Guárdala en el móvil o en Drive.", "Dice cuántas colecciones, fichas y notas lleva."],
-   ["Crea una nota de prueba. Vuelve a Ajustes, toca **Recuperar** y elige la copia.", "Pregunta antes. Después, la nota de prueba ya no está y lo demás sí."],
-   ["Toca otra vez **Recuperar** y elige **Volver a como estaba antes de recuperar**.", "La nota de prueba vuelve."]
-  ]},
-  {"titulo": "Imprimir derecho a la impresora", "pruebas": [
-   ["Con la impresora encendida y en la misma wifi que el móvil, abre una partitura y toca **Imprimir**. Espera unos segundos.", "Arriba sale sola tu impresora y pone «Lista para imprimir». No has tenido que escribir ninguna dirección. Si pone otra cosa, cópiame el texto."],
-   ["Pon **Páginas**: solo la que estabas viendo, y toca **Imprimir 1 hoja**.", "Va diciendo «Preparando», «Mandando» e «Imprimiendo», y sale la hoja sin que se abra la ventana de Android. Las líneas de los pentagramas salen finas y limpias."],
-   ["Imprime la misma página con **2 copias** y en **Blanco y negro**.", "Salen dos hojas, en blanco y negro."],
-   ["Con una partitura de dos páginas o más, en **Hojas** elige **Dos caras, automática**.", "Sale una hoja impresa por los dos lados. Se pasa como un libro y las dos caras están derechas."],
-   ["Pon **Orientación** tumbada, **En cada cara** dos páginas y **Hojas** en **Dos caras, borde corto**. Hacen falta tres páginas o más.", "La hoja sale tumbada y, al girarla por el lado corto, la otra cara está derecha."],
-   ["Saca el papel de la bandeja e imprime una hoja. Después, vuelve a ponerlo.", "Dice que no tiene papel y que está esperando. Al ponerlo, sale la hoja."],
-   ["Imprime varias hojas y toca **Parar** enseguida.", "Deja de imprimir. Alguna hoja que ya estuviera en marcha puede salir."],
-   ["Apaga la impresora, sal de Imprimir y vuelve a entrar.", "Dice que no contesta. Al encenderla, tócala en la lista y vuelve a estar lista."],
-   ["Toca la impresora y elige **Conectar una que no sale…**. Prueba **Escribirla** con la dirección que sale en la pantalla de la impresora.", "La encuentra igual que antes."],
-   ["Solo si quieres: activa Wi-Fi Direct en la impresora. En **Conectar una que no sale…**, toca **Ver redes**, elige la que empieza por DIRECT y vuelve a la aplicación.", "La encuentra sin pasar por el router e imprime. Después, vuelve a tu wifi de siempre."]
-  ]}
+  {
+   "titulo": "Instalar e Inicio nuevo",
+   "pruebas": [
+    [
+     "Abre **TotalAtril-prueba-17.apk** en el móvil y pulsa Instalar o Actualizar.",
+     "Se abre como **TotalAtril 2027** y conserva lo que ya tenías."
+    ],
+    [
+     "Mira los cinco botones de arriba: **Seguir**, **Partitura**, **Carpeta**, **Escanear** y **Grabar**.",
+     "Los cinco del mismo tamaño y sin letras cortadas. Los dibujos se entienden."
+    ],
+    [
+     "Toca las pestañas: **Archivos recientes**, **Carpetas recientes**, **Tus sitios**, **Notas**, **Colecciones** y **Audio**.",
+     "Los cuadros no cambian de tamaño ni de sitio."
+    ],
+    [
+     "En **Tus sitios**, toca los títulos **Tus carpetas** y **Unidades conectadas**.",
+     "Cada apartado se pliega y se abre. Se distinguen las carpetas de las unidades."
+    ],
+    [
+     "Mantén el dedo en un archivo reciente y toca **Poner en favoritos**. Después toca la estrella de arriba de ese cuadro.",
+     "Sale una estrella a la derecha del archivo. Con la estrella de arriba se ven solo los favoritos."
+    ],
+    [
+     "En la barra de abajo, toca **Más**.",
+     "Salen los demás apartados, con Ajustes y Ayuda."
+    ],
+    [
+     "Pon el móvil tumbado y mira Inicio.",
+     "La barra pasa a la izquierda y todo cabe."
+    ]
+   ]
+  },
+  {
+   "titulo": "Leer: lo corregido",
+   "nota": "Son cosas que fallaban o pediste en la 16.",
+   "pruebas": [
+    [
+     "Abre una partitura y pasa hojas con el toque y arrastrando.",
+     "La animación va más rápida y suave."
+    ],
+    [
+     "Pon el móvil tumbado y pasa hasta el final.",
+     "Se ve cada mitad una vez: la de arriba y luego la de abajo."
+    ],
+    [
+     "Toca **Vista → Pasar** y elige **De arriba abajo** para la pantalla en vertical.",
+     "Las hojas pasan hacia arriba. Tumbado sigue como estaba."
+    ],
+    [
+     "En **Vista → Márgenes**, toca **Elegir área…** y marca con el dedo lo que quieres ver.",
+     "Se ve solo esa zona. Puedes ajustar sus lados y sus esquinas."
+    ],
+    [
+     "En **Vista → Página → Cómo se ve…**, cambia el sitio, el tamaño y el color del número.",
+     "El número cambia al momento."
+    ],
+    [
+     "Abre cada menú de arriba. Ciérralo tocando fuera, tocando otra vez su icono y con Atrás.",
+     "Se cierra de las tres maneras."
+    ],
+    [
+     "Toca **⋮ → Pantalla completa**. Para volver, toca el botón de arriba a la derecha.",
+     "Queda solo la partitura. Al tocar el botón vuelven los menús."
+    ]
+   ]
+  },
+  {
+   "titulo": "Anotar: lo corregido",
+   "pruebas": [
+    [
+     "Dibuja una figura y escribe un texto. Tócalos después para cogerlos.",
+     "Salen esquinas para agrandar y un mango para girar."
+    ],
+    [
+     "Mantén el dedo en la goma y elige borrar una zona. Marca una con anotaciones.",
+     "Se borra solo lo de dentro."
+    ],
+    [
+     "Toca **⋮ → Limpiar anotaciones…**.",
+     "Pregunta si toda la partitura o solo la página."
+    ],
+    [
+     "Elige **Las de esta página**. Después entra en Anotar y toca **Deshacer**.",
+     "Las anotaciones vuelven."
+    ]
+   ]
+  },
+  {
+   "titulo": "Repeticiones",
+   "nota": "Usa una partitura de tres páginas o más.",
+   "pruebas": [
+    [
+     "Toca **⋮ → Repeticiones: orden de las páginas…**. Toca 1, 2, 1, 2, 3 y Aceptar.",
+     "Los números van saliendo en el recuadro, en ese orden."
+    ],
+    [
+     "Pasa hojas hasta el final y vuelve hasta el principio.",
+     "Siguen ese orden, también hacia atrás."
+    ],
+    [
+     "Cierra la partitura y ábrela otra vez.",
+     "Conserva el orden. En ⋮ sale marcado."
+    ],
+    [
+     "Entra otra vez en Repeticiones y toca **Quitar**.",
+     "Pregunta antes. Después las páginas pasan seguidas."
+    ]
+   ]
+  },
+  {
+   "titulo": "Ficha, nombres y colecciones",
+   "pruebas": [
+    [
+     "En una carpeta, abre las opciones de un archivo y toca **Ficha…**. Pon la tonalidad, la dificultad y la duración.",
+     "Se ven debajo del nombre. El archivo no cambia."
+    ],
+    [
+     "En esas mismas opciones, toca **Cambiar el nombre…** y escribe uno en minúsculas con espacios.",
+     "Queda con espacios y con la primera letra en mayúscula."
+    ],
+    [
+     "En una colección, toca **Numerar los archivos** y mira cómo quedarían.",
+     "Salen como «01 - Vals De Ana.pdf»."
+    ],
+    [
+     "Pon la duración en la ficha de varias piezas. En la colección, toca **⋮ → Duración del concierto…**.",
+     "Dice cuánto dura y si falta la de alguna pieza."
+    ],
+    [
+     "Ahí mismo, pon un minuto entre piezas, un descanso y la hora de empezar.",
+     "Dice a qué hora acaba. En la lista sale una taza donde está el descanso."
+    ]
+   ]
+  },
+  {
+   "titulo": "Concierto",
+   "pruebas": [
+    [
+     "En **Ajustes → Toques en concierto → Más opciones**, pon el reloj en **La hora y lo que queda**.",
+     "Se guarda al elegirlo."
+    ],
+    [
+     "Toca una colección desde el principio y pon el bloqueo de concierto.",
+     "Arriba se ven la hora y los minutos que quedan. Dime si molesta."
+    ],
+    [
+     "Pasa de una pieza a otra con el bloqueo puesto.",
+     "Sigue bloqueado y lo que queda va bajando."
+    ]
+   ]
+  },
+  {
+   "titulo": "Notas",
+   "pruebas": [
+    [
+     "En la barra, toca **Notas** y después **Nota**. Escribe un título y un texto.",
+     "Queda como una tarjeta."
+    ],
+    [
+     "Toca **Lista** y pon tres cosas. Marca una.",
+     "La marcada se tacha."
+    ],
+    [
+     "Cambia el color de una nota, ponle una etiqueta y fíjala arriba.",
+     "Se ve el color, y la nota sube a Fijadas."
+    ],
+    [
+     "En Inicio, en la pestaña Notas, toca **+ → Escrita a mano**. Escribe con el dedo.",
+     "El trazo sigue al dedo. Con dos dedos se mueve la hoja."
+    ],
+    [
+     "Toca **Papel** y prueba las pautas de 5, 4 y 6 líneas, los tres tamaños y la hoja tumbada.",
+     "Las líneas se ven bien y cabe el dedo entre ellas. Dime qué tamaño prefieres."
+    ],
+    [
+     "Añade a una nota una foto nueva y otra que ya tengas.",
+     "Se ven las dos en la tarjeta. La foto original no cambia."
+    ],
+    [
+     "En las opciones de una nota, toca **Imprimir o guardar en PDF…** y guárdala.",
+     "El PDF sale en DIN A4 con el texto, lo escrito a mano y las fotos."
+    ],
+    [
+     "Compártela por WhatsApp o por correo.",
+     "Deja elegir: PDF, texto, lo escrito a mano o las fotos."
+    ],
+    [
+     "Abre una partitura y toca **⋮ → Notas de esta partitura**. Crea una.",
+     "La nota queda unida a esa partitura."
+    ],
+    [
+     "Lleva una nota a la papelera y recupérala.",
+     "Pregunta antes de llevarla. Al recuperarla está completa."
+    ]
+   ]
+  },
+  {
+   "titulo": "Grabadora",
+   "pruebas": [
+    [
+     "Toca **Grabar** en Inicio y permite el micrófono. Toca algo.",
+     "La aguja se mueve antes de empezar a grabar."
+    ],
+    [
+     "Graba un minuto, con una pausa en medio, y pulsa **Parar**.",
+     "Al escucharlo no se nota ningún corte raro."
+    ],
+    [
+     "Guárdala en MP3. Repite con otro formato y otra calidad.",
+     "Se guarda en tu carpeta y se oye bien."
+    ],
+    [
+     "Abre una partitura y toca **⋮ → Grabar mientras tocas**. Pasa hojas mientras graba.",
+     "Sigue grabando. La grabación queda unida a la partitura."
+    ],
+    [
+     "Empieza a grabar, apaga la pantalla un minuto y vuelve.",
+     "Ha seguido grabando."
+    ],
+    [
+     "Mira la pestaña **Audio** de Inicio.",
+     "Están las grabaciones y se escuchan desde ahí."
+    ]
+   ]
+  },
+  {
+   "titulo": "Escanear",
+   "pruebas": [
+    [
+     "Haz una foto de una partitura con **Escanear → Cámara**, también con poca luz.",
+     "Encuentra la hoja y queda recta."
+    ],
+    [
+     "Haz una foto de una partitura con **Escanear → Cámara**. En la hoja que sale, amplía con dos dedos.",
+     "Se leen bien las notas pequeñas."
+    ],
+    [
+     "Haz una foto de una hoja blanca sobre una mesa blanca.",
+     "Avisa de que no ve bien dónde acaba y deja ajustarla."
+    ],
+    [
+     "Mueve los bordes por las esquinas y también por los lados.",
+     "El borde sigue al dedo."
+    ],
+    [
+     "Guarda en JPG y abre el archivo guardado.",
+     "Se guarda como .jpg y se abre."
+    ],
+    [
+     "Sal del escaneo sin guardar y vuelve a entrar.",
+     "Las hojas siguen ahí."
+    ]
+   ]
+  },
+  {
+   "titulo": "Escanear desde la impresora",
+   "nota": "La impresora, encendida y en la misma wifi que el móvil.",
+   "pruebas": [
+    [
+     "Enciende la Brother, con el móvil en la misma wifi. Toca **Escanear → Impresora** y espera unos 7 segundos.",
+     "Sale la Brother con «Listo para escanear»."
+    ],
+    [
+     "Solo si no sale: toca ese recuadro, **Escribir su dirección…** y pon la IP que aparece en los ajustes de red de la impresora.",
+     "Sale la Brother. Si no, mándame una captura."
+    ],
+    [
+     "Pon una hoja en el cristal y toca **Escanear** con El cristal, Grises, 300 ppp y A4.",
+     "La hoja entera y nítida."
+    ],
+    [
+     "Pon dos o tres hojas arriba, elige **El alimentador** y toca **Otra hoja**.",
+     "Entran todas."
+    ]
+   ]
+  },
+  {
+   "titulo": "Copia de seguridad",
+   "pruebas": [
+    [
+     "En **Ajustes**, busca «Copia de seguridad» y toca **Guardar**. Guárdala en el móvil o en Drive.",
+     "Dice cuántas colecciones, fichas y notas lleva."
+    ],
+    [
+     "Crea una nota de prueba. Vuelve a Ajustes, toca **Recuperar** y elige la copia.",
+     "Pregunta antes. Después, la nota de prueba ya no está y lo demás sí."
+    ],
+    [
+     "Toca otra vez **Recuperar** y elige **Volver a como estaba antes de recuperar**.",
+     "La nota de prueba vuelve."
+    ]
+   ]
+  },
+  {
+   "titulo": "Imprimir derecho a la impresora",
+   "pruebas": [
+    [
+     "Con la impresora encendida y en la misma wifi que el móvil, abre una partitura y toca **Imprimir**. Espera unos segundos.",
+     "Arriba sale sola tu impresora y pone «Lista para imprimir». No has tenido que escribir ninguna dirección. Si pone otra cosa, cópiame el texto."
+    ],
+    [
+     "Pon **Páginas**: solo la que estabas viendo, y toca **Imprimir 1 hoja**.",
+     "Va diciendo «Preparando», «Mandando» e «Imprimiendo», y sale la hoja sin que se abra la ventana de Android. Las líneas de los pentagramas salen finas y limpias."
+    ],
+    [
+     "Imprime la misma página con **2 copias** y en **Blanco y negro**.",
+     "Salen dos hojas, en blanco y negro."
+    ],
+    [
+     "Con una partitura de dos páginas o más, en **Hojas** elige **Dos caras, automática**.",
+     "Sale una hoja impresa por los dos lados. Se pasa como un libro y las dos caras están derechas."
+    ],
+    [
+     "Pon **Orientación** tumbada, **En cada cara** dos páginas y **Hojas** en **Dos caras, borde corto**. Hacen falta tres páginas o más.",
+     "La hoja sale tumbada y, al girarla por el lado corto, la otra cara está derecha."
+    ],
+    [
+     "Saca el papel de la bandeja e imprime una hoja. Después, vuelve a ponerlo.",
+     "Dice que no tiene papel y que está esperando. Al ponerlo, sale la hoja."
+    ],
+    [
+     "Imprime varias hojas y toca **Parar** enseguida.",
+     "Deja de imprimir. Alguna hoja que ya estuviera en marcha puede salir."
+    ],
+    [
+     "Apaga la impresora, sal de Imprimir y vuelve a entrar.",
+     "Dice que no contesta. Al encenderla, tócala en la lista y vuelve a estar lista."
+    ],
+    [
+     "Toca la impresora y elige **Conectar una que no sale…**. Prueba **Escribirla** con la dirección que sale en la pantalla de la impresora.",
+     "La encuentra igual que antes."
+    ],
+    [
+     "Solo si quieres: activa Wi-Fi Direct en la impresora. En **Conectar una que no sale…**, toca **Ver redes**, elige la que empieza por DIRECT y vuelve a la aplicación.",
+     "La encuentra sin pasar por el router e imprime. Después, vuelve a tu wifi de siempre."
+    ]
+   ]
+  },
+  {
+   "titulo": "Letras de canciones",
+   "pruebas": [
+    [
+     "Abre un Word con letra y acordes.",
+     "Cada acorde queda encima de su sílaba."
+    ],
+    [
+     "Cambia el tamaño con dos dedos. Pulsa ▶ para que baje sola y cambia la velocidad.",
+     "La letra se recoloca y baja al ritmo que elijas."
+    ],
+    [
+     "En **Vista**, prueba el tono y los colores Sepia y Noche.",
+     "Cambian los acordes y los colores. El Word no cambia."
+    ]
+   ]
+  },
+  {
+   "titulo": "Kit musical",
+   "pruebas": [
+    [
+     "Toca **Kit musical → Metrónomo**. Cambia el tempo, el compás y el sonido.",
+     "Va regular y el primer tiempo destaca."
+    ],
+    [
+     "Toca **Afinador**, permite el micrófono y toca una nota conocida.",
+     "La aguja es estable y acierta la nota."
+    ],
+    [
+     "En el Afinador, elige un instrumento tuyo y escucha una de sus notas.",
+     "Suena la nota y al pararla vuelve a la aguja."
+    ],
+    [
+     "Toca **De oído**. Míralo en vertical, tumbado y a pantalla completa.",
+     "Las teclas son cómodas de tocar."
+    ],
+    [
+     "Toca **Decibelios** y habla o toca cerca.",
+     "La aguja se mueve con el sonido."
+    ]
+   ]
+  },
+  {
+   "titulo": "Pedal Bluetooth",
+   "pruebas": [
+    [
+     "Pon el pedal LEKATO en el modo 1, con REPEAT en OFF. En **Ajustes → Pedal Bluetooth**, toca **Emparejar**.",
+     "El móvil lo encuentra."
+    ],
+    [
+     "Vuelve a esa pantalla y pisa cada pedal.",
+     "Se enciende el suyo en el dibujo."
+    ],
+    [
+     "Abre una partitura y pasa hojas con el pedal, también con el bloqueo de concierto.",
+     "Pasa una hoja cada vez."
+    ],
+    [
+     "Prueba los otros cuatro modos del pedal en **Ajustes → Pedal Bluetooth**.",
+     "Dime qué tecla sale en cada modo."
+    ]
+   ]
+  }
  ],
  "final": [
   "¿Qué **tamaño de pauta** dejamos de fábrica en las notas a mano?",
