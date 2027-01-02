@@ -4,11 +4,9 @@
 
 // Inicio, recientes, carpetas y ajustes. Con PDFIUM_LIB también abre partituras; CAPTURAS=carpeta guarda imágenes.
 import 'dart:io';
-import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pdfrx/pdfrx.dart';
@@ -21,6 +19,7 @@ import 'package:totalatril/vista.dart';
 import 'package:totalatril/visor.dart';
 
 import 'cabe.dart';
+import 'retrato.dart';
 
 final lib = Platform.environment['PDFIUM_LIB'];
 final capturas = Platform.environment['CAPTURAS'];
@@ -98,11 +97,7 @@ Future<void> hastaVer(WidgetTester t, Finder f) async {
 
 Future<void> foto(WidgetTester t, String n) async {
   if (capturas == null) return;
-  final b = t.renderObject<RenderRepaintBoundary>(find.byKey(const Key('foto')));
-  await t.runAsync(() async {
-    final d = await (await b.toImage()).toByteData(format: ui.ImageByteFormat.png);
-    File('$capturas/$n.png').writeAsBytesSync(d!.buffer.asUint8List());
-  });
+  await retratar(t, '$capturas/$n.png');
 }
 
 Future<void> poner(WidgetTester t, Falsos f, Ajustes a, Size s, {Directory? datos}) async {

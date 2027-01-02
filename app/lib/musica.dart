@@ -123,7 +123,7 @@ class _PantallaMusicaState extends State<PantallaMusica> {
   /// Lo que se elige una vez y casi no se toca.
   void _opciones() {
     if (_util == Util.metronomo) return unawaited(opcionesEstudio(context, widget.abridor.metronomo));
-    if (_enReproductor) return unawaited(opcionesReproductor(context, a));
+    if (_enReproductor) return unawaited(opcionesReproductor(context, widget.abridor));
     if (_util == Util.audio) return unawaited(ventana<void>(context, 'Opciones', (_) => OpcionesGrabar(widget.abridor)));
     void cambio(VoidCallback f) {
       f();
@@ -263,7 +263,7 @@ class _PantallaMusicaState extends State<PantallaMusica> {
                       selected: {_audio},
                       onSelectionChanged: (v) => setState(() => (_audio = v.single, _oir = null)),
                     )
-                  : Text(_util.nombre),
+                  : FittedBox(fit: BoxFit.scaleDown, child: Text(_util.nombre)),
               titleSpacing: _util == Util.audio ? 0 : null,
               toolbarHeight: c.maxHeight < 560 ? 40 : 48,
               actions: [

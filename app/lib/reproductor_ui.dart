@@ -15,6 +15,7 @@ import 'dibujo.dart';
 import 'grabacion.dart';
 import 'grabadora_ui.dart';
 import 'mesa.dart';
+import 'midi_ui.dart';
 import 'movible.dart';
 import 'renombrar.dart';
 import 'sesion.dart' show nombreObra;
@@ -30,7 +31,9 @@ enum AspectoReproductor {
   final String nombre;
 }
 
-Future<void> opcionesReproductor(BuildContext context, Ajustes a) => ventana<void>(
+Future<void> opcionesReproductor(BuildContext context, Abridor ab) {
+  final a = ab.ajustes;
+  return ventana<void>(
       context,
       'Opciones del reproductor',
       (context) => ListenableBuilder(
@@ -45,10 +48,13 @@ Future<void> opcionesReproductor(BuildContext context, Ajustes a) => ventana<voi
             Text('Al llegar al final', style: t.labelLarge),
             const SizedBox(height: 4),
             fichas(a.alFinal, [for (final x in AlFinal.values) (x, x.nombre)], (v) => a.alFinal = v),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(onPressed: () => unawaited(sonidosMidi(context, ab)), icon: const Icon(Icons.piano), label: const Text('Sonidos de los MIDI…')),
           ]);
         },
       ),
     );
+}
 
 // ---- Los tres mandos --------------------------------------------------------
 
@@ -212,13 +218,14 @@ class _PanelReproductorState extends State<PanelReproductor> {
           a.unirAudio(e.id, null);
           setState(() {});
         case 'formato':
+          final midi = esMidi(e.nombre);
           await elegirCalidad(context, a, (x) => a.comoGrabar = x);
           if (!mounted) return;
           final si = await dialogo<bool>(
             context: context,
             builder: (d) => AlertDialog(
-              title: const Text('¿Guardarla en otro formato?'),
-              content: Text('Se crea otro archivo, en ${a.comoGrabar.texto}. «${e.nombre}» se queda como está.'),
+              title: Text(midi ? '¿Guardarlo como audio?' : '¿Guardarla en otro formato?'),
+              content: Text('Se crea otro archivo, en ${a.comoGrabar.texto}${midi ? ', con el tono, la velocidad y los volúmenes que tenga puestos' : ''}. «${e.nombre}» se queda como está.'),
               actions: [
                 TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancelar')),
                 FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Guardar')),
@@ -227,7 +234,8 @@ class _PanelReproductorState extends State<PanelReproductor> {
           );
           if (si != true || !mounted) return;
           final sale = await convertirYGuardar(
-              nav, _ab, await _ab.archivos.preparar(e.id), partir(e.nombre).$1.replaceFirst(RegExp(r' \(original\)$'), ''), a.comoGrabar);
+              nav, _ab, await _ab.archivos.preparar(e.id), partir(e.nombre).$1.replaceFirst(RegExp(r' \(original\)$'), ''), a.comoGrabar,
+              como: midi ? a.comoTocar(e.id).trozo(null, null) : null);
           if (sale == null) return;
           if (a.partituraDe(e.id) case final r?) a.unirAudio(sale.id, r);
           if (mounted) await _leer();
@@ -279,6 +287,7 @@ class _PanelReproductorState extends State<PanelReproductor> {
             if (de != null) ('partitura', Icons.menu_book, 'Abrir su partitura'),
             if (de != null) ('separar', Icons.link_off, 'Separar de la partitura'),
             if (ext == 'WAV') ('formato', Icons.transform, 'Guardar en otro formato…'),
+            if (esMidi(e.nombre)) ('formato', Icons.transform, 'Guardar como audio…'),
             ('eliminar', Icons.delete_outline, 'Eliminar…'),
           ])
             PopupMenuItem(value: v, height: 44, child: Row(children: [Icon(i), const SizedBox(width: 12), Expanded(child: Text(x))])),
@@ -442,13 +451,14 @@ class _PanelReproductorState extends State<PanelReproductor> {
   Future<void> _guardarAsi() async {
     final e = _este, c = o.como, nav = Navigator.of(context), ruta = o.ruta;
     if (e == null || ruta == null) return;
-    if (!c.cambiado && !c.repiteTrozo) return avisoCorto(nav, 'Cambia antes el tono o la velocidad, o marca un trozo.');
+    if (!c.cambiado && !c.repiteTrozo && o.partes.isEmpty) return avisoCorto(nav, 'Cambia antes el tono o la velocidad, o marca un trozo.');
     if (a.grabaciones == null && !await elegirCarpetaGrabaciones(nav, _ab)) return;
     if (!mounted) return;
     final nombre = [
       partir(e.nombre).$1,
       if (c.semitonos != 0) 'tono ${_Mando.tono.corto(c)}',
       if (c.velocidad != 1) 'velocidad ${(c.velocidad * 100).round()}',
+      if (c.partes.isNotEmpty) 'mezcla',
       if (c.repiteTrozo) 'trozo',
     ].join(', ');
     final si = await dialogo<bool>(
@@ -490,11 +500,12 @@ class _PanelReproductorState extends State<PanelReproductor> {
       'Más opciones',
       (d) => Column(mainAxisSize: MainAxisSize.min, children: [
         for (final (i, n, f) in <(IconData, String, VoidCallback?)>[
+          if (o.partes.isNotEmpty) (Icons.piano, 'Instrumentos…', _mezcla),
           (Icons.schedule, 'Ir a un momento…', () => unawaited(_irAMomento())),
           (Icons.save_alt, 'Guardar una copia así…', () => unawaited(_guardarAsi())),
           (Icons.settings_backup_restore, 'Volver todo a lo normal', () => _poner(const ComoTocar())),
           (Icons.menu_book, con == null ? 'Sin partitura unida' : 'Abrir «${nombreObra(con.nombre)}»', con == null ? null : () => unawaited(_hacer(_este!, 'partitura'))),
-          (Icons.tune, 'Aspecto y final…', () => unawaited(opcionesReproductor(context, a))),
+          (Icons.tune, 'Aspecto y final…', () => unawaited(opcionesReproductor(context, _ab))),
         ])
           ListTile(
             leading: Icon(i),
@@ -508,6 +519,8 @@ class _PanelReproductorState extends State<PanelReproductor> {
       ]),
     ));
   }
+
+  void _mezcla() => unawaited(mezclaMidi(context, o, alSoltar: _apuntar));
 
   // ---- Las piezas ----
 
@@ -582,6 +595,7 @@ class _PanelReproductorState extends State<PanelReproductor> {
       conLista
           ? p(Icons.queue_music, 'Lista', 'Ver la lista', () => setState(() => _enLista = true))
           : p(Icons.library_music_outlined, 'Partitura', 'Abrir su partitura', con == null ? null : () => unawaited(_hacer(_este!, 'partitura'))),
+      if (o.partes.isNotEmpty) p(Icons.piano, 'Partes', 'Volumen de cada instrumento', _mezcla, k.partes.isNotEmpty),
       p(Icons.more_horiz, 'Más', 'Más opciones', _si(_mas)),
     ]);
   }

@@ -67,6 +67,7 @@ flutter:
     - assets/emoji/
     - assets/fuentes/
     - assets/licencias/
+    - assets/sonidos/
   fonts:
     - family: TA normal
       fonts:

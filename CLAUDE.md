@@ -35,7 +35,8 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
 - Las hojas pueden pasar de abajo arriba (`Utiles.haciaArribaVertical` y `haciaArribaHorizontal`, de fábrica no). Con la página a lo ancho, primero baja y al final pasa.
 - `numero.dart`: el número que pone la aplicación (sitio, tamaño, color…). En medias hojas cada mitad cuenta como una.
 - `area.dart`: elegir con el dedo lo que se ve de la hoja (`Margenes.area`, `VistaPartitura.areas`).
-- Los menús desplegables son fijos; solo se arrastran las ventanas (`dialogo`). El menú Vista va en pestañas.
+- Los menús y los avisos son fijos (`dialogo`, `desplegar`); solo se arrastra la barrita de lo seleccionado. El menú Vista va en pestañas.
+- `Trazo.marco`: recuadro de color y grosor alrededor de figuras, signos y textos (`"q"` en el JSON). En el PDF va dentro de la misma anotación.
 - Los menús del visor se cierran tocando fuera (capa «fuera»), tocando su icono, con Escape o con Atrás.
 - `Trazo.giro`: figuras, signos y textos giran alrededor de su centro (`limites` va sin girar; `esquinas` y `ocupa`, girado). Lo escrito a
   mano se gira punto a punto. Con una herramienta de poner cosas, tocar algo suyo ya puesto lo coge en vez de poner otro encima.
@@ -52,12 +53,14 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
 ## Colecciones
 
 - `Coleccion` es solo una lista de `Pieza` (dirección del archivo, nombre y nota), dentro de `ajustes.json`. No mueve ni copia archivos. Una partitura puede repetirse.
-- `Pieza.version`: otra versión de la anterior (o su letra); comparte número: 02A, 02B. `nombres.dart` numera: de fábrica desde 01, con espacios («01 - Vals De Ana», lo pidió el usuario) y sin tildes, ñ ni signos; todo se elige y se recuerda.
+- `Pieza.version`: otra versión de la anterior (o su letra); comparte número: 02A, 02B. `Pieza.letra` la fija el usuario (null, automática; '', sin letra).
+  `Ajustes.nombreOriginal` recuerda cómo se llamaba cada archivo antes de numerarlo, para volver. `nombres.dart` numera: de fábrica desde 01, con espacios («01 - Vals De Ana», lo pidió el usuario) y sin tildes, ñ ni signos; todo se elige y se recuerda.
 - Elegir en las listas (`casillas.dart`): dejando pulsado uno y tocando los demás; Atrás deja de elegir. Las casillas fijas son opcionales.
 - Tocando una colección no se pregunta por la copia anotada: se abre, salvo que en Ajustes se pida el original.
 
 ## Pruebas
 
+- Definir antes `PDFIUM_LIB`, `SONIDO_LIB` y `FUENTES` (la carpeta `bin/cache/artifacts/material_fonts` de Flutter): sin `FUENTES`, las pruebas de sitio fallan por la letra.
 - Un solo `flutter test` por carpeta a la vez (`-j 3` para ir en paralelo). Varios a la vez estropean `build/test_cache` y el compilador se queda sin memoria.
 
 ## Compartir
@@ -105,10 +108,12 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
 - `atril_golpe` = n·100000 + tramo·10000 + tiempo·100 + parte; tramo: 0 normal, 1 entrada, 2 callado. La entrada, los compases callados y la vibración (`Estudio`) se eligen en «Opciones del metrónomo» y salen de fábrica apagados. La entrada no cuenta para «Subir solo».
 - `llenarMitad` null = lo normal: la mitad llena la pantalla salvo que haya que deformar más de `estirarHasta`. «Lo normal» vuelve a null.
 - Leyendo, el zoom no pasa del ancho de la página salvo con «Libre»; anotando es libre. Dos toques: a lo ancho y vuelta (o pantalla completa, o nada).
+- `encima.dart`: lo que va sobre la música (número, botón de menús, reloj) busca hueco (`huecoCerca`, `Analisis.hayTinta`) o se pone en la franja de la
+  cámara (`Franja`); `BarraPaginas`, la barra con miniatura y número para ir a otra página.
 - Pantalla completa: siempre con botón arriba a la derecha para volver; también Atrás, Esc y tocar en el centro.
 - **Inicio y Ajustes no se desplazan**: solo las listas, por dentro. En estrecho van en pestañas.
 - Carpeta de anotadas: si la elegida no lleva «anotad» en el nombre, se pregunta si crear dentro «Partituras anotadas» o guardar ahí mismo.
-- Todo a la vista: ajustes y menús sin desplazamiento, en tiras de una fila; los diálogos se arrastran (`dialogo` de `movible.dart`). `test/cabe.dart` comprueba textos cortados y cosas escondidas, también con la negrita del sistema.
+- Todo a la vista: ajustes y menús sin desplazamiento, en tiras de una fila; los diálogos no se mueven (lo pidió el usuario en la 17). `test/cabe.dart` comprueba textos cortados y cosas escondidas, también con la negrita del sistema.
 - `ConApartados`: botones grandes para ir a cada apartado; la partitura abierta no se cierra al buscar o afinar.
 - Metrónomo: por defecto solo destaca el color del primer tiempo; los demás, iguales. Se elige en sus opciones.
 - `Reciente.clave` junta el mismo archivo llegado por dos caminos (elegido o desde su carpeta).
@@ -138,6 +143,8 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
 - **Imprimir** (`imprimir.dart`): `hojas.dart` reparte las páginas en las caras, `hojas_pdf.dart` compone el PDF con PDFium (sin
   pasarlo a imagen) y `Impresora.kt` lo da a Android, que elige impresora y copias. Siempre con los márgenes originales: los ajustados
   son solo para la pantalla.
+  «Rellenar la hoja» no recorta nunca: estira hasta un 20 %. `Cara.numeros`: el número de cada página impresa, en el orden en que se lee (también en el
+  cuadernillo). La vista previa se amplía (`Ampliable`).
   Derecho a la impresora, sin la ventana de Android y para cualquier marca: `ipp.dart` la busca (mDNS, por su UUID aunque cambie de IP), le
   pregunta qué sabe hacer, manda y sigue el trabajo; `raster.dart` dibuja las hojas (PWG o URF) si no entiende el PDF; `elegir_impresora.dart`
   es el recuadro y la ayuda para conectar (misma red, Wi-Fi Direct, IP, complementos de Android). `Redes.kt` habla por la wifi aunque no
@@ -210,6 +217,11 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
     sonido en un anillo; si el aparato no puede, pasa solo a R2, «sonido ligero»). WAV, MP3 y FLAC los lee miniaudio; lo demás, en Android, MediaCodec (sin
     probar en aparatos). Control en `lib/tocar.dart` (`MotorTocar`, `Oidor`, `ComoTocar`, que se recuerda por archivo en `Ajustes.comoTocar`) y pantallas en
     `lib/reproductor_ui.dart`. Para probarlo de verdad: `SONIDO_LIB=…  TOCAR=un.mp3`. Falta: vídeo, red y demás de VLC, MIDI, y seguir sonando al salir.
+  - **MIDI, hecho para la 18 (02/01/2027)**: `nativo/midi.cpp` lee el archivo (una parte por pista y canal, con su nombre y su volumen) y lo toca con
+    TinySoundFont (`codec/tinysoundfont`, con un cambio nuestro: solo carga las muestras de los instrumentos que se usan). Tono y velocidad se cambian en
+    las notas, sin Rubber Band. En Dart, `midi.dart` (`ParteMidi`, `Bancos`) y `midi_ui.dart` (mezclador «Partes» y «Sonidos de los MIDI»). El banco
+    FluidR3 Mono va en `assets/sonidos` y la primera vez se copia a la carpeta de datos; FluidR3 GM (142 MB) se descarga si se pide. La mezcla se guarda en
+    `ComoTocar.partes`. Falta: MuseScore General (hay que comprobar su dirección, ftp.osuosl.org), y abrir MIDI desde Carpeta. Sin probar en aparatos.
   - **La prueba 17 sale del commit `e7a3014`** (etiqueta local `prueba-17`): los arreglos de la 16 van sobre él, y luego se unen aquí.
   - **Aprobado (30/12/2026)**: grabar con acompañamiento (audio o MIDI de fondo con su tono y velocidad, compases de entrada, auriculares para que el micrófono
     recoja solo el instrumento, luego volumen de cada pista, cuadrar en milisegundos y guardar solo la toma, la mezcla o las dos).
@@ -250,6 +262,8 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
   unidas a una partitura (se ven desde el atril), archivo y papelera (nunca se vacía sola). Se guardan en `notas.json`, aparte de los ajustes.
   Pedido por el usuario el 30/12/2026: **a mano con lápiz** (`tinta.dart`: hojas DIN A4 seguidas, de pie o tumbadas, y líneas en tres tamaños: en pantalla hace falta más sitio que en papel; el dedo mueve en cuanto se ve un
   lápiz), **fotos** (`fotos_nota.dart`, copiadas en `fotos_notas/`), papel liso, rayas, cuadros y **pautas de 4, 5 y 6 líneas**, texto con rayas, e
+  Las fotos se pueden colocar en la hoja, delante o detrás de lo escrito (`colocar_fotos.dart`, `Apunte.puestas`, en partes de la hoja); al PDF pasan con
+  `componerHojas`. De la galería, con `Archivos.elegirFotos`.
   **imprimir, guardar en PDF y compartir en DIN A4** (`nota_pdf.dart`, con la pantalla de imprimir de siempre). Falta sincronizarlas (con «Nube y compartir»).
 - Girar páginas, capas, sellos propios.
 

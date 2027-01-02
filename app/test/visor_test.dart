@@ -5,11 +5,9 @@
 // Con el PDF de ejemplo y PDFium de verdad: PDFIUM_LIB = ruta de libpdfium.so. Con CAPTURAS=carpeta guarda imágenes.
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pdfrx/pdfrx.dart';
@@ -20,6 +18,7 @@ import 'package:totalatril/vista.dart';
 
 import 'cabe.dart';
 import 'fuentes_de_prueba.dart';
+import 'retrato.dart';
 
 final lib = Platform.environment['PDFIUM_LIB'];
 final capturas = Platform.environment['CAPTURAS'];
@@ -48,11 +47,7 @@ Future<void> esperar(WidgetTester t) async {
 
 Future<void> foto(WidgetTester t, String n) async {
   if (capturas == null) return;
-  final b = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
-  await t.runAsync(() async {
-    final d = await (await b.toImage()).toByteData(format: ui.ImageByteFormat.png);
-    File('$capturas/$n.png').writeAsBytesSync(d!.buffer.asUint8List());
-  });
+  await retratar(t, '$capturas/$n.png', de: find.byType(RepaintBoundary).first);
 }
 
 Future<void> trazo(WidgetTester t, Offset a, Offset b, PointerDeviceKind k, {int botones = kPrimaryButton}) async {

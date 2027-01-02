@@ -164,7 +164,9 @@ String cabe(Duration d) => d.inMinutes >= 120
             : 'nada';
 
 const extensionesAudio = ['mp3', 'wav', 'flac', 'opus', 'ogg', 'm4a', 'aac'];
-bool esAudio(String nombre) => extensionesAudio.contains(nombre.split('.').last.toLowerCase());
+const extensionesMidi = ['mid', 'midi', 'kar', 'rmi'];
+bool esMidi(String nombre) => extensionesMidi.contains(nombre.split('.').last.toLowerCase());
+bool esAudio(String nombre) => extensionesAudio.contains(nombre.split('.').last.toLowerCase()) || esMidi(nombre);
 
 // ---- El motor ---------------------------------------------------------------
 

@@ -31,6 +31,7 @@ import 'nombres.dart';
 import 'numero.dart';
 import 'orden.dart';
 import 'metronomo.dart';
+import 'midi.dart';
 import 'utiles.dart';
 import 'vista.dart';
 
@@ -436,6 +437,21 @@ class Ajustes extends ChangeNotifier {
     _cambio();
   }
 
+  /// Con qué sonidos se tocan los MIDI.
+  BancoSonidos _bancoMidi = BancoSonidos.dentro;
+  BancoSonidos get bancoMidi => _bancoMidi;
+  set bancoMidi(BancoSonidos v) {
+    _bancoMidi = v;
+    _cambio();
+  }
+
+  bool _salaMidi = true;
+  bool get salaMidi => _salaMidi;
+  set salaMidi(bool v) {
+    _salaMidi = v;
+    _cambio();
+  }
+
   AlFinal _alFinal = AlFinal.parar;
   AlFinal get alFinal => _alFinal;
   set alFinal(AlFinal v) {
@@ -734,6 +750,8 @@ class Ajustes extends ChangeNotifier {
     _comoGrabar = ComoGrabar.leer(j['comoGrabar']);
     _vistaGrabar = VistaGrabar.values.asNameMap()[j['vistaGrabar']] ?? VistaGrabar.aguja;
     _aspectoReproductor = AspectoReproductor.values.asNameMap()[j['aspectoReproductor']] ?? AspectoReproductor.aparato;
+    _bancoMidi = BancoSonidos.values.asNameMap()[j['bancoMidi']] ?? BancoSonidos.dentro;
+    _salaMidi = j['salaMidi'] != false;
     _alFinal = AlFinal.values.asNameMap()[j['alFinal']] ?? AlFinal.parar;
     if (j['comoTocar'] case final Map<Object?, Object?> m) {
       for (final MapEntry(:key, :value) in m.entries) {
@@ -1018,6 +1036,8 @@ class Ajustes extends ChangeNotifier {
       'vistaGrabar': _vistaGrabar.name,
       'aspectoReproductor': _aspectoReproductor.name,
       'alFinal': _alFinal.name,
+      'bancoMidi': _bancoMidi.name,
+      'salaMidi': _salaMidi,
       if (_comoTocar.isNotEmpty) 'comoTocar': {for (final MapEntry(:key, :value) in _comoTocar.entries) key: value.json},
       if (_grabaciones case final u?) 'grabaciones': u.json,
       if (_audios.isNotEmpty) 'audios': {for (final MapEntry(:key, :value) in _audios.entries) key: value.json},

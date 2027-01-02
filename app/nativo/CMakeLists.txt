@@ -41,9 +41,16 @@ else()
   target_compile_options(atril_rubberband PRIVATE -O3 -ffast-math -w -ffunction-sections -fdata-sections)
 endif()
 
-add_library(atril_sonido SHARED sonido.cpp grabar.cpp tocar.cpp)
+# Los sonidos de los bancos SF3 vienen en Vorbis.
+add_library(atril_vorbis STATIC ${COD}/tinysoundfont/stb_vorbis.c)
+set_target_properties(atril_vorbis PROPERTIES POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden)
+if(NOT MSVC)
+  target_compile_options(atril_vorbis PRIVATE -O2 -w -ffunction-sections -fdata-sections)
+endif()
+
+add_library(atril_sonido SHARED sonido.cpp grabar.cpp tocar.cpp midi.cpp)
 set_target_properties(atril_sonido PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON CXX_VISIBILITY_PRESET hidden)
-target_link_libraries(atril_sonido PRIVATE atril_lame atril_flac atril_opus atril_rubberband)
+target_link_libraries(atril_sonido PRIVATE atril_lame atril_flac atril_opus atril_rubberband atril_vorbis)
 if(NOT MSVC)
   target_compile_options(atril_sonido PRIVATE -O2 -fno-exceptions -fno-rtti)
   target_link_options(atril_sonido PRIVATE -Wl,--gc-sections -Wl,--exclude-libs,ALL)

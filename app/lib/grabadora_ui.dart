@@ -77,6 +77,7 @@ Future<Elemento?> convertirYGuardar(NavigatorState nav, Abridor a, String origin
   try {
     final sale = '${tmp.path}${Platform.pathSeparator}$nombre.${c.formato.extension}';
     var de = original;
+    if (esMidi(original)) await a.bancos.poner();
     if (como != null) {
       de = '${tmp.path}${Platform.pathSeparator}cambiado.wav';
       await MotorTocar.actual.guardar(original, de, como, van: (v) => van.value = v * 0.7, dejar: () => dejar);

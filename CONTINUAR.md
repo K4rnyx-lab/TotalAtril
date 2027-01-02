@@ -1,17 +1,20 @@
-# Por dónde seguir (31/12/2026)
+# Por dónde seguir (2/1/2027)
 
-Para empezar un chat nuevo: leer esto, `CLAUDE.md` y `herramientas/listas/prueba-16-respuestas.md`. Se habla en castellano.
+Para empezar un chat nuevo: leer esto, `CLAUDE.md` y `herramientas/listas/prueba-17-respuestas.md`. Se habla en castellano.
 
 ## Estado
 
 - Entregada la prueba 17 (0.15.0, código 17), compilada desde el commit `e7a3014`, con `herramientas/listas/prueba-17.json`:
-  lista única con lo nuevo y todo lo que quedaba de la 16. Se espera el Word con las respuestas (A55 primero; la P605, después).
+  lista única con lo nuevo y todo lo que quedaba de la 16. Respondidos los bloques 1 a 7; faltan del 8 al 15 y las preguntas finales, que el
+  usuario prueba con `prueba-17-resto.json` (Word enviado el 2/1/2027).
+- Corregido en la rama todo lo de esos bloques, salvo dos cosas: 7.7, el PDF que Adobe no abre (no se reproduce; pedido otra vez en el bloque 16 de
+  la lista nueva), y 7.9, explicarlo en la ayuda. El Kotlin está sin compilar: el usuario pidió no compilar hasta tener bastantes cosas.
 - En la rama `claude/prueba-minima` ya está la primera parte de la 18 (0.16.0, código 18): el reproductor, con volumen de más del 100 %,
   tono por semitonos y velocidad sin cambiar la afinación. No se entrega hasta tener las respuestas de la 17.
 
 ## Falta para la 18
 
-1. MIDI: tocar, silenciar o subir un instrumento, pasar a MP3 con las calidades de la grabadora. Bancos: dentro FluidR3Mono (23 MB);
+1. MIDI: **hecho** (02/01/2027), sin probar en aparatos; falta ofrecer también el banco MuseScore General. Bancos: dentro FluidR3Mono (23 MB);
    para descargar y quitar, MuseScore General Lite (38 MB) y FluidR3 (141 MB). Citar a sus autores.
 2. Funciones de VLC (libVLC, LGPL) reunidas en «Más»: ecualizador, pista, retraso, canales, igualar volumen, aleatorio, marcadores, capítulos,
    apagar solo, datos, vídeo, subtítulos, ventanita, capturar, red y enviar a la tele. Sin discos protegidos.

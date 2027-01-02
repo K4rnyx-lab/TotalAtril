@@ -9,6 +9,7 @@
 #define MA_NO_RESOURCE_MANAGER
 #define MA_NO_NODE_GRAPH
 #define MA_NO_ENGINE
+#include "midi.h"
 #include "miniaudio.h"
 
 #include <rubberband/RubberBandStretcher.h>
@@ -59,6 +60,31 @@ struct Origen {
   /// Los que ha leído; 0, se acabó.
   virtual int leer(float* p, int n) = 0;
   virtual bool ir(int64_t a) = 0;
+
+  /// Lo que avanza el archivo por cada marco que da. Solo los MIDI lo cambian: llevan dentro el tono y la velocidad.
+  virtual double paso() const { return 1; }
+  virtual midi::Sinte* sinte() { return nullptr; }
+};
+
+/// Las notas de un MIDI, tocadas con el banco de sonidos que haya puesto.
+struct DeNotas : Origen {
+  midi::Sinte s;
+  int abrir(const char* ruta, const char* banco) {
+    const int r = s.abrir(ruta, banco);
+    hz = midi::Sinte::kHz, marcos = int64_t(s.marcos());
+    return r;
+  }
+  int leer(float* p, int n) override {
+    if (s.acabado()) return 0;
+    s.leer(p, n);
+    return n;
+  }
+  bool ir(int64_t a) override {
+    s.ir(double(a));
+    return true;
+  }
+  double paso() const override { return s.paso(); }
+  midi::Sinte* sinte() override { return &s; }
 };
 
 /// WAV, MP3 y FLAC, igual en todos los aparatos.
@@ -250,7 +276,26 @@ struct DeAndroid : Origen {
 };
 #endif
 
-std::unique_ptr<Origen> abrir_origen(const char* ruta) {
+std::mutex cual_banco;
+std::string banco;
+std::atomic<bool> con_sala{true};
+
+/// [error]: por qué no se puede.
+std::unique_ptr<Origen> abrir_origen(const char* ruta, int* error = nullptr) {
+  if (error) *error = kNoLee;
+  if (midi::es_midi(ruta)) {
+    std::string b;
+    {
+      std::lock_guard<std::mutex> l(cual_banco);
+      b = banco;
+    }
+    std::unique_ptr<DeNotas> p(new DeNotas);
+    const int r = p->abrir(ruta, b.c_str());
+    if (error) *error = r;
+    if (r != 0) return nullptr;
+    p->s.sala = con_sala.load();
+    return p;
+  }
   {
     std::unique_ptr<Propio> p(new Propio);
     if (p->abrir(ruta)) return p;
@@ -327,6 +372,7 @@ class Toque {
   std::atomic<int> motor_pedido{0};  // 0, el que pueda; kFino o kLigero
 
   int hz() const { return hz_; }
+  midi::Sinte* sinte() { return o_->sinte(); }
   int64_t marcos() const { return o_->marcos; }
 
   /// El marco del archivo que se oye.
@@ -432,7 +478,7 @@ class Toque {
         en_ = double(pedido_en_.load());
         ultimo_ = false;
         if (!o_->ir(int64_t(en_))) falla_ = true;
-        lee_ = int64_t(en_);
+        lee_ = en_;
         cruce_.clear();
         cruzado_ = 0;
         apuntar(0);
@@ -452,6 +498,7 @@ class Toque {
   }
 
   int el_que_toca() const {
+    if (o_->sinte()) return kDirecto;
     if (std::fabs(semitonos.load()) < 0.005f && std::fabs(velocidad.load() - 1.f) < 0.002f) return kDirecto;
     const int m = motor_pedido.load();
     return m == kFino || m == kLigero ? m : lento_ ? kLigero : kFino;
@@ -462,7 +509,7 @@ class Toque {
     const int m = el_que_toca();
     if (m == kDirecto) {
       motor_ = m;
-      if (!de_nuevo) o_->ir(lee_ = int64_t(en_));
+      if (!de_nuevo) o_->ir(int64_t(lee_ = std::floor(en_)));
       return;
     }
     if (!rb_ || motor_.load() != m) {
@@ -476,7 +523,7 @@ class Toque {
     }
     motor_ = m;
     ajustar();
-    if (!de_nuevo) o_->ir(lee_ = int64_t(en_));
+    if (!de_nuevo) o_->ir(int64_t(lee_ = std::floor(en_)));
     // Lo que tarda en arrancar se llena de silencio y luego se tira.
     int relleno = int(rb_->getPreferredStartPad());
     std::vector<float> cero(kPaso, 0.f);
@@ -499,15 +546,15 @@ class Toque {
   int leer(float* p, int n) {
     int hechos = 0, vacias = 0;
     while (hechos < n) {
-      const int64_t a = a_.load(), b = b_.load();
+      const double a = double(a_.load()), b = double(b_.load()), antes = lee_;
       int k = n - hechos;
-      if (a >= 0 && lee_ < b) k = int(std::min<int64_t>(k, b - lee_));
+      if (a >= 0 && lee_ < b) k = std::max(1, int(std::min(double(k), std::ceil((b - lee_) / o_->paso()))));
       const int l = o_->leer(p + hechos * 2, k);
-      hechos += l, lee_ += l;
+      hechos += l, lee_ += l * o_->paso();
       vacias = l ? 0 : vacias + 1;
-      const bool vuelta = a >= 0 && (lee_ == b || l < k);
+      const bool vuelta = a >= 0 && ((antes < b && lee_ >= b) || l < k);
       if (vuelta && vacias < 2) {
-        o_->ir(lee_ = a);
+        o_->ir(int64_t(lee_ = a));
       } else if (l < k) {
         break;
       }
@@ -575,7 +622,7 @@ class Toque {
       n = leer(&s[va], kPaso);
       s.resize(va + size_t(n) * 2);
       if (n < kPaso) ultimo_ = true;
-      avanzar(n);
+      avanzar(n * o_->paso());
       return;
     }
     for (int vueltas = 0; vueltas < 64; vueltas++) {
@@ -643,8 +690,7 @@ class Toque {
 
   // Del hilo que estira.
   std::unique_ptr<RubberBandStretcher> rb_;
-  double en_ = 0, gasta_ = 0, hace_ = 0;
-  int64_t lee_ = 0;
+  double en_ = 0, lee_ = 0, gasta_ = 0, hace_ = 0;
   int tirar_ = 0, cruzado_ = 0;
   bool lento_ = false, acabado_ = false;
   std::vector<float> fuera_, cruce_, entra_ = std::vector<float>(kPaso * 2), izq_ = std::vector<float>(kPaso), der_ = std::vector<float>(kPaso), sale_[2];
@@ -679,11 +725,13 @@ bool cabecera_wav(FILE* f, int hz, uint32_t datos) {
 
 }  // namespace
 
-/// Abre un archivo, parado al principio, y cierra el que hubiera. Lo que dura en milésimas; -1, no suena el altavoz; -2, no se entiende.
+/// Abre un archivo, parado al principio, y cierra el que hubiera. Lo que dura en milésimas; -1, no suena el altavoz; -2, no se entiende; -4, es un
+/// MIDI y no hay banco de sonidos; -5, el banco no vale; -6, no cabe en la memoria.
 /// [altavoz] a 0: sin sonido, para las pruebas (se saca con atril_tocar_sacar).
 EXPORTAR int64_t atril_tocar_abrir(const char* ruta, int altavoz) {
-  std::unique_ptr<Origen> o = abrir_origen(ruta);
-  if (!o) return kNoLee;
+  int error;
+  std::unique_ptr<Origen> o = abrir_origen(ruta, &error);
+  if (!o) return error;
   std::unique_ptr<Toque> t(new Toque(std::move(o)));
   const int64_t ms = t->marcos() * 1000 / t->hz();
   std::lock_guard<std::mutex> l(cierre);
@@ -716,6 +764,42 @@ EXPORTAR void atril_tocar_como(double semitonos, double velocidad, double volume
   actual->velocidad = float(std::max(0.2, std::min(4.0, velocidad)));
   actual->volumen = float(std::max(0.0, std::min(4.0, volumen)));
   actual->motor_pedido = motor;
+  if (midi::Sinte* s = actual->sinte()) s->semitonos = int(std::lround(semitonos)), s->velocidad = actual->velocidad.load();
+}
+
+/// El banco de sonidos (SF2 o SF3) para los MIDI que se abran desde ahora.
+EXPORTAR void atril_midi_banco(const char* ruta) {
+  std::lock_guard<std::mutex> l(cual_banco);
+  banco = ruta;
+}
+
+/// El eco de sala de los MIDI.
+EXPORTAR void atril_midi_sala(int si) {
+  con_sala = si != 0;
+  std::lock_guard<std::mutex> l(cierre);
+  if (actual && actual->sinte()) actual->sinte()->sala = si != 0;
+}
+
+/// Las partes del MIDI abierto, una por renglón: programa, percusión, canal, notas y nombre, separados por tabuladores. Lo que ocupa; 0, no es un MIDI.
+EXPORTAR int atril_midi_partes(char* s, int cabe) {
+  std::lock_guard<std::mutex> l(cierre);
+  midi::Sinte* m = actual ? actual->sinte() : nullptr;
+  if (!m) return 0;
+  std::string r;
+  for (const midi::Parte& p : m->pieza.partes) {
+    r += std::to_string(p.programa) + '\t' + (p.percusion ? '1' : '0') + '\t' + std::to_string(p.canal) + '\t' + std::to_string(p.notas) + '\t';
+    for (const char c : p.nombre) r += uint8_t(c) < 32 ? ' ' : c;
+    r += '\n';
+  }
+  if (int(r.size()) <= cabe) std::memcpy(s, r.data(), r.size());
+  return int(r.size());
+}
+
+/// El volumen de una parte del MIDI abierto, de 0 a 2.
+EXPORTAR void atril_midi_volumen(int parte, double v) {
+  std::lock_guard<std::mutex> l(cierre);
+  midi::Sinte* m = actual ? actual->sinte() : nullptr;
+  if (m && parte >= 0 && size_t(parte) < m->pieza.partes.size()) m->volumen[size_t(parte)] = float(std::max(0.0, std::min(2.0, v)));
 }
 
 /// Repite de [a] a [b], en milésimas. Negativo, nada.
@@ -758,6 +842,31 @@ EXPORTAR int atril_onda(const char* ruta, float* s, int n, int32_t* van) {
   if (!o) return kNoLee;
   auto* v = reinterpret_cast<std::atomic<int32_t>*>(van);
   std::fill(s, s + n, 0.f);
+  if (midi::Sinte* m = o->sinte()) {
+    // De un MIDI se dibujan las notas: tocarlo entero para esto tardaría.
+    std::vector<std::pair<int, float>> suenan;
+    size_t i = 0;
+    const auto& l = m->pieza.sucesos;
+    for (int x = 0; x < n; x++) {
+      const double hasta = m->pieza.dura * (x + 1) / n;
+      float q = 0;
+      for (const auto& p : suenan) q += p.second * 0.6f;
+      for (; i < l.size() && l[i].ms < hasta; i++) {
+        const int cual = l[i].parte * 128 + l[i].a;
+        if (l[i].tipo == 0x90) q += float(l[i].b) * float(l[i].b), suenan.emplace_back(cual, float(l[i].b) * float(l[i].b));
+        if (l[i].tipo != 0x80) continue;
+        for (size_t k = 0; k < suenan.size(); k++) {
+          if (suenan[k].first != cual) continue;
+          suenan.erase(suenan.begin() + long(k));
+          break;
+        }
+      }
+      s[x] = std::sqrt(q);
+    }
+    const float mas = *std::max_element(s, s + n);
+    for (int x = 0; x < n && mas > 0; x++) s[x] = s[x] / mas * 0.9f;
+    return 0;
+  }
   std::vector<float> b(8192);
   int64_t va = 0;
   int k;
@@ -776,9 +885,17 @@ EXPORTAR int atril_onda(const char* ruta, float* s, int n, int32_t* van) {
 }
 
 /// Guarda en un WAV de 24 bits lo que se oye con ese tono y esa velocidad, siempre con el motor bueno. Entre [a] y [b] ms; [b] negativo, hasta el final.
-EXPORTAR int atril_tocar_guardar(const char* de, const char* a_donde, double semitonos, double velocidad, double a, double b, int32_t* van) {
-  std::unique_ptr<Origen> o = abrir_origen(de);
-  if (!o) return kNoLee;
+/// [mezcla], de [partes]: el volumen de cada parte, si es un MIDI.
+EXPORTAR int atril_tocar_guardar(const char* de, const char* a_donde, double semitonos, double velocidad, double a, double b, const float* mezcla, int partes,
+                                 int32_t* van) {
+  int error;
+  std::unique_ptr<Origen> o = abrir_origen(de, &error);
+  if (!o) return error;
+  midi::Sinte* notas = o->sinte();
+  if (notas) {
+    notas->semitonos = int(std::lround(semitonos)), notas->velocidad = float(velocidad);
+    for (int i = 0; i < partes && size_t(i) < notas->pieza.partes.size(); i++) notas->volumen[size_t(i)] = mezcla[i];
+  }
   std::unique_ptr<FILE, Cierra> f(abrir_archivo(a_donde, "wb+"));
   if (!f || !cabecera_wav(f.get(), o->hz, 0)) return kNoEscribe;
   auto* v = reinterpret_cast<std::atomic<int32_t>*>(van);
@@ -786,7 +903,7 @@ EXPORTAR int atril_tocar_guardar(const char* de, const char* a_donde, double sem
   if (hasta <= desde) return kNoLee;
   // Un WAV no pasa de 4 GB.
   if (double(hasta - desde) / velocidad * 6 > 4.0e9) return kNoEscribe;
-  const bool directo = std::fabs(semitonos) < 0.005 && std::fabs(velocidad - 1) < 0.002;
+  const bool directo = notas || (std::fabs(semitonos) < 0.005 && std::fabs(velocidad - 1) < 0.002);
   using R = RubberBandStretcher;
   std::unique_ptr<R> r;
   if (!directo) {
@@ -798,32 +915,39 @@ EXPORTAR int atril_tocar_guardar(const char* de, const char* a_donde, double sem
   std::vector<float> x(8192), izq(4096), der(4096), s;
   std::vector<uint8_t> bytes;
   uint32_t datos = 0;
+  // Los MIDI se tocan dos veces: la primera, para saber lo fuerte que suena y que no se recorte.
+  float pico = 0, gana = 1;
   auto escribir = [&](const float* i, const float* d, int salto, int n) {
     bytes.clear();
     for (int k = 0; k < n; k++) {
       for (const float q : {i[k * salto], d[k * salto]}) {
-        const int32_t e = int32_t(std::lround(std::max(-1.f, std::min(1.f, q)) * 8388607.f));
+        const int32_t e = int32_t(std::lround(std::max(-1.f, std::min(1.f, q * gana)) * 8388607.f));
         bytes.push_back(uint8_t(e)), bytes.push_back(uint8_t(e >> 8)), bytes.push_back(uint8_t(e >> 16));
       }
     }
     datos += uint32_t(bytes.size());
     return std::fwrite(bytes.data(), 1, bytes.size(), f.get()) == bytes.size();
   };
-  for (int pasada = directo ? 1 : 0; pasada < 2; pasada++) {
+  for (int pasada = directo && !notas ? 1 : 0; pasada < 2; pasada++) {
+    if (notas && pasada == 1 && pico > 0.98f) gana = 0.98f / pico;
     if (!o->ir(desde)) return kNoLee;
-    int64_t va = desde;
+    double va = double(desde);
     bool fin = false;
     while (!fin) {
-      const int n = o->leer(x.data(), int(std::min<int64_t>(4096, hasta - va)));
-      va += n;
-      fin = n == 0 || va >= hasta;
-      const double parte = double(va - desde) / double(hasta - desde);
+      const int n = o->leer(x.data(), std::max(1, int(std::min(4096.0, std::ceil((double(hasta) - va) / o->paso())))));
+      va += n * o->paso();
+      fin = n == 0 || va >= double(hasta);
+      const double parte = (va - double(desde)) / double(hasta - desde);
       int32_t antes = v->load();
-      const int32_t ahora = int32_t(1000 * (directo ? parte : pasada == 0 ? parte * 0.15 : 0.15 + parte * 0.85));
+      const int32_t ahora = int32_t(1000 * (notas ? (parte + pasada) / 2 : directo ? parte : pasada == 0 ? parte * 0.15 : 0.15 + parte * 0.85));
       while (antes >= 0 && !v->compare_exchange_weak(antes, ahora)) {
       }
       if (antes < 0) return kCancelado;
       if (directo) {
+        if (pasada == 0) {
+          for (int i = 0; i < 2 * n; i++) pico = std::max(pico, std::fabs(x[size_t(i)]));
+          continue;
+        }
         if (n && !escribir(x.data(), x.data() + 1, 2, n)) return kNoEscribe;
         continue;
       }

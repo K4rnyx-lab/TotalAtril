@@ -11,23 +11,27 @@ import 'dart:math' as math;
 import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart';
 
-import 'grabacion.dart' show Dejado;
+import 'grabacion.dart' show Dejado, esMidi;
+import 'midi.dart' show ParteMidi;
 
 /// Cómo se escucha un audio. El archivo no se toca: se recuerda aparte.
 @immutable
 class ComoTocar {
-  const ComoTocar({this.semitonos = 0, this.velocidad = 1, this.volumen = 1, this.a, this.b});
+  const ComoTocar({this.semitonos = 0, this.velocidad = 1, this.volumen = 1, this.a, this.b, this.partes = const {}});
   final int semitonos;
   final double velocidad, volumen;
 
   /// El trozo que se repite. Con [a] y sin [b], falta marcar dónde acaba.
   final Duration? a, b;
 
+  /// En un MIDI, el volumen de cada parte (por su número) que no está como viene: 0, callada.
+  final Map<int, double> partes;
+
   static const maxSemitonos = 12, minVelocidad = 0.25, maxVelocidad = 2.0, maxVolumen = 2.0;
 
   bool get repiteTrozo => a != null && b != null;
   bool get cambiado => semitonos != 0 || velocidad != 1;
-  bool get deFabrica => !cambiado && volumen == 1 && a == null;
+  bool get deFabrica => !cambiado && volumen == 1 && a == null && partes.isEmpty;
 
   ComoTocar con({int? semitonos, double? velocidad, double? volumen}) => ComoTocar(
         semitonos: (semitonos ?? this.semitonos).clamp(-maxSemitonos, maxSemitonos),
@@ -36,8 +40,13 @@ class ComoTocar {
         volumen: ((volumen ?? this.volumen) * 100).round().clamp(0, (maxVolumen * 100).round()) / 100,
         a: a,
         b: b,
+        partes: partes,
       );
-  ComoTocar trozo(Duration? a, Duration? b) => ComoTocar(semitonos: semitonos, velocidad: velocidad, volumen: volumen, a: a, b: a == null ? null : b);
+  ComoTocar trozo(Duration? a, Duration? b) => ComoTocar(semitonos: semitonos, velocidad: velocidad, volumen: volumen, a: a, b: a == null ? null : b, partes: partes);
+  ComoTocar mezcla(Map<int, double> p) => ComoTocar(semitonos: semitonos, velocidad: velocidad, volumen: volumen, a: a, b: b, partes: {
+        for (final MapEntry(:key, :value) in p.entries)
+          if (value != 1) key: (value * 100).round().clamp(0, 200) / 100,
+      });
 
   String get textoTono => semitonos == 0
       ? 'Original'
@@ -49,20 +58,26 @@ class ComoTocar {
         if (volumen != 1) 'vol': volumen,
         if (a case final x? when b != null) 'a': x.inMilliseconds,
         if (b case final x?) 'b': x.inMilliseconds,
+        if (partes.isNotEmpty) 'p': {for (final MapEntry(:key, :value) in partes.entries) '$key': value},
       };
   static ComoTocar? leer(Object? j) {
     if (j is! Map) return null;
     double de(String k) => switch (j[k]) { final num n when n.isFinite => n.toDouble(), _ => 1 };
     final a = j['a'], b = j['b'], hay = a is int && b is int && a >= 0 && b > a;
     return ComoTocar(a: hay ? Duration(milliseconds: a) : null, b: hay ? Duration(milliseconds: b) : null)
-        .con(semitonos: j['t'] is int ? j['t'] as int : 0, velocidad: de('v'), volumen: de('vol'));
+        .con(semitonos: j['t'] is int ? j['t'] as int : 0, velocidad: de('v'), volumen: de('vol'))
+        .mezcla({
+      if (j['p'] case final Map<dynamic, dynamic> m)
+        for (final MapEntry(:key, :value) in m.entries)
+          if ((int.tryParse('$key'), value) case (final int k, final num v) when v.isFinite) k: v.toDouble(),
+    });
   }
 
   @override
   bool operator ==(Object other) =>
-      other is ComoTocar && other.semitonos == semitonos && other.velocidad == velocidad && other.volumen == volumen && other.a == a && other.b == b;
+      other is ComoTocar && other.semitonos == semitonos && other.velocidad == velocidad && other.volumen == volumen && other.a == a && other.b == b && mapEquals(other.partes, partes);
   @override
-  int get hashCode => Object.hash(semitonos, velocidad, volumen, a, b);
+  int get hashCode => Object.hash(semitonos, velocidad, volumen, a, b, partes.length);
 }
 
 /// Qué hace al llegar al final.
@@ -100,6 +115,12 @@ abstract class MotorTocar {
   void cerrar();
   EstadoTocar? estado();
 
+  /// Con qué se tocan los MIDI que se abran desde ahora, y si llevan eco de sala.
+  void banco(String ruta, bool sala) {}
+
+  /// Las del MIDI abierto; en los demás, ninguna.
+  List<ParteMidi> partes() => const [];
+
   /// El dibujo del sonido: [n] alturas, de 0 a 1.
   Future<List<double>> onda(String ruta, int n);
 
@@ -115,6 +136,8 @@ class _Nativo extends MotorTocar {
   late final _como = _lib.lookupFunction<Void Function(Double, Double, Double, Int32), void Function(double, double, double, int)>('atril_tocar_como');
   late final _trozo = _lib.lookupFunction<Void Function(Double, Double), void Function(double, double)>('atril_tocar_trozo');
   late final _estado = _lib.lookupFunction<Int32 Function(Pointer<Double>), int Function(Pointer<Double>)>('atril_tocar_estado');
+  late final _volumen = _lib.lookupFunction<Void Function(Int32, Double), void Function(int, double)>('atril_midi_volumen');
+  Map<int, double> _mezcla = const {};
   final _e = calloc<Double>(9);
   (Duration?, Duration?) _puesto = (null, null);
 
@@ -125,13 +148,39 @@ class _Nativo extends MotorTocar {
   Future<Duration> abrir(String ruta) async {
     // Un MP3 largo hay que recorrerlo entero para saber lo que dura.
     final r = await Isolate.run(() => _abrir(ruta));
-    if (r < 0) throw FormatException(r == -1 ? 'El altavoz no responde.' : 'Este aparato no puede reproducir ese archivo.');
+    if (r < 0) throw FormatException(r == -1 ? 'El altavoz no responde.' : _error(r));
     _puesto = (null, null);
+    _mezcla = const {};
     return Duration(milliseconds: r);
   }
 
+  static String _error(int r) => switch (r) {
+        -4 || -5 => 'No se pueden leer los sonidos de los MIDI. Elige otros en las opciones del reproductor.',
+        -6 => 'No cabe en la memoria. Elige los sonidos normales en las opciones del reproductor.',
+        _ => 'Este aparato no puede reproducir ese archivo.',
+      };
+
+  @override
+  void banco(String ruta, bool sala) => using((z) {
+        _lib.lookupFunction<Void Function(Pointer<Utf8>), void Function(Pointer<Utf8>)>('atril_midi_banco')(ruta.toNativeUtf8(allocator: z));
+        _lib.lookupFunction<Void Function(Int32), void Function(int)>('atril_midi_sala')(sala ? 1 : 0);
+      });
+
+  @override
+  List<ParteMidi> partes() => using((z) {
+        final f = _lib.lookupFunction<Int32 Function(Pointer<Uint8>, Int32), int Function(Pointer<Uint8>, int)>('atril_midi_partes');
+        final n = f(nullptr, 0);
+        if (n <= 0) return const [];
+        final p = z<Uint8>(n);
+        return f(p, n) == n ? ParteMidi.leer(Uint8List.fromList(p.asTypedList(n))) : const [];
+      });
+
   @override
   void como(ComoTocar c) {
+    for (final k in {..._mezcla.keys, ...c.partes.keys}) {
+      if (_mezcla[k] != c.partes[k]) _volumen(k, c.partes[k] ?? 1);
+    }
+    _mezcla = c.partes;
     _como(c.semitonos.toDouble(), c.velocidad, c.volumen, 0);
     final t = c.repiteTrozo ? (c.a, c.b) : (null, null);
     if (t == _puesto) return;
@@ -161,10 +210,15 @@ class _Nativo extends MotorTocar {
   @override
   Future<List<double>> onda(String ruta, int n) => Isolate.run(() => _onda(ruta, n));
 
-  static int _guardar(String ruta, String sale, int t, double v, double a, double b, int van) => using((z) => _lib.lookupFunction<
-          Int32 Function(Pointer<Utf8>, Pointer<Utf8>, Double, Double, Double, Double, Pointer<Int32>),
-          int Function(Pointer<Utf8>, Pointer<Utf8>, double, double, double, double, Pointer<Int32>)>('atril_tocar_guardar')(
-      ruta.toNativeUtf8(allocator: z), sale.toNativeUtf8(allocator: z), t.toDouble(), v, a, b, Pointer.fromAddress(van)));
+  static int _guardar(String ruta, String sale, int t, double v, double a, double b, Map<int, double> mezcla, int van) => using((z) {
+        final n = mezcla.keys.fold(0, (x, k) => math.max(x, k + 1)), p = z<Float>(math.max(1, n));
+        for (var i = 0; i < n; i++) {
+          p[i] = mezcla[i] ?? 1;
+        }
+        return _lib.lookupFunction<Int32 Function(Pointer<Utf8>, Pointer<Utf8>, Double, Double, Double, Double, Pointer<Float>, Int32, Pointer<Int32>),
+                int Function(Pointer<Utf8>, Pointer<Utf8>, double, double, double, double, Pointer<Float>, int, Pointer<Int32>)>('atril_tocar_guardar')(
+            ruta.toNativeUtf8(allocator: z), sale.toNativeUtf8(allocator: z), t.toDouble(), v, a, b, p, n, Pointer.fromAddress(van));
+      });
 
   @override
   Future<void> guardar(String ruta, String sale, ComoTocar c, {void Function(double)? van, bool Function()? dejar}) async {
@@ -177,11 +231,11 @@ class _Nativo extends MotorTocar {
       }
     });
     try {
-      final dir = p.address, t = c.semitonos, v = c.velocidad;
+      final dir = p.address, t = c.semitonos, v = c.velocidad, mezcla = c.partes;
       final a = c.repiteTrozo ? c.a!.inMilliseconds.toDouble() : 0.0, b = c.repiteTrozo ? c.b!.inMilliseconds.toDouble() : -1.0;
-      final r = await Isolate.run(() => _guardar(ruta, sale, t, v, a, b, dir));
+      final r = await Isolate.run(() => _guardar(ruta, sale, t, v, a, b, mezcla, dir));
       if (r == -10) throw Dejado();
-      if (r != 0) throw FormatException(r == -3 ? 'No se puede escribir: mira si queda sitio en el aparato.' : 'No se puede leer ese audio.');
+      if (r != 0) throw FormatException(r == -3 ? 'No se puede escribir: mira si queda sitio en el aparato.' : r == -2 ? 'No se puede leer ese audio.' : _error(r));
     } finally {
       reloj.cancel();
       calloc.free(p);
@@ -198,6 +252,12 @@ class Oidor extends ChangeNotifier {
   ComoTocar como = const ComoTocar();
   List<double> onda = const [];
 
+  /// Los instrumentos, si es un MIDI.
+  List<ParteMidi> partes = const [];
+
+  /// Lo que hay que dejar listo antes de abrir un MIDI: su banco de sonidos.
+  Future<void> Function()? antesDeMidi;
+
   /// El aparato no puede con el sonido bueno y usa el ligero.
   bool ligero = false;
 
@@ -212,6 +272,8 @@ class Oidor extends ChangeNotifier {
   Future<void> tocar(String id, String ruta, {ComoTocar como = const ComoTocar()}) async {
     final vez = ++_vez;
     _reloj?.cancel();
+    if (esMidi(ruta)) await antesDeMidi?.call();
+    if (vez != _vez) return;
     final d = await _m.abrir(ruta);
     if (vez != _vez) return;
     this
@@ -219,6 +281,7 @@ class Oidor extends ChangeNotifier {
       ..ruta = ruta
       ..dura = d
       ..onda = const []
+      ..partes = _m.partes()
       ..ligero = false;
     final b = como.b;
     // Si el archivo ha cambiado y es más corto, el trozo ya no vale.
@@ -235,6 +298,17 @@ class Oidor extends ChangeNotifier {
     } catch (e) {
       debugPrint('Sin dibujo del sonido: $e');
     }
+  }
+
+  /// Otra vez el mismo, por donde iba: han cambiado los sonidos.
+  Future<void> reabrir() async {
+    final i = id, r = ruta, donde = va, sonaba = suena;
+    if (i == null || r == null) return;
+    final t = tocar(i, r, como: como), vez = _vez;
+    await t;
+    if (vez != _vez) return;
+    await ir(donde);
+    if (!sonaba) _sonar(false);
   }
 
   void _sonar(bool si) {
@@ -312,6 +386,7 @@ class Oidor extends ChangeNotifier {
     va = dura = Duration.zero;
     como = const ComoTocar();
     onda = const [];
+    partes = const [];
     notifyListeners();
     _m.cerrar();
   }

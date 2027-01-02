@@ -32,6 +32,7 @@ import 'recuperacion.dart';
 import 'sesion.dart';
 import 'tiempos.dart';
 import 'metronomo.dart';
+import 'midi.dart';
 import 'musica.dart';
 import 'visor.dart';
 import 'vista.dart';
@@ -77,7 +78,8 @@ class Abridor {
 
   /// Una para toda la app: sigue grabando aunque se cambie de pantalla.
   late final grabadora = Grabadora(datos);
-  final oidor = Oidor();
+  late final bancos = Bancos(ajustes, datos);
+  late final oidor = Oidor()..antesDeMidi = bancos.poner;
   final navegador = GlobalKey<NavigatorState>();
 
   /// La pantalla no se apaga mientras se lee o se afina.

@@ -243,7 +243,8 @@ void main() {
       expect(find.text('2 partituras · 4 min · sin contar 1'), findsOneWidget);
       await t.tap(find.text('Concierto'));
       await t.pumpAndSettle();
-      expect(find.text('Tradicional · Laúd · Vals · Re menor · Fácil · 3:45'), findsOneWidget);
+      expect(find.text('Tradicional · Laúd · Vals · Re menor · Fácil'), findsOneWidget);
+      expect(find.byTooltip('Cambiar la duración'), findsOneWidget);
       await foto(t, 'fi_coleccion_$n');
       await t.tap(find.byTooltip('Opciones de la pieza 1'));
       await t.pumpAndSettle();

@@ -25,6 +25,7 @@ import 'package:totalatril/visor.dart';
 import 'package:totalatril/vista.dart';
 
 import 'fuentes_de_prueba.dart';
+import 'retrato.dart';
 
 final lib = Platform.environment['PDFIUM_LIB'];
 final capturas = Platform.environment['CAPTURAS'];
@@ -54,11 +55,7 @@ Future<VisorState> abrir(WidgetTester t, Size s, Ajustes a) async {
 
 Future<void> foto(WidgetTester t, String n) async {
   if (capturas == null) return;
-  final b = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
-  await t.runAsync(() async {
-    final d = await (await b.toImage()).toByteData(format: ui.ImageByteFormat.png);
-    File('$capturas/$n.png').writeAsBytesSync(d!.buffer.asUint8List());
-  });
+  await retratar(t, '$capturas/$n.png', de: find.byType(RepaintBoundary).first);
 }
 
 Future<void> arrastrar(WidgetTester t, Offset a, Offset b, {PointerDeviceKind k = PointerDeviceKind.touch}) async {
