@@ -25,7 +25,7 @@ class Muestra {
 
 /// Resultado del análisis, en fracciones de la página (0 a 1).
 class Analisis {
-  const Analisis(this.musica, this.tinta, this.corte, {this.huecos = const [], this.pentagramas = 0, this.numero, this.sinNumero});
+  const Analisis(this.musica, this.tinta, this.corte, {this.huecos = const [], this.pentagramas = 0, this.numero, this.sinNumero, this.manchas});
 
   /// Los lados los marcan los pentagramas que más sobresalen o, si es letra, los renglones.
   final Rect musica;
@@ -45,6 +45,24 @@ class Analisis {
   /// Dónde está impreso el número de la página, y el análisis como si no estuviera.
   final Rect? numero;
   final Analisis? sinNumero;
+
+  /// Por cuadritos, de izquierda a derecha y de arriba abajo, si hay algo impreso: para poner el número donde no tape nada.
+  final Uint8List? manchas;
+  static const manchasAncho = 84, manchasAlto = 120;
+
+  /// Si en [r] (en fracciones de la página) hay algo impreso. Fuera del papel no lo hay.
+  bool hayTinta(Rect r) {
+    final m = manchas;
+    if (m == null) return false;
+    final x0 = math.max(0, (r.left * manchasAncho).floor()), x1 = math.min(manchasAncho, (r.right * manchasAncho).ceil());
+    final y0 = math.max(0, (r.top * manchasAlto).floor()), y1 = math.min(manchasAlto, (r.bottom * manchasAlto).ceil());
+    for (var y = y0; y < y1; y++) {
+      for (var x = x0; x < x1; x++) {
+        if (m[y * manchasAncho + x] != 0) return true;
+      }
+    }
+    return false;
+  }
 
   static const entera = Analisis(Rect.fromLTWH(0, 0, 1, 1), Rect.fromLTWH(0, 0, 1, 1), 0.5);
 }
@@ -92,10 +110,20 @@ Analisis analizar(Muestra m, {List<Rect>? textos}) {
     }
   }
 
+  final manchas = Uint8List(Analisis.manchasAncho * Analisis.manchasAlto);
+  for (var y = y0; y < y1; y++) {
+    final fila = y * Analisis.manchasAlto ~/ h * Analisis.manchasAncho;
+    for (var x = x0; x < x1; x++) {
+      if (negro[y * w + x] != 0) manchas[fila + x * Analisis.manchasAncho ~/ w] = 1;
+    }
+  }
+
   final pentas = _pentagramas(negro, w, h);
   final todo = _resultado(negro, f, c, w, h, pentas, x0, x1, y0, y1);
   final numero = _numero(negro, f, w, h, pentas, textos);
-  if (numero == null) return todo;
+  if (numero == null) {
+    return Analisis(todo.musica, todo.tinta, todo.corte, huecos: todo.huecos, pentagramas: todo.pentagramas, manchas: manchas);
+  }
   final (nx0, ny0, nx1, ny1) = numero;
   for (var y = ny0; y < ny1; y++) {
     for (var x = nx0; x < nx1; x++) {
@@ -108,6 +136,7 @@ Analisis analizar(Muestra m, {List<Rect>? textos}) {
   return Analisis(todo.musica, todo.tinta, todo.corte,
       huecos: todo.huecos,
       pentagramas: todo.pentagramas,
+      manchas: manchas,
       numero: Rect.fromLTRB(nx0 / w, ny0 / h, nx1 / w, ny1 / h),
       sinNumero: _resultado(negro, f, c, w, h, pentas, x0, x1, y0, y1));
 }

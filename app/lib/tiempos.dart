@@ -27,10 +27,30 @@ String horaTexto(int minutos) => '${minutos ~/ 60 % 24}:${'${minutos % 60}'.padL
 
 /// La hora y, si se sabe, lo que se lleva y lo que queda.
 class RelojDeConcierto extends StatefulWidget {
-  const RelojDeConcierto({super.key, required this.todo, this.desde, this.quedan});
+  const RelojDeConcierto({super.key, required this.todo, required this.aqui, this.desde, this.quedan, this.trozo});
   final bool todo;
   final DateTime? desde;
   final int? quedan;
+
+  /// Cuándo se empezó esta pieza: lo que queda va bajando.
+  final DateTime aqui;
+
+  /// En dos trozos, uno a cada lado de la cámara: 0 la hora y lo que se lleva, 1 lo que queda. null: todo junto.
+  final int? trozo;
+
+  static const estilo = TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600);
+
+  List<String> get _partes {
+    final h = DateTime.now(), d = desde, q = quedan;
+    final queda = q == null ? null : q - h.difference(aqui).inSeconds;
+    return [
+      if (trozo != 1) horaTexto(h.hour * 60 + h.minute),
+      if (trozo != 1 && todo && d != null && h.difference(d).inMinutes > 0) 'llevas ${duracionLarga(h.difference(d).inMinutes * 60)}',
+      if (trozo != 0 && todo && queda != null) queda < 60 ? 'queda menos de 1 min' : 'quedan ${duracionLarga(queda)}',
+    ];
+  }
+
+  String get texto => _partes.join('  ·  ');
 
   @override
   State<RelojDeConcierto> createState() => _RelojDeConciertoState();
@@ -38,9 +58,6 @@ class RelojDeConcierto extends StatefulWidget {
 
 class _RelojDeConciertoState extends State<RelojDeConcierto> {
   late final Timer _t = Timer.periodic(const Duration(seconds: 5), (_) => setState(() {}));
-
-  /// Cuándo se empezó esta pieza: lo que queda va bajando.
-  final _aqui = DateTime.now();
 
   @override
   void initState() {
@@ -56,8 +73,8 @@ class _RelojDeConciertoState extends State<RelojDeConcierto> {
 
   @override
   Widget build(BuildContext context) {
-    final h = DateTime.now(), d = widget.desde, q = widget.quedan;
-    final quedan = q == null ? null : q - h.difference(_aqui).inSeconds;
+    final x = widget.texto;
+    if (x.isEmpty) return const SizedBox();
     return DecoratedBox(
       decoration: BoxDecoration(color: const Color(0xb3202423), borderRadius: BorderRadius.circular(12)),
       child: Padding(
@@ -65,13 +82,9 @@ class _RelojDeConciertoState extends State<RelojDeConcierto> {
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(
-            [
-              horaTexto(h.hour * 60 + h.minute),
-              if (widget.todo && d != null && h.difference(d).inMinutes > 0) 'llevas ${duracionLarga(h.difference(d).inMinutes * 60)}',
-              if (widget.todo && quedan != null) quedan < 60 ? 'queda menos de 1 min' : 'quedan ${duracionLarga(quedan)}',
-            ].join('  ·  '),
+            x,
             maxLines: 1,
-            style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600),
+            style: RelojDeConcierto.estilo,
           ),
         ),
       ),

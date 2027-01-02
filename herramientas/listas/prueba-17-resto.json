@@ -1,0 +1,260 @@
+{
+ "titulo": "TotalAtril, prueba 17: lo que falta",
+ "sub": "Para el móvil Galaxy A55 · versión 0.15.0",
+ "intro": [
+  "Lee esta lista en la tableta y ve probando en el móvil.",
+  "Es la misma versión que ya tienes instalada, la **0.15.0**: no hay que instalar nada.",
+  "Solo lleva lo que quedó sin probar. Cada prueba conserva su número de la lista anterior.",
+  "Escribe en el recuadro amarillo **«bien»**, o lo que falla, lo que cambiarías o lo que se te ocurra.",
+  "Puedes parar en cualquier bloque y mandarme el documento a medias. Los recuadros vacíos cuentan como sin probar.",
+  "Si algo falla, ayuda una captura con el número de la prueba.",
+  "Lo que ya me contestaste lo estoy corrigiendo y saldrá en la versión siguiente."
+ ],
+ "bloques": [
+  {
+   "num": 7,
+   "titulo": "Notas: el papel",
+   "nota": "No lo encontrabas porque es un icono sin letras. En la próxima versión pondrá «Papel».",
+   "pruebas": [
+    [
+     "En una nota escrita a mano, mira abajo y toca el icono de **unas rayas con una nota**, a la derecha de la goma. Prueba las pautas de 5, 4 y 6 líneas, los tres tamaños y la hoja tumbada.",
+     "Las líneas se ven bien y cabe el dedo entre ellas. Dime qué tamaño prefieres.",
+     "7.5"
+    ]
+   ]
+  },
+  {
+   "titulo": "Grabadora",
+   "pruebas": [
+    [
+     "Toca **Grabar** en Inicio y permite el micrófono. Toca algo.",
+     "La aguja se mueve antes de empezar a grabar."
+    ],
+    [
+     "Graba un minuto, con una pausa en medio, y pulsa **Parar**.",
+     "Al escucharlo no se nota ningún corte raro."
+    ],
+    [
+     "Guárdala en MP3. Repite con otro formato y otra calidad.",
+     "Se guarda en tu carpeta y se oye bien."
+    ],
+    [
+     "Abre una partitura y toca **⋮ → Grabar mientras tocas**. Pasa hojas mientras graba.",
+     "Sigue grabando. La grabación queda unida a la partitura."
+    ],
+    [
+     "Empieza a grabar, apaga la pantalla un minuto y vuelve.",
+     "Ha seguido grabando."
+    ],
+    [
+     "Mira la pestaña **Audio** de Inicio.",
+     "Están las grabaciones y se escuchan desde ahí."
+    ]
+   ],
+   "num": 8
+  },
+  {
+   "titulo": "Escanear",
+   "pruebas": [
+    [
+     "Haz una foto de una partitura con **Escanear → Cámara**, también con poca luz.",
+     "Encuentra la hoja y queda recta."
+    ],
+    [
+     "Haz una foto de una partitura con **Escanear → Cámara**. En la hoja que sale, amplía con dos dedos.",
+     "Se leen bien las notas pequeñas."
+    ],
+    [
+     "Haz una foto de una hoja blanca sobre una mesa blanca.",
+     "Avisa de que no ve bien dónde acaba y deja ajustarla."
+    ],
+    [
+     "Mueve los bordes por las esquinas y también por los lados.",
+     "El borde sigue al dedo."
+    ],
+    [
+     "Guarda en JPG y abre el archivo guardado.",
+     "Se guarda como .jpg y se abre."
+    ],
+    [
+     "Sal del escaneo sin guardar y vuelve a entrar.",
+     "Las hojas siguen ahí."
+    ]
+   ],
+   "num": 9
+  },
+  {
+   "titulo": "Escanear desde la impresora",
+   "nota": "La impresora, encendida y en la misma wifi que el móvil.",
+   "pruebas": [
+    [
+     "Enciende la Brother, con el móvil en la misma wifi. Toca **Escanear → Impresora** y espera unos 7 segundos.",
+     "Sale la Brother con «Listo para escanear»."
+    ],
+    [
+     "Solo si no sale: toca ese recuadro, **Escribir su dirección…** y pon la IP que aparece en los ajustes de red de la impresora.",
+     "Sale la Brother. Si no, mándame una captura."
+    ],
+    [
+     "Pon una hoja en el cristal y toca **Escanear** con El cristal, Grises, 300 ppp y A4.",
+     "La hoja entera y nítida."
+    ],
+    [
+     "Pon dos o tres hojas arriba, elige **El alimentador** y toca **Otra hoja**.",
+     "Entran todas."
+    ]
+   ],
+   "num": 10
+  },
+  {
+   "titulo": "Copia de seguridad",
+   "pruebas": [
+    [
+     "En **Ajustes**, busca «Copia de seguridad» y toca **Guardar**. Guárdala en el móvil o en Drive.",
+     "Dice cuántas colecciones, fichas y notas lleva."
+    ],
+    [
+     "Crea una nota de prueba. Vuelve a Ajustes, toca **Recuperar** y elige la copia.",
+     "Pregunta antes. Después, la nota de prueba ya no está y lo demás sí."
+    ],
+    [
+     "Toca otra vez **Recuperar** y elige **Volver a como estaba antes de recuperar**.",
+     "La nota de prueba vuelve."
+    ]
+   ],
+   "num": 11
+  },
+  {
+   "titulo": "Imprimir derecho a la impresora",
+   "pruebas": [
+    [
+     "Con la impresora encendida y en la misma wifi que el móvil, abre una partitura y toca **Imprimir**. Espera unos segundos.",
+     "Arriba sale sola tu impresora y pone «Lista para imprimir». No has tenido que escribir ninguna dirección. Si pone otra cosa, cópiame el texto."
+    ],
+    [
+     "Pon **Páginas**: solo la que estabas viendo, y toca **Imprimir 1 hoja**.",
+     "Va diciendo «Preparando», «Mandando» e «Imprimiendo», y sale la hoja sin que se abra la ventana de Android. Las líneas de los pentagramas salen finas y limpias."
+    ],
+    [
+     "Imprime la misma página con **2 copias** y en **Blanco y negro**.",
+     "Salen dos hojas, en blanco y negro."
+    ],
+    [
+     "Con una partitura de dos páginas o más, en **Hojas** elige **Dos caras, automática**.",
+     "Sale una hoja impresa por los dos lados. Se pasa como un libro y las dos caras están derechas."
+    ],
+    [
+     "Pon **Orientación** tumbada, **En cada cara** dos páginas y **Hojas** en **Dos caras, borde corto**. Hacen falta tres páginas o más.",
+     "La hoja sale tumbada y, al girarla por el lado corto, la otra cara está derecha."
+    ],
+    [
+     "Saca el papel de la bandeja e imprime una hoja. Después, vuelve a ponerlo.",
+     "Dice que no tiene papel y que está esperando. Al ponerlo, sale la hoja."
+    ],
+    [
+     "Imprime varias hojas y toca **Parar** enseguida.",
+     "Deja de imprimir. Alguna hoja que ya estuviera en marcha puede salir."
+    ],
+    [
+     "Apaga la impresora, sal de Imprimir y vuelve a entrar.",
+     "Dice que no contesta. Al encenderla, tócala en la lista y vuelve a estar lista."
+    ],
+    [
+     "Toca la impresora y elige **Conectar una que no sale…**. Prueba **Escribirla** con la dirección que sale en la pantalla de la impresora.",
+     "La encuentra igual que antes."
+    ],
+    [
+     "Solo si quieres: activa Wi-Fi Direct en la impresora. En **Conectar una que no sale…**, toca **Ver redes**, elige la que empieza por DIRECT y vuelve a la aplicación.",
+     "La encuentra sin pasar por el router e imprime. Después, vuelve a tu wifi de siempre."
+    ]
+   ],
+   "num": 12
+  },
+  {
+   "titulo": "Letras de canciones",
+   "pruebas": [
+    [
+     "Abre un Word con letra y acordes.",
+     "Cada acorde queda encima de su sílaba."
+    ],
+    [
+     "Cambia el tamaño con dos dedos. Pulsa ▶ para que baje sola y cambia la velocidad.",
+     "La letra se recoloca y baja al ritmo que elijas."
+    ],
+    [
+     "En **Vista**, prueba el tono y los colores Sepia y Noche.",
+     "Cambian los acordes y los colores. El Word no cambia."
+    ]
+   ],
+   "num": 13
+  },
+  {
+   "titulo": "Kit musical",
+   "pruebas": [
+    [
+     "Toca **Kit musical → Metrónomo**. Cambia el tempo, el compás y el sonido.",
+     "Va regular y el primer tiempo destaca."
+    ],
+    [
+     "Toca **Afinador**, permite el micrófono y toca una nota conocida.",
+     "La aguja es estable y acierta la nota."
+    ],
+    [
+     "En el Afinador, elige un instrumento tuyo y escucha una de sus notas.",
+     "Suena la nota y al pararla vuelve a la aguja."
+    ],
+    [
+     "Toca **De oído**. Míralo en vertical, tumbado y a pantalla completa.",
+     "Las teclas son cómodas de tocar."
+    ],
+    [
+     "Toca **Decibelios** y habla o toca cerca.",
+     "La aguja se mueve con el sonido."
+    ]
+   ],
+   "num": 14
+  },
+  {
+   "titulo": "Pedal Bluetooth",
+   "pruebas": [
+    [
+     "Pon el pedal LEKATO en el modo 1, con REPEAT en OFF. En **Ajustes → Pedal Bluetooth**, toca **Emparejar**.",
+     "El móvil lo encuentra."
+    ],
+    [
+     "Vuelve a esa pantalla y pisa cada pedal.",
+     "Se enciende el suyo en el dibujo."
+    ],
+    [
+     "Abre una partitura y pasa hojas con el pedal, también con el bloqueo de concierto.",
+     "Pasa una hoja cada vez."
+    ],
+    [
+     "Prueba los otros cuatro modos del pedal en **Ajustes → Pedal Bluetooth**.",
+     "Dime qué tecla sale en cada modo."
+    ]
+   ],
+   "num": 15
+  },
+  {
+   "num": 16,
+   "titulo": "El PDF que no abre Adobe",
+   "nota": "Lo dijiste en la 7.7. Aquí los he creado de 24 maneras y todos se abren: necesito uno de los tuyos.",
+   "pruebas": [
+    [
+     "Busca en el móvil un PDF guardado por TotalAtril que Adobe no abra. Mira cuánto ocupa.",
+     "Dime si pone **0 KB**. Mándame aquí ese archivo, que no va al repositorio, y dime qué opciones habías elegido al guardarlo, si te acuerdas."
+    ],
+    [
+     "Guarda otra vez ese mismo PDF y ábrelo con Adobe.",
+     "Se abre. Si no, copia el texto del aviso que da Adobe."
+    ]
+   ]
+  }
+ ],
+ "final": [
+  "¿Qué **tamaño de pauta** dejamos de fábrica en las notas a mano?",
+  "¿Te gusta el **aspecto de la grabadora**?",
+  "¿Qué pulirías y qué funciones nuevas añadirías?"
+ ]
+}

@@ -359,16 +359,21 @@ class _InicioState extends State<Inicio> {
     );
   }
 
-  /// Con el botón de la estrella, que cambia la lista por sus favoritos. Salen aunque ya no estén entre los recientes.
-  _Lista _conFavoritos(_Lista l, {bool audio = false}) {
-    final solo = _soloFavoritos.contains(l.titulo);
-    final boton = IconButton(
-      tooltip: solo ? 'Ver todos' : 'Ver solo los favoritos',
+  Widget _botonEstrella(String titulo, String que) {
+    final solo = _soloFavoritos.contains(titulo);
+    return IconButton(
+      tooltip: solo ? 'Ver todos' : que,
       isSelected: solo,
       icon: const Icon(Icons.star_border, size: 24),
       selectedIcon: const Dibujo('star', tamano: 22),
-      onPressed: () => setState(() => solo ? _soloFavoritos.remove(l.titulo) : _soloFavoritos.add(l.titulo)),
+      onPressed: () => setState(() => solo ? _soloFavoritos.remove(titulo) : _soloFavoritos.add(titulo)),
     );
+  }
+
+  /// Con el botón de la estrella, que cambia la lista por sus favoritos. Salen aunque ya no estén entre los recientes.
+  _Lista _conFavoritos(_Lista l, {bool audio = false}) {
+    final solo = _soloFavoritos.contains(l.titulo);
+    final boton = _botonEstrella(l.titulo, 'Ver solo los favoritos');
     if (!solo) return _Lista(l.dibujo, l.corto, l.titulo, l.filas, vacio: l.vacio, menu: l.menu, mover: l.mover, estrella: boton);
     final suyas = _ajustes.favoritas.where((x) => esAudio(x.nombre) == audio).toList();
     return _Lista(
@@ -551,7 +556,10 @@ class _InicioState extends State<Inicio> {
                   ),
                 ),
             // Mide lo mismo en todas las pestañas: no se mueven al cambiar de una a otra.
-            if (listas.any((x) => x.estrella != null)) SizedBox(width: 42, child: l.estrella),
+            if (listas.any((x) => x.estrella != null)) SizedBox(
+                  width: 42,
+                  // Siempre a la vista, aunque en esta pestaña no haya nada que marcar.
+                  child: l.estrella ?? const IconButton(tooltip: 'Aquí no hay favoritos', onPressed: null, icon: Icon(Icons.star_border, size: 24))),
             SizedBox(width: listas.length > 1 || l.menu != null ? 46 : 0, child: l.menu),
           ]),
         ),
@@ -788,13 +796,16 @@ class _InicioState extends State<Inicio> {
       );
 
   _Lista _ubicaciones() {
-    final l = _ajustes.ubicaciones, faltan = l.where((u) => u.carpeta && _faltan.contains(u.id)).toList();
+    const titulo = 'Carpetas recientes';
+    final solo = _soloFavoritos.contains(titulo);
+    final l = solo ? _ajustes.tuyas : _ajustes.ubicaciones, faltan = l.where((u) => u.carpeta && _faltan.contains(u.id)).toList();
     return _Lista(
       'open_file_folder',
       'Carpetas recientes',
       'Carpetas recientes',
-      vacio: 'Aquí saldrán las últimas carpetas, pendrives y nubes que uses.',
-      menu: l.isEmpty
+      vacio: solo ? 'Toca la chincheta de una carpeta para fijarla y que salga aquí.' : 'Aquí saldrán las últimas carpetas, pendrives y nubes que uses.',
+      estrella: _botonEstrella(titulo, 'Ver solo las fijadas'),
+      menu: l.isEmpty || solo
           ? null
           : BotonMenu<VoidCallback>(
               tooltip: 'Más opciones',
@@ -817,8 +828,8 @@ class _InicioState extends State<Inicio> {
             u.carpeta ? u.nombre : 'Elegir otra partitura de aquí',
             falta: _faltan.contains(u.id),
             abrir: () => _irA(u),
-            quitar: () => _quitarUbicacion(u),
-            opciones: () => _deUbicacion(u),
+            quitar: solo ? null : () => _quitarUbicacion(u),
+            opciones: () => solo ? _deTuya(u) : _deUbicacion(u),
             antes: !u.carpeta
                 ? null
                 : IconButton(

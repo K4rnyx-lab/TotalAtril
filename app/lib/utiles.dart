@@ -20,6 +20,17 @@ enum Paso {
   final String nombre;
 }
 
+/// Lo que tarda en pasar la hoja, en milésimas.
+enum Rapidez {
+  lenta('Lenta', 480),
+  normal('Normal', 350),
+  rapida('Rápida', 240);
+
+  const Rapidez(this.nombre, this.ms);
+  final String nombre;
+  final int ms;
+}
+
 const coloresEscritura = [
   Color(0xff000000), Color(0xff616161), Color(0xffffffff), Color(0xffd32f2f), Color(0xff880e4f), Color(0xffe91e63), //
   Color(0xffef6c00), Color(0xfff9a825), Color(0xff6d4c41), Color(0xff2e7d32), Color(0xff7cb342), Color(0xff00897b),
@@ -68,6 +79,7 @@ class Utiles {
   String fuente = 'normal';
   bool negrita = false, cursiva = false;
   Paso paso = Paso.hoja;
+  Rapidez rapidez = Rapidez.normal;
 
   /// Las hojas pasan de abajo arriba en lugar de lado, según esté la pantalla.
   bool haciaArribaVertical = false, haciaArribaHorizontal = false;
@@ -121,6 +133,7 @@ class Utiles {
         'negrita': negrita,
         'cursiva': cursiva,
         'paso': paso.name,
+        'rapidez': rapidez.name,
         'haciaArribaVertical': haciaArribaVertical,
         'haciaArribaHorizontal': haciaArribaHorizontal,
         'sello': sello,
@@ -161,6 +174,7 @@ class Utiles {
       ..negrita = si('negrita')
       ..cursiva = si('cursiva')
       ..paso = Paso.values.asNameMap()[j['paso']] ?? u.paso
+      ..rapidez = Rapidez.values.asNameMap()[j['rapidez']] ?? u.rapidez
       ..haciaArribaVertical = si('haciaArribaVertical')
       ..haciaArribaHorizontal = si('haciaArribaHorizontal')
       ..sello = sellos.containsKey(j['sello']) ? j['sello'] as String : u.sello

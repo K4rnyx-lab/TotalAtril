@@ -34,6 +34,7 @@ import 'tiempos.dart';
 import 'metronomo.dart';
 import 'musica.dart';
 import 'visor.dart';
+import 'vista.dart';
 import 'movible.dart';
 
 /// Abre partituras desde Inicio, desde una carpeta o desde el propio visor, y las anota en los recientes.
@@ -649,6 +650,21 @@ class Abridor {
     }
   }
 
+  /// Las zonas marcadas con el dedo son de cada una: esas no se copian.
+  Future<void> _vistaATodas(NavigatorState nav, Coleccion c, VistaPartitura v) async {
+    final n = c.piezas.length;
+    if (!await confirmar(
+        nav.context,
+        '¿Poner esta vista a toda la colección?',
+        'Las $n piezas de «${c.nombre}» se verán así: «${v.modo.nombre}», con los mismos márgenes e igual de estiradas. '
+            'Cambia la vista que tuviera cada una. Las partituras no se tocan.',
+        'Poner')) {
+      return;
+    }
+    ajustes.ponerVistas([for (final p in c.piezas) p.partitura], v);
+    if (nav.mounted) ScaffoldMessenger.of(nav.context).showSnackBar(SnackBar(content: Text('Puesta a las $n piezas.')));
+  }
+
   void _mostrar(NavigatorState nav, Documento doc, Reciente? r, bool cambiar, Sesion? sesion, 
       {bool recuperada = false, EnColeccion? en, bool porElFinal = false, bool seguir = false}) {
     if (!nav.mounted) return sesion == null ? doc.cerrar() : sesion.cerrar();
@@ -687,6 +703,9 @@ class Abridor {
         quedan: en == null ? null : quedanDe(ajustes, en),
         vista: ajustes.vistaDe(r),
         alCambiarVista: r == null ? null : (v) => ajustes.ponerVista(r, v),
+        vistaATodas: en == null ? null : (v) => _vistaATodas(nav, en.coleccion, v),
+        sinNumero: r != null && ajustes.sinNumero(r),
+        alVerNumero: r == null ? null : (impreso) => ajustes.ponerSinNumero(r, !impreso),
         alCambiarPagina: r == null ? null : (p, n) => ajustes.pagina(r, p, n),
         imprimir: sesion == null ? null : (p) => imprimir(nav, r!, sesion: sesion, pagina: p),
         ficha: r == null ? null : (context) => pedirFicha(context, ajustes, [(r.ids.first, r.nombre)]),

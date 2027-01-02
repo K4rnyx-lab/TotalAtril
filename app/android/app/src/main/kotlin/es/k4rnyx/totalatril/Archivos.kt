@@ -86,7 +86,18 @@ class Archivos(private val actividad: Activity) {
                 guardarEn(File(llamada.argument<String>("ruta")!!), Uri.parse(id), llamada.argument<String>("nombre")!!)
             }
             "sobrescribir" -> enSegundoPlano(resultado) {
-                escribir(File(llamada.argument<String>("ruta")!!), Uri.parse(id))
+                val u = Uri.parse(id)
+                // Al elegir el sitio, Android ya ha creado el archivo vacío: si luego no se puede escribir, no se deja ahí un PDF que no se abre.
+                val vacio = tamano(u) == 0L
+                try {
+                    escribir(File(llamada.argument<String>("ruta")!!), u)
+                } catch (e: Exception) {
+                    if (vacio) try {
+                        DocumentsContract.deleteDocument(resolver, u)
+                    } catch (_: Exception) {
+                    }
+                    throw e
+                }
                 null
             }
             "renombrar" -> enSegundoPlano(resultado) { renombrar(Uri.parse(id), llamada.argument<String>("nombre")!!) }
@@ -511,6 +522,22 @@ class Archivos(private val actividad: Activity) {
         return mapOf("id" to u.toString(), "nombre" to datosDe(u).nombre)
     }
 
+    /** Leyéndolo de verdad: lo que dice Android puede ir con retraso. null si no se puede leer. */
+    private fun tamano(uri: Uri): Long? = try {
+        resolver.openInputStream(uri)?.use { e ->
+            val b = ByteArray(1 shl 18)
+            var t = 0L
+            while (true) {
+                val k = e.read(b)
+                if (k < 0) break
+                t += k
+            }
+            t
+        }
+    } catch (_: Exception) {
+        null
+    }
+
     private fun escribir(local: File, uri: Uri) {
         val salida = resolver.openOutputStream(uri, "wt") ?: throw IllegalStateException("No se puede escribir ahí.")
         salida.use { s ->
@@ -522,17 +549,9 @@ class Archivos(private val actividad: Activity) {
             } catch (_: Exception) {
             }
         }
-        if (uri.authority == "com.android.externalstorage.documents") {
-            val n = resolver.openInputStream(uri)?.use { e ->
-                val b = ByteArray(1 shl 18)
-                var t = 0L
-                while (true) {
-                    val k = e.read(b)
-                    if (k < 0) break
-                    t += k
-                }
-                t
-            }
+        // En las nubes aún puede estar subiendo.
+        if (uri.authority in setOf("com.android.externalstorage.documents", "com.android.providers.downloads.documents", "com.android.providers.media.documents")) {
+            val n = tamano(uri)
             if (n != local.length()) throw IllegalStateException("La copia no se ha escrito entera.")
         }
     }

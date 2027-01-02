@@ -7,7 +7,7 @@ import 'dart:ui' show SemanticsRole;
 
 import 'package:flutter/material.dart';
 
-/// Una ventana que se puede apartar arrastrándola por donde no haya un mando, para ver lo de detrás. Los menús desplegables no se mueven.
+/// Algo que se puede apartar arrastrándolo. Solo la barra de lo elegido en la hoja, que taparía lo que se está retocando.
 class Movible extends StatefulWidget {
   const Movible({super.key, required this.child});
   final Widget child;
@@ -53,9 +53,9 @@ class _MovibleState extends State<Movible> {
       );
 }
 
-/// Como showDialog, pero la ventana se puede apartar para ver lo de detrás.
+/// Las ventanas no se mueven (lo pidió el usuario en la prueba 17).
 Future<T?> dialogo<T>({required BuildContext context, required WidgetBuilder builder, bool barrierDismissible = true, Color? sombra}) =>
-    showDialog<T>(context: context, barrierDismissible: barrierDismissible, barrierColor: sombra, builder: (c) => Movible(child: Builder(builder: builder)));
+    showDialog<T>(context: context, barrierDismissible: barrierDismissible, barrierColor: sombra, builder: builder);
 
 /// Un menú que sale junto a [junto], con todo a la vista: en las columnas que hagan falta, sin desplazarse.
 Future<T?> desplegar<T>(BuildContext context, Rect junto, List<PopupMenuEntry<T>> l) => showGeneralDialog<T>(

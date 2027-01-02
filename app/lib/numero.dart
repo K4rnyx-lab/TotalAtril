@@ -7,11 +7,12 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'ajustes.dart';
+import 'encima.dart';
 import 'movible.dart';
 
 /// Cómo se ve el número de página que pone la aplicación.
 class EstiloNumero {
-  const EstiloNumero({this.sitio = 5, this.tamano = 14, this.color = 0xffffffff, this.fondo = true, this.total = true, this.letras = false});
+  const EstiloNumero({this.sitio = 5, this.tamano = 14, this.color = 0xffffffff, this.fondo = true, this.total = true, this.letras = false, this.apartar = true});
 
   /// De izquierda a derecha: 0 a 2 arriba, 3 a 5 abajo.
   final int sitio;
@@ -25,15 +26,19 @@ class EstiloNumero {
   /// Las mitades, «1A, 1B, 2A…», en lugar de contar cada una: «1, 2, 3…».
   final bool letras;
 
+  /// Si en ese sitio tapa la música, se busca otro: junto a la cámara o el hueco más cercano.
+  final bool apartar;
+
   static const menor = 10.0, mayor = 40.0;
 
-  EstiloNumero con({int? sitio, double? tamano, int? color, bool? fondo, bool? total, bool? letras}) => EstiloNumero(
+  EstiloNumero con({int? sitio, double? tamano, int? color, bool? fondo, bool? total, bool? letras, bool? apartar}) => EstiloNumero(
       sitio: sitio ?? this.sitio,
       tamano: tamano ?? this.tamano,
       color: color ?? this.color,
       fondo: fondo ?? this.fondo,
       total: total ?? this.total,
-      letras: letras ?? this.letras);
+      letras: letras ?? this.letras,
+      apartar: apartar ?? this.apartar);
 
   /// [mitad]: 0 la hoja entera, 1 la de arriba, 2 la de abajo. Con [junto], sin espacios, para la barra.
   String texto(int pagina, int paginas, int mitad, {bool junto = false, bool? conTotal}) {
@@ -53,35 +58,53 @@ class EstiloNumero {
           color: switch (j['color']) { final int n => n | 0xff000000, _ => 0xffffffff },
           fondo: j['fondo'] != false,
           total: j['total'] != false,
-          letras: j['letras'] == true);
-  Map<String, Object?> get json => {'sitio': sitio, 'tamano': tamano, 'color': color, 'fondo': fondo, 'total': total, 'letras': letras};
+          letras: j['letras'] == true,
+          apartar: j['apartar'] != false);
+  Map<String, Object?> get json => {'sitio': sitio, 'tamano': tamano, 'color': color, 'fondo': fondo, 'total': total, 'letras': letras, 'apartar': apartar};
 
   Alignment get lugar => Alignment(sitio % 3 - 1.0, sitio < 3 ? -1 : 1);
 }
 
 class NumeroPagina extends StatelessWidget {
-  const NumeroPagina(this.texto, this.estilo, {super.key, this.escala = 1});
+  const NumeroPagina(this.texto, this.estilo, {super.key, this.escala = 1, this.apilado = false});
   final String texto;
   final EstiloNumero estilo;
   final double escala;
+
+  /// Uno encima del otro, para la franja estrecha de la cámara con la pantalla tumbada.
+  final bool apilado;
+
+  TextStyle _estilo(double t) => TextStyle(fontSize: t, fontWeight: FontWeight.w600);
+
+  /// Lo que ocupa.
+  Size medida(BuildContext context) {
+    final t = estilo.tamano * escala, s = medirTexto(context, texto, _estilo(t));
+    return Size(s.width + t * 1.28 + 1, s.height + t * 0.4 + 1);
+  }
 
   @override
   Widget build(BuildContext context) {
     final color = Color(estilo.color), claro = color.computeLuminance() > 0.4, t = estilo.tamano * escala;
     // El fondo y el borde, al contrario que el número: se lee sobre cualquier papel.
     final contra = claro ? const Color(0xff202423) : Colors.white;
+    final letra = _estilo(t).copyWith(
+        color: color,
+        shadows: estilo.fondo ? null : [for (final d in const [Offset(1, 1), Offset(-1, -1), Offset(1, -1), Offset(-1, 1)]) Shadow(color: contra, offset: d, blurRadius: 1.5)]);
+    Text linea(String x) => Text(x, softWrap: false, textScaler: TextScaler.noScaling, style: letra);
+    final partes = apilado ? texto.split(' / ') : const <String>[];
     return DecoratedBox(
       decoration: BoxDecoration(color: estilo.fondo ? contra.withValues(alpha: 0.6) : null, borderRadius: BorderRadius.circular(t * 0.7)),
       child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: t * 0.64, vertical: t * 0.2),
-        child: Text(texto,
-            softWrap: false,
-            textScaler: TextScaler.noScaling,
-            style: TextStyle(
-                color: color,
-                fontSize: t,
-                fontWeight: FontWeight.w600,
-                shadows: estilo.fondo ? null : [for (final d in const [Offset(1, 1), Offset(-1, -1), Offset(1, -1), Offset(-1, 1)]) Shadow(color: contra, offset: d, blurRadius: 1.5)])),
+        padding: EdgeInsets.symmetric(horizontal: apilado ? t * 0.3 : t * 0.64, vertical: t * 0.2),
+        child: partes.length < 2
+            ? linea(texto)
+            : IntrinsicWidth(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  linea(partes.first),
+                  Container(height: 1.5, color: color),
+                  linea(partes.last),
+                ]),
+              ),
       ),
     );
   }
@@ -93,7 +116,7 @@ const _colores = [
 ];
 const _sitios = ['Arriba, a la izquierda', 'Arriba, en el centro', 'Arriba, a la derecha', 'Abajo, a la izquierda', 'Abajo, en el centro', 'Abajo, a la derecha'];
 
-/// El sitio, el tamaño, el color… del número. Cambia al momento, y la ventana se puede apartar para verlo.
+/// El sitio, el tamaño, el color… del número. Cambia al momento.
 Future<void> configurarNumero(BuildContext context, Ajustes ajustes, VoidCallback alCambiar) => dialogo<void>(
       context: context,
       sombra: Colors.black26,
@@ -193,6 +216,7 @@ Future<void> configurarNumero(BuildContext context, Ajustes ajustes, VoidCallbac
         ]);
         final fondo = apartado('Detrás del número', [('Con fondo', e.fondo, e.con(fondo: true)), ('Sin fondo', !e.fondo, e.con(fondo: false))]);
         final total = apartado('Qué pone', [('2 / 4', e.total, e.con(total: true)), ('2', !e.total, e.con(total: false))]);
+        final tapa = apartado('Si ahí tapa la música', [('Que se aparte', e.apartar, e.con(apartar: true)), ('Dejarlo', !e.apartar, e.con(apartar: false))]);
         final mitades = apartado('En medias hojas, cada mitad', [('1, 2, 3, 4…', !e.letras, e.con(letras: false)), ('1A, 1B, 2A…', e.letras, e.con(letras: true))]);
 
         Widget columna(List<Widget> l) => SizedBox(
@@ -219,9 +243,9 @@ Future<void> configurarNumero(BuildContext context, Ajustes ajustes, VoidCallbac
                       ? Row(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                           columna([sitio, tamano]),
                           const SizedBox(width: 24),
-                          columna([color, fondo, total, mitades]),
+                          columna([color, fondo, total, mitades, tapa]),
                         ])
-                      : columna([sitio, tamano, color, fondo, total, mitades]),
+                      : columna([sitio, tamano, color, fondo, total, mitades, tapa]),
                   const SizedBox(height: 12),
                   Row(mainAxisSize: MainAxisSize.min, children: [normal, const SizedBox(width: 16), listo]),
                 ]),

@@ -556,6 +556,28 @@ class Ajustes extends ChangeNotifier {
     _cambio();
   }
 
+  /// La misma para todas, menos las zonas marcadas y el ajuste de las letras, que son de cada una.
+  void ponerVistas(Iterable<Reciente> l, VistaPartitura v) {
+    _recordarVista = true;
+    for (final r in l) {
+      final a = _vistas.remove(r.clave) ?? const VistaPartitura();
+      final margenes = v.margenes == Margenes.area && a.areas.isEmpty ? Margenes.musica : v.margenes;
+      _vistas[r.clave] = VistaPartitura(modo: v.modo, margenes: margenes, llenar: v.llenar, llenarMitad: v.llenarMitad, areas: a.areas, letra: a.letra);
+    }
+    _cambio();
+  }
+
+  /// Las que no llevan el número de página impreso, para poner el nuestro nada más abrirlas.
+  final Map<String, bool> _sinNumero = {};
+  bool sinNumero(Reciente r) => _sinNumero[r.clave] ?? false;
+  void ponerSinNumero(Reciente r, bool si) {
+    if (sinNumero(r) == si) return;
+    _sinNumero.remove(r.clave);
+    if (si) _sinNumero[r.clave] = true;
+    if (_sinNumero.length > 3000) _sinNumero.remove(_sinNumero.keys.first);
+    _cambio();
+  }
+
   /// Ya se ofreció crear la carpeta y se dejó para más tarde.
   bool _carpetaOfrecida = false;
   bool get carpetaOfrecida => _carpetaOfrecida;
@@ -733,6 +755,7 @@ class Ajustes extends ChangeNotifier {
     _seguir = j['seguir'] == true;
     _recordarVista = j['recordarVista'] != false;
     _iconosColores = j['iconosColores'] != false;
+    _sinNumero.addAll({for (final k in _textos(j['sinNumero'])) k: true});
     if (j['vistas'] case final Map<dynamic, dynamic> m) {
       for (final MapEntry(:key, :value) in m.entries) {
         _vistas[Reciente.claveDe('$key')] = VistaPartitura.leer(value);
@@ -881,6 +904,7 @@ class Ajustes extends ChangeNotifier {
 
     if (de != a) {
       mover(_vistas);
+      mover(_sinNumero);
       mover(_pulsos);
       mover(_ordenes);
       mover(_copias);
@@ -998,6 +1022,7 @@ class Ajustes extends ChangeNotifier {
       'fondo': _fondo.name,
       'vistas': {for (final MapEntry(:key, :value) in _vistas.entries) key: value.json},
       'musica': _musica.json,
+      if (_sinNumero.isNotEmpty) 'sinNumero': [..._sinNumero.keys],
       if (_ordenes.isNotEmpty) 'ordenes': _ordenes,
       'pulsos': {for (final MapEntry(:key, :value) in _pulsos.entries) key: value.json},
       'copias': {for (final MapEntry(:key, :value) in _copias.entries) key: value.json},

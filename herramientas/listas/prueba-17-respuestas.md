@@ -1,6 +1,8 @@
 # Respuestas a la prueba 17 (A55), recibidas a medias el 02/01/2027
 
-Las capturas y grabaciones que cita (1.5, 2.4, 2.5, 4.1 y 6.2) no han llegado todavía.
+Las capturas y grabaciones que cita han llegado el mismo día. En horizontal, el número tapa notas abajo a la derecha y arriba a la izquierda, y el botón de pantalla
+completa tapa la corchea de arriba a la derecha; el reloj tapa el título. La franja oscura de la cámara queda vacía: ahí caben los tres.
+Lo que falta por probar va en `prueba-17-resto.json`.
 
 Bien, sin nada que cambiar: 1.1–1.4, 1.6, 1.7, 2.2, 2.3, 2.6, 2.7, 3.2–3.4, 4.2, 4.4, 5.5 («muy buena idea»), 6.3, 7.1–7.4, 7.8, 7.10.
 

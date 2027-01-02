@@ -196,7 +196,7 @@ void main() {
       await t.tap(find.text('Cómo se ve…'));
       await t.pumpAndSettle();
       expect(malCortados(t), isEmpty);
-      for (final x in [find.byTooltip('Arriba, en el centro'), find.byTooltip('Rojo'), find.text('Sin fondo')]) {
+      for (final x in [find.byTooltip('Arriba, en el centro'), find.byTooltip('Rojo'), find.text('Sin fondo'), find.text('Dejarlo')]) {
         await t.tap(x);
         await t.pump();
       }

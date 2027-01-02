@@ -31,6 +31,7 @@ import 'panel_utiles.dart';
 import 'sellos.dart';
 import 'numero.dart';
 import 'pasar_hoja.dart';
+import 'encima.dart';
 import 'orden.dart';
 import 'pintores.dart';
 import 'sesion.dart';
@@ -46,7 +47,14 @@ import 'movible.dart';
 enum Dedo { automatico, escribe, mueve }
 
 class Visor extends StatefulWidget {
-  const Visor({super.key, required this.inicial, this.sesion, this.ajustes, this.pagina = 0, this.vista = const VistaPartitura(), this.alCambiarPagina, this.alCambiarVista, this.abrirOtra, this.porElFinal = false, this.titulo, this.otraPieza, this.orden = const [], this.ponerOrden, this.empezo, this.quedan, this.metronomo, this.afinar, this.grabar, this.notas, this.cuantasNotas, this.concierto, this.ir, this.versos, this.editar, this.recargar, this.imprimir, this.ficha});
+  const Visor({super.key, required this.inicial, this.sesion, this.ajustes, this.pagina = 0, this.vista = const VistaPartitura(), this.alCambiarPagina, this.alCambiarVista, this.abrirOtra, this.porElFinal = false, this.titulo, this.otraPieza, this.orden = const [], this.ponerOrden, this.empezo, this.quedan, this.metronomo, this.afinar, this.grabar, this.notas, this.cuantasNotas, this.concierto, this.ir, this.versos, this.editar, this.recargar, this.imprimir, this.ficha, this.vistaATodas, this.sinNumero = false, this.alVerNumero});
+
+  /// Para poner la vista de ahora a todas las piezas de la colección.
+  final Future<void> Function(VistaPartitura v)? vistaATodas;
+
+  /// Ya se sabe que no lleva el número de página impreso: el nuestro sale sin esperar a mirarla. Y a quién se le dice.
+  final bool sinNumero;
+  final ValueChanged<bool>? alVerNumero;
 
   /// A otro apartado, sin cerrar la partitura.
   final ValueChanged<Apartado>? ir;
@@ -185,6 +193,9 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   int mitad = 0; // 0 entera, 1 arriba, 2 abajo
   (int, int) _mostrada = (-1, 0); // la que está ya en pantalla
   Analisis _analisis = Analisis.entera;
+
+  /// Si se ha visto en alguna página el número impreso, y si ya se ha dicho que no.
+  bool _conImpreso = false, _dicho = false;
 
   late ModoVista modo = widget.vista.modo;
   late Margenes margenes = widget.vista.margenes;
@@ -327,6 +338,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     _reposo?.cancel();
     _estirando?.cancel();
     _toque?.cancel();
+    _escondePaginas?.cancel();
     _sostenido?.cancel();
     if (!_barra && !enConcierto) _barrasDelSistema(true);
     _conciertoSuelto.dispose();
@@ -558,6 +570,22 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       _menu = null;
       _verPanel = false;
     });
+    si ? _esconderPaginas() : _sacarPaginas();
+  }
+
+  /// La barra para recorrer las páginas sale con los menús y se esconde sola.
+  bool _paginasAbajo = false;
+  Timer? _escondePaginas;
+  void _sacarPaginas() {
+    if ((_doc?.paginas ?? 0) < 2) return;
+    _escondePaginas?.cancel();
+    _escondePaginas = Timer(const Duration(seconds: 4), _esconderPaginas);
+    if (!_paginasAbajo && mounted) setState(() => _paginasAbajo = true);
+  }
+
+  void _esconderPaginas() {
+    _escondePaginas?.cancel();
+    if (_paginasAbajo && mounted) setState(() => _paginasAbajo = false);
   }
 
   void _bloquear(bool si) {
@@ -612,9 +640,11 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   void _elegirVista(VoidCallback f) {
     _aTodoAncho = false;
     _cambiarVista(f);
-    widget.alCambiarVista?.call(
-        VistaPartitura(modo: modo, margenes: margenes, llenar: llenar, llenarMitad: llenarMitad, areas: areas, letra: vistaLetra));
+    widget.alCambiarVista?.call(_vistaAhora);
   }
+
+  VistaPartitura get _vistaAhora =>
+      VistaPartitura(modo: modo, margenes: margenes, llenar: llenar, llenarMitad: llenarMitad, areas: areas, letra: vistaLetra);
 
   /// Mientras se mueve el mando se estira la imagen que ya hay, que es inmediato; al parar se dibuja nítida.
   Timer? _estirando;
@@ -694,6 +724,13 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       _analisis = a;
       if (_mostrada.$1 != pagina) widget.alCambiarPagina?.call(pagina, doc.paginas);
       _mostrada = (pagina, mitad);
+      if (a.numero != null && !_conImpreso) {
+        _conImpreso = true;
+        widget.alVerNumero?.call(true);
+      } else if (!_conImpreso && !_dicho) {
+        _dicho = true;
+        widget.alVerNumero?.call(false);
+      }
       _llenaPuesta = _aTodoAncho;
       final arriba = lienzo.encaje?.aPagina(lienzo.zoom.aBase(Offset.zero));
       lienzo
@@ -993,7 +1030,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       final g = Giro(sale: s.$1, entra: f, papelSale: s.$2, papelEntra: papel, adelante: s.$3, haciaArriba: _haciaArriba);
       _avance.value = 0;
       setState(() => _giro = g);
-      _soltarHoja(1, utiles.paso == Paso.hoja ? 260 : 200);
+      _soltarHoja(1, utiles.paso == Paso.hoja ? utiles.rapidez.ms : utiles.rapidez.ms * 3 ~/ 4);
     } else if (_giro != null && !_siguiendo && _avance.value == 1) {
       _quitarGiro();
     }
@@ -1052,7 +1089,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       if (d < 0 && _aLoLargo && _haciaArriba) _alFinal = true;
       _irA(_paso(d)!, d);
       if (_avance.value == 1) return;
-      _soltarHoja(1, 260);
+      _soltarHoja(1, utiles.rapidez.ms);
     } else {
       _avance.value == 0 ? _quitarGiro() : _soltarHoja(0, 220);
     }
@@ -2055,7 +2092,125 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
         backgroundColor: _fondo,
         // El teclado no encoge la hoja: ya se sube la caja que se escribe.
         resizeToAvoidBottomInset: false,
-        body: SafeArea(
+        body: Stack(fit: StackFit.expand, children: [_cuerpo(), if (completa) ?_botonEnFranja()]),
+      );
+
+  /// El trozo de pantalla junto a la cámara. null: no lo hay, o están los menús.
+  Franja? get _franja {
+    if (!completa && !enConcierto || _pantalla.isEmpty) return null;
+    final m = MediaQuery.of(context);
+    return Franja.de(_pantalla, m.padding, [
+      for (final f in m.displayFeatures)
+        if (f.type == ui.DisplayFeatureType.cutout) f.bounds
+    ]);
+  }
+
+  static const _anchoBoton = 48.0;
+
+  Widget? _botonEnFranja() {
+    final f = _franja;
+    if (f == null) return null;
+    final b = MediaQuery.paddingOf(context), t = f.acostada ? f.tramos.last : f.tramos.first;
+    final r = f.acostada ? Rect.fromLTRB(t.right - _anchoBoton, t.top, t.right, t.bottom) : Rect.fromLTRB(t.left, t.top, t.right, t.top + _anchoBoton);
+    return Positioned.fromRect(
+      rect: r.translate(b.left, b.top),
+      child: Tooltip(
+        message: 'Enseñar los menús',
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: () => _pantallaCompleta(false),
+            child: const Center(child: FittedBox(child: Icon(Icons.fullscreen_exit, color: Colors.white, size: 24))),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Si en ese trozo de la pantalla hay algo impreso o anotado.
+  bool _tapa(Rect r) {
+    final e = lienzo.encaje, doc = _doc, p = _mostrada.$1;
+    if (e == null || doc == null || p < 0) return false;
+    final z = Rect.fromPoints(lienzo.aPagina(r.topLeft), lienzo.aPagina(r.bottomRight)).intersect(e.origen);
+    if (z.width <= 0 || z.height <= 0) return false;
+    final t = doc.tamano(p);
+    return _analisis.hayTinta(Rect.fromLTRB(z.left / t.width, z.top / t.height, z.right / t.width, z.bottom / t.height)) ||
+        anotaciones.dePagina(p).any((x) => x.ocupa.overlaps(z));
+  }
+
+  final _desde = DateTime.now();
+
+  /// El número de la página y el reloj del concierto, donde no tapen la música: junto a la cámara o en el hueco más cercano. Si no lo
+  /// hay, casi transparentes. No se guardan ni se imprimen.
+  List<Widget> _encima() {
+    final s = _pantalla, est = _estiloNumero, f = est.apartar ? _franja : null;
+    if (s.isEmpty) return const [];
+    final l = <Widget>[], ocupado = <Rect>[];
+    if (completa && f == null) ocupado.add(Rect.fromLTRB(s.width - 54, 0, s.width, 54));
+    if (widget.metronomo?.suena ?? false) ocupado.add(Rect.fromLTRB(s.width - (completa ? 220 : 170), 0, s.width, 50));
+    bool libre(Rect r) => !ocupado.any(r.overlaps) && !_tapa(r.inflate(1));
+    // Moviendo la hoja ampliada no va saltando de un sitio a otro.
+    final quieta = lienzo.zoom.ajustado && modo != ModoVista.ancho;
+    void pon(Rect sitio, Widget w) {
+      final cabe = libre(sitio), otro = cabe || !est.apartar || !quieta ? null : huecoCerca(s, sitio, libre), r = otro ?? sitio;
+      ocupado.add(r);
+      l.add(Positioned.fromRect(rect: r, child: Opacity(opacity: cabe || otro != null || !est.apartar ? 1 : 0.4, child: FittedBox(fit: BoxFit.scaleDown, child: w))));
+    }
+
+    void enTramo(Rect t, Alignment a, Widget w) => l.add(Positioned.fromRect(
+        rect: t.deflate(2), child: Align(alignment: a, child: RotatedBox(quarterTurns: f!.acostada || w is NumeroPagina ? 0 : 3, child: FittedBox(fit: BoxFit.scaleDown, child: w)))));
+
+    final texto = _paginasAbajo && _barra ? null : _textoNumero();
+    final conReloj = enConcierto && _opConcierto.reloj != RelojConcierto.no;
+    RelojDeConcierto reloj(int? trozo) => RelojDeConcierto(
+        key: ValueKey('reloj$trozo'), todo: _opConcierto.reloj == RelojConcierto.todo, aqui: _desde, desde: widget.empezo?.call(), quedan: widget.quedan, trozo: trozo);
+    if (f != null) {
+      var [a, b] = f.tramos;
+      if (completa) f.acostada ? b = Rect.fromLTRB(b.left, b.top, b.right - _anchoBoton, b.bottom) : a = Rect.fromLTRB(a.left, a.top + _anchoBoton, a.right, a.bottom);
+      if (texto != null) {
+        final n = NumeroPagina(texto, est, apilado: !f.acostada), mn = n.medida(context);
+        final enA = !conReloj && (f.acostada ? est.sitio % 3 == 0 : est.sitio < 3);
+        enTramo(enA ? a : b, f.acostada ? (enA ? Alignment.centerLeft : Alignment.centerRight) : (enA ? Alignment.topCenter : Alignment.bottomCenter), n);
+        // Lo que ocupa, para el reloj.
+        final k = f.acostada ? mn.width * math.min(1, f.zona.height / mn.height) + 8 : mn.height * 2;
+        b = f.acostada ? Rect.fromLTRB(b.left, b.top, b.right - k, b.bottom) : Rect.fromLTRB(b.left, b.top, b.right, b.bottom - k);
+      }
+      if (conReloj) {
+        enTramo(a, f.acostada ? Alignment.centerLeft : Alignment.bottomCenter, reloj(0));
+        enTramo(b, f.acostada ? Alignment.centerLeft : Alignment.topCenter, reloj(1));
+      }
+      return l;
+    }
+    if (conReloj) {
+      (Rect, Widget) medido(int? trozo) {
+        final w = reloj(trozo), m = medirTexto(context, w.texto, RelojDeConcierto.estilo), x = math.min(m.width + 22, s.width - 16);
+        return (Rect.fromLTWH((s.width - x) / 2, 6, x, m.height + 8), w);
+      }
+
+      var (r, w) = medido(null);
+      // Si entero no cabe sin tapar, solo lo que queda o solo la hora.
+      if (est.apartar && quieta && !libre(r) && huecoCerca(s, r, libre) == null) {
+        for (final k in [if (_opConcierto.reloj == RelojConcierto.todo && widget.quedan != null) 1, 0]) {
+          final (r2, w2) = medido(k);
+          if (libre(r2) || huecoCerca(s, r2, libre) != null) {
+            (r, w) = (r2, w2);
+            break;
+          }
+        }
+      }
+      pon(r, w);
+    }
+    if (texto != null) {
+      final n = NumeroPagina(texto, est), m = n.medida(context), zona = Rect.fromLTRB(8, 6, s.width - 8, s.height - 6);
+      var r = est.lugar.inscribe(m, zona);
+      // Arriba a la derecha pueden estar el botón de los menús y el metrónomo.
+      if (est.sitio == 2 && ocupado.any(r.overlaps)) r = r.translate(0, 50);
+      pon(r, n);
+    }
+    return l;
+  }
+
+  Widget _cuerpo() => SafeArea(
           maintainBottomViewPadding: true,
           child: Focus(
             focusNode: _foco,
@@ -2113,39 +2268,37 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
                       ),
                     ),
                   if (widget.metronomo case final m? when _menu != _Menu.metronomo)
-                    Positioned(top: 6, right: completa ? 54 : 6, child: _pastilla(m)),
-                  if (completa)
+                    Positioned(top: 6, right: completa && _franja == null ? 54 : 6, child: _pastilla(m)),
+                  if (completa && _franja == null)
                     Positioned(
                       top: 4,
                       right: 4,
-                      child: IconButton(
-                        tooltip: 'Enseñar los menús',
-                        style: IconButton.styleFrom(backgroundColor: const Color(0x66202423), foregroundColor: Colors.white),
-                        onPressed: () => _pantallaCompleta(false),
-                        icon: const Icon(Icons.fullscreen_exit),
+                      child: ListenableBuilder(
+                        listenable: lienzo,
+                        builder: (context, _) => BotonMenus(
+                            tapa: enLetra || _tapa(Rect.fromLTWH(_pantalla.width - 48, 8, 40, 40)), alTocar: () => _pantallaCompleta(false)),
                       ),
                     ),
-                  if (_verNumero != VerNumero.nunca && !_verPanel && !enLetra) 
-                    ListenableBuilder(
-                      listenable: widget.metronomo ?? lienzo,
-                      builder: (context, _) => Positioned(
-                        left: 8,
-                        // Arriba a la derecha pueden estar el botón de los menús y el metrónomo.
-                        right: _estiloNumero.sitio == 2 && completa ? 54 : 8,
-                        top: _estiloNumero.sitio == 2 && (widget.metronomo?.suena ?? false) ? 50 : 6,
-                        bottom: 6,
-                        child: IgnorePointer(child: Align(alignment: _estiloNumero.lugar, child: _numero())),
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: ListenableBuilder(
+                          listenable: Listenable.merge([lienzo, _capa, widget.metronomo]),
+                          builder: (context, _) => Stack(clipBehavior: Clip.none, children: _encima())),
+                    ),
+                  ),
+                  if (_doc case final d? when _paginasAbajo && _barra && !anotar && !enConcierto && !enLetra && _menu == null && d.paginas > 1)
+                    Positioned.fill(
+                      child: BarraPaginas(
+                        doc: d,
+                        pagina: pagina,
+                        filtro: papel.filtro,
+                        alTocar: _sacarPaginas,
+                        alIr: (p) {
+                          _sacarPaginas();
+                          if (p != pagina) _irA((p, _quiereMitades ? 1 : 0));
+                        },
                       ),
                     ),
-                  if (enConcierto && _opConcierto.reloj != RelojConcierto.no)
-                    Positioned(
-                        top: 6,
-                        left: 60,
-                        right: 60,
-                        child: IgnorePointer(
-                            child: Align(
-                                alignment: Alignment.topCenter,
-                                child: RelojDeConcierto(todo: _opConcierto.reloj == RelojConcierto.todo, desde: widget.empezo?.call(), quedan: widget.quedan)))),
                   if (_verZonas && enConcierto)
                     Positioned.fill(
                         child: AvisoZonas(widget.ajustes?.zonas ?? const Zonas(), lado: _opConcierto.lado, alAcabar: () => setState(() => _verZonas = false))),
@@ -2195,29 +2348,30 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
               ),
             ]),
           ),
-        ),
       );
 
   VerNumero get _verNumero => widget.ajustes?.verNumero ?? VerNumero.siFalta;
 
   EstiloNumero get _estiloNumero => widget.ajustes?.estiloNumero ?? const EstiloNumero();
 
-  /// El número de la página, encima de la hoja. No se guarda ni se imprime.
-  Widget _numero() => ListenableBuilder(
-        listenable: lienzo,
-        builder: (context, _) {
-          final e = lienzo.encaje, doc = _doc, p = _mostrada.$1;
-          if (e == null || doc == null || p < 0 || p >= doc.paginas) return const SizedBox();
-          if (_verNumero == VerNumero.siFalta) {
-            // El impreso se ve: no hace falta otro.
-            if (_analisis.numero case final n?) {
-              final t = doc.tamano(p);
-              if (e.origen.contains(Offset(n.center.dx * t.width, n.center.dy * t.height))) return const SizedBox();
-            }
-          }
-          return NumeroPagina(_estiloNumero.texto(p, doc.paginas, _mostrada.$2), _estiloNumero);
-        },
-      );
+  /// Lo que pone el número de la página. null: no se enseña.
+  String? _textoNumero() {
+    final e = lienzo.encaje, doc = _doc;
+    if (doc == null || _verNumero == VerNumero.nunca || _verPanel || enLetra) return null;
+    var (p, m) = _mostrada;
+    if (e == null || p < 0) {
+      // Recién abierta: sale ya, sin esperar a que se dibuje la hoja.
+      if (_verNumero != VerNumero.siempre && !widget.sinNumero) return null;
+      (p, m) = (pagina, mitad);
+    } else if (_verNumero == VerNumero.siFalta) {
+      // El impreso se ve: no hace falta otro.
+      if (_analisis.numero case final n?) {
+        final t = doc.tamano(p);
+        if (e.origen.contains(Offset(n.center.dx * t.width, n.center.dy * t.height))) return null;
+      }
+    }
+    return p >= doc.paginas ? null : _estiloNumero.texto(p, doc.paginas, m);
+  }
 
   Widget _hoja() => LayoutBuilder(builder: (context, c) {
         _medidas(c.biggest, MediaQuery.devicePixelRatioOf(context));
@@ -3024,6 +3178,16 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
               for (final x in Cortas.values) (x.nombre, a.cortas == x, () => _cambiarVista(() => a.cortas = x)),
             ]),
           _estirar(),
+          if (widget.vistaATodas case final f?)
+            FilledButton.tonalIcon(
+              style: FilledButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 12)),
+              onPressed: () {
+                setState(() => _menu = null);
+                unawaited(f(_vistaAhora));
+              },
+              icon: const Icon(Icons.library_books_outlined, size: 20),
+              label: const Text('Poner esta vista a toda la colección'),
+            ),
         ]
       ),
       (
@@ -3084,19 +3248,35 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
                 },
               ),
           ]),
-          for (final (tumbado, titulo) in const [(false, 'Con la pantalla en vertical'), (true, 'Con la pantalla en horizontal')])
-            _apartado(titulo, [
-              for (final (arriba, n) in const [(false, 'De lado'), (true, 'De arriba abajo')])
-                (
-                  n,
-                  (tumbado ? utiles.haciaArribaHorizontal : utiles.haciaArribaVertical) == arriba,
-                  () {
-                    _quitarGiro();
-                    setState(() => tumbado ? utiles.haciaArribaHorizontal = arriba : utiles.haciaArribaVertical = arriba);
-                    widget.ajustes?.utilesCambiados();
-                  },
-                ),
-            ]),
+          _apartado('A qué velocidad', [
+            for (final x in Rapidez.values)
+              (
+                x.nombre,
+                utiles.rapidez == x,
+                () {
+                  setState(() => utiles.rapidez = x);
+                  widget.ajustes?.utilesCambiados();
+                },
+              ),
+          ]),
+          _filas('Hacia dónde pasan', [
+            for (final (tumbado, titulo) in const [(false, 'En vertical'), (true, 'En horizontal')])
+              (
+                titulo,
+                [
+                  for (final (arriba, n) in const [(false, 'De lado'), (true, 'De arriba abajo')])
+                    (
+                      n,
+                      (tumbado ? utiles.haciaArribaHorizontal : utiles.haciaArribaVertical) == arriba,
+                      () {
+                        _quitarGiro();
+                        setState(() => tumbado ? utiles.haciaArribaHorizontal = arriba : utiles.haciaArribaVertical = arriba);
+                        widget.ajustes?.utilesCambiados();
+                      },
+                    ),
+                ]
+              ),
+          ]),
         ]
       ),
       (
@@ -3289,6 +3469,26 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
           ]),
         ]),
       );
+
+  /// Como [_apartado], con varias filas que llevan delante su nombre.
+  Widget _filas(String titulo, List<(String, List<(String, bool, VoidCallback)>)> l) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(titulo),
+        const SizedBox(height: 4),
+        for (final (i, (n, m)) in l.indexed) ...[
+          if (i > 0) const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(children: [
+              SizedBox(width: 96, child: Text(n, style: Theme.of(context).textTheme.bodySmall)),
+              for (final (t, si, f) in m)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: ChoiceChip(label: Text(t), selected: si, showCheckmark: false, visualDensity: VisualDensity.compact, onSelected: (_) => f()),
+                ),
+            ]),
+          ),
+        ],
+      ]);
 
   static String _deformacion(Encaje e) {
     final d = ((e.ex / e.ey - 1) * 100).round();
