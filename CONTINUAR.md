@@ -18,7 +18,7 @@ Para empezar un chat nuevo: leer esto, `CLAUDE.md` y `herramientas/listas/prueba
    para descargar y quitar, MuseScore General Lite (38 MB) y FluidR3 (141 MB). Citar a sus autores.
 2. Funciones de VLC (libVLC, LGPL) reunidas en «Más»: ecualizador, pista, retraso, canales, igualar volumen, aleatorio, marcadores, capítulos,
    apagar solo, datos, vídeo, subtítulos, ventanita, capturar, red y enviar a la tele. Sin discos protegidos.
-3. Seguir sonando al salir, barra pequeña mientras se lee, unir un audio a una partitura.
+3. Seguir sonando al salir, barrita mientras se lee y unir un audio a una partitura: **hecho** (02/01/2027); falta compilar y probar el Kotlin.
 
 ## Después, ya aprobado
 

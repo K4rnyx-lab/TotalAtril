@@ -130,7 +130,9 @@ class _PanelGrabadoraState extends State<PanelGrabadora> {
   void dispose() {
     _vida.dispose();
     _mirar(false);
-    unawaited(callarOidor(widget.abridor));
+    // Lo que se estuviera oyendo del reproductor sigue.
+    final ab = widget.abridor;
+    if (ab.oidor.elemento == null) scheduleMicrotask(() => unawaited(callarOidor(ab)));
     super.dispose();
   }
 
@@ -815,6 +817,101 @@ class _PastillaGrabarState extends State<PastillaGrabar> {
                       boton(pausada ? Icons.play_arrow : Icons.pause, pausada ? 'Seguir grabando' : 'Pausar la grabación', () => g.pausar(!pausada)),
                       boton(Icons.stop, 'Parar la grabación', () => unawaited(widget.abridor.pararYAvisar())),
                       const SizedBox(width: 6),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ]);
+      },
+    );
+  }
+}
+
+/// Suena un audio y se mira otra cosa, como la partitura: pausa, diez segundos atrás y cerrar. Se aparta con el dedo.
+class PastillaOir extends StatefulWidget {
+  const PastillaOir(this.abridor, {super.key});
+  final Abridor abridor;
+
+  @override
+  State<PastillaOir> createState() => _PastillaOirState();
+}
+
+class _PastillaOirState extends State<PastillaOir> {
+  Offset? _p;
+  static const _alto = 46.0;
+
+  /// Se cierra la aplicación entera, o vuelve a empezar tras recuperar una copia.
+  @override
+  void dispose() {
+    final a = widget.abridor;
+    scheduleMicrotask(() => unawaited(callarOidor(a)));
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = widget.abridor, o = a.oidor;
+    return ListenableBuilder(
+      listenable: Listenable.merge([o, a.concierto]),
+      builder: (context, _) {
+        final e = o.elemento;
+        if (e == null || o.seMira) return const SizedBox.shrink();
+        final m = MediaQuery.of(context), z = m.size, ancho = math.min(300.0, z.width - 8);
+        final p = _p ?? Offset((z.width - ancho) / 2, z.height - m.padding.bottom - 84 - _alto);
+        final sitio = Offset(p.dx.clamp(4, math.max(4, z.width - ancho - 4)), p.dy.clamp(m.padding.top + 4, math.max(m.padding.top + 4, z.height - _alto - 4)));
+        Widget boton(IconData i, String x, VoidCallback f) => Semantics(
+            button: true, label: x, child: InkResponse(onTap: f, radius: 22, child: SizedBox(width: 40, height: _alto, child: Icon(i, color: Colors.white, size: 25))));
+        return Stack(children: [
+          Positioned(
+            left: sitio.dx,
+            top: sitio.dy,
+            // Con el bloqueo de concierto, ningún toque hace nada.
+            child: IgnorePointer(
+              ignoring: a.concierto.value,
+              child: GestureDetector(
+                onPanUpdate: (d) => setState(() => _p = sitio + d.delta),
+                child: Material(
+                  color: const Color(0xe6202427),
+                  elevation: 4,
+                  borderRadius: BorderRadius.circular(23),
+                  clipBehavior: Clip.antiAlias,
+                  child: SizedBox(
+                    width: ancho,
+                    height: _alto,
+                    child: Stack(children: [
+                      // Por dónde va, en una raya al pie.
+                      Positioned(
+                          left: 0,
+                          bottom: 0,
+                          width: ancho * (o.dura > Duration.zero ? (o.va.inMilliseconds / o.dura.inMilliseconds).clamp(0.0, 1.0) : 0),
+                          height: 3,
+                          child: const ColoredBox(color: Color(0xffffb300))),
+                      Row(children: [
+                        const SizedBox(width: 4),
+                        boton(o.suena ? Icons.pause : Icons.play_arrow, o.suena ? 'Pausa' : 'Seguir escuchando', () => unawaited(o.pausa(o.suena))),
+                        boton(Icons.replay_10, '10 segundos atrás', () => unawaited(o.ir(o.va - const Duration(seconds: 10)))),
+                        Expanded(
+                          child: Semantics(
+                            button: true,
+                            label: 'Volver al reproductor',
+                            child: InkWell(
+                              onTap: () {
+                                if (a.navegador.currentState case final n?) unawaited(a.audio(n, vista: VistaAudio.reproductor));
+                              },
+                              child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                                Text(partir(e.nombre).$1,
+                                    maxLines: 1, overflow: TextOverflow.ellipsis, textScaler: TextScaler.noScaling, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700)),
+                                Text('${duracion(o.va)} de ${duracion(o.dura)}',
+                                    maxLines: 1, textScaler: TextScaler.noScaling, style: const TextStyle(color: Color(0xffc4cad0), fontSize: 12, fontFeatures: [FontFeature.tabularFigures()])),
+                              ]),
+                            ),
+                          ),
+                        ),
+                        boton(Icons.close, 'Dejar de escuchar', () => unawaited(callarOidor(a))),
+                        const SizedBox(width: 6),
+                      ]),
                     ]),
                   ),
                 ),

@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'abridor.dart';
 import 'ajustes.dart';
 import 'aparatos.dart';
+import 'apuntes_ui.dart' show unirA;
 import 'archivos.dart';
 import 'dibujo.dart';
 import 'grabacion.dart';
@@ -138,22 +139,37 @@ class _PanelReproductorState extends State<PanelReproductor> {
 
   /// En el móvil no cabe todo: o la lista o el aparato.
   late bool _enLista = widget.oir == null && o.id == null;
-  Elemento? _este;
+  Elemento? _cargando;
+  Elemento? get _este => _cargando ?? o.elemento;
 
   @override
   void initState() {
     super.initState();
-    o.alAcabar = _alAcabar;
     unawaited(_leer());
     if (widget.oir case final e?) {
       WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? unawaited(_tocar(e)) : null);
     }
   }
 
+  /// Tapado por otra pantalla tampoco se ve: entonces sale la barrita.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _ver(TickerMode.of(context));
+  }
+
+  // Después: aquí se está dibujando, y avisar haría dibujar otra vez.
+  void _ver(bool si) {
+    final o = this.o;
+    scheduleMicrotask(() => o.seMira = si);
+  }
+
   @override
   void dispose() {
-    o.alAcabar = null;
-    unawaited(callarOidor(_ab));
+    _ver(false);
+    // Lo que suena sigue con su barrita; en pausa, no hay por qué dejarlo ahí.
+    final ab = _ab;
+    if (!o.suena) scheduleMicrotask(() => unawaited(callarOidor(ab)));
     super.dispose();
   }
 
@@ -185,20 +201,22 @@ class _PanelReproductorState extends State<PanelReproductor> {
     try {
       if (o.id == e.id && !otra) return await o.pausa(o.suena);
       setState(() {
-        _este = e;
+        _cargando = e;
         _enLista = false;
       });
-      final r = await _ab.archivos.preparar(e.id);
-      if (mounted) await o.tocar(e.id, r, como: a.comoTocar(e.id));
+      o.lista = _visibles;
+      await _ab.oir(e);
     } catch (x) {
       if (mounted && o.id != e.id) {
         setState(() {
-          _este = null;
+          _cargando = null;
           _enLista = true;
         });
         await callarOidor(_ab);
       }
       avisar(nav, 'No se puede escuchar «${e.nombre}»', x);
+    } finally {
+      if (mounted && _cargando == e) setState(() => _cargando = null);
     }
   }
 
@@ -214,9 +232,9 @@ class _PanelReproductorState extends State<PanelReproductor> {
         case 'partitura':
           final r = a.partituraDe(e.id);
           if (r != null) await _ab.abrir(nav, Reciente([...r.ids], r.nombre), seguir: true);
-        case 'separar':
-          a.unirAudio(e.id, null);
-          setState(() {});
+        case 'unir':
+          await unirA(nav, _ab, a.partituraDe(e.id), esto: 'El audio', abrir: () => _hacer(e, 'partitura'), poner: (r) => a.unirAudio(e.id, r));
+          if (mounted) setState(() {});
         case 'formato':
           final midi = esMidi(e.nombre);
           await elegirCalidad(context, a, (x) => a.comoGrabar = x);
@@ -285,7 +303,7 @@ class _PanelReproductorState extends State<PanelReproductor> {
             ('nombre', Icons.drive_file_rename_outline, 'Cambiar el nombre…'),
             if (_ab.archivos.puedeCompartir) ('compartir', Icons.share, 'Compartir…'),
             if (de != null) ('partitura', Icons.menu_book, 'Abrir su partitura'),
-            if (de != null) ('separar', Icons.link_off, 'Separar de la partitura'),
+            ('unir', Icons.library_music_outlined, de == null ? 'Unir a una partitura…' : 'Su partitura…'),
             if (ext == 'WAV') ('formato', Icons.transform, 'Guardar en otro formato…'),
             if (esMidi(e.nombre)) ('formato', Icons.transform, 'Guardar como audio…'),
             ('eliminar', Icons.delete_outline, 'Eliminar…'),
@@ -390,11 +408,6 @@ class _PanelReproductorState extends State<PanelReproductor> {
     if (l.isEmpty) return null;
     final j = i + s;
     return j >= 0 && j < l.length ? l[j] : vuelta ? l[j % l.length] : null;
-  }
-
-  void _alAcabar() {
-    final e = switch (a.alFinal) { AlFinal.parar => null, AlFinal.uno => _este, AlFinal.lista => _vecina(1, vuelta: true) };
-    if (e != null) unawaited(_tocar(e, otra: true));
   }
 
   void _anterior() {
@@ -504,7 +517,7 @@ class _PanelReproductorState extends State<PanelReproductor> {
           (Icons.schedule, 'Ir a un momento…', () => unawaited(_irAMomento())),
           (Icons.save_alt, 'Guardar una copia así…', () => unawaited(_guardarAsi())),
           (Icons.settings_backup_restore, 'Volver todo a lo normal', () => _poner(const ComoTocar())),
-          (Icons.menu_book, con == null ? 'Sin partitura unida' : 'Abrir «${nombreObra(con.nombre)}»', con == null ? null : () => unawaited(_hacer(_este!, 'partitura'))),
+          (Icons.menu_book, con == null ? 'Unir a una partitura…' : 'Con «${nombreObra(con.nombre)}»…', _este == null ? null : () => unawaited(_hacer(_este!, 'unir'))),
           (Icons.tune, 'Aspecto y final…', () => unawaited(opcionesReproductor(context, _ab))),
         ])
           ListTile(

@@ -235,9 +235,13 @@ Future<void> elegirEtiquetas(BuildContext context, Apuntes n, Apunte a) async {
 
 String conMayuscula(String x) => x.isEmpty ? x : x[0].toUpperCase() + x.substring(1);
 
-/// Une la nota a una partitura de las usadas o a otra, la abre o la separa.
-Future<void> unirPartitura(NavigatorState nav, Abridor ab, Apunte a) async {
-  final n = ab.ajustes.apuntes, ya = a.partitura, abierta = ab.abierta, vistas = <String>{?ya?.clave};
+Future<void> unirPartitura(NavigatorState nav, Abridor ab, Apunte a) =>
+    unirA(nav, ab, a.partitura, esto: 'La nota', abrir: () => abrirSuya(nav, ab, a), poner: (r) => ab.ajustes.apuntes.cambiar(a, () => a.partitura = r));
+
+/// Une algo (una nota, un audio) a una partitura de las usadas o a otra, la abre o la separa. [ya], la que tiene.
+Future<void> unirA(NavigatorState nav, Abridor ab, Reciente? ya,
+    {required String esto, required Future<void> Function() abrir, required void Function(Reciente?) poner}) async {
+  final abierta = ab.abierta, vistas = <String>{?ya?.clave};
   final l = [
     for (final r in [?abierta, ...ab.ajustes.recientes, ...ab.ajustes.favoritas])
       if (!esAudio(r.nombre) && vistas.add(r.clave)) r,
@@ -278,19 +282,19 @@ Future<void> unirPartitura(NavigatorState nav, Abridor ab, Apunte a) async {
   try {
     switch (que) {
       case 'abrir':
-        await abrirSuya(nav, ab, a);
+        await abrir();
       case 'separar':
-        if (await confirmar(nav.context, '¿Separar de la partitura?', 'La nota y la partitura se quedan como están, pero sin unir.', 'Separar')) {
-          n.cambiar(a, () => a.partitura = null);
+        if (await confirmar(nav.context, '¿Separar de la partitura?', '$esto y la partitura se quedan como están, pero sin unir.', 'Separar')) {
+          poner(null);
           for (final id in ya?.ids ?? const <String>[]) {
             unawaited(ab.soltar(id));
           }
         }
       case 'elegir':
         final e = (await ab.archivos.elegirArchivos())?.firstOrNull;
-        if (e != null) n.cambiar(a, () => a.partitura = Reciente([e.id], e.nombre));
+        if (e != null) poner(Reciente([e.id], e.nombre));
       case final Reciente r:
-        n.cambiar(a, () => a.partitura = Reciente([...r.ids], r.nombre, sub: r.sub));
+        poner(Reciente([...r.ids], r.nombre, sub: r.sub));
     }
   } catch (e) {
     avisar(nav, 'No se ha podido elegir la partitura', e);

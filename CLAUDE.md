@@ -222,6 +222,10 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
     las notas, sin Rubber Band. En Dart, `midi.dart` (`ParteMidi`, `Bancos`) y `midi_ui.dart` (mezclador «Partes» y «Sonidos de los MIDI»). El banco
     FluidR3 Mono va en `assets/sonidos` y la primera vez se copia a la carpeta de datos; FluidR3 GM (142 MB) se descarga si se pide. La mezcla se guarda en
     `ComoTocar.partes`. Falta: MuseScore General (hay que comprobar su dirección, ftp.osuosl.org), y abrir MIDI desde Carpeta. Sin probar en aparatos.
+  - **Sigue sonando fuera del reproductor (18)**: `PastillaOir` (grabadora_ui.dart) sale si `Oidor.elemento` no es null y `seMira` es false. `Abridor.oir` y
+    `_alAcabarDeOir` tocan y pasan al siguiente de `Oidor.lista`, aunque no se vea la pantalla. En pausa, al salir se cierra. Con la aplicación en segundo
+    plano, el servicio `Sonando` (Audio.kt): aviso con pausa, llamadas, otra música y auriculares quitados. Se une a una partitura con `unirA`
+    (apuntes_ui.dart), la misma ventana que las notas; en el atril, menú ⋮ → «Sus audios». El Kotlin, sin compilar todavía.
   - **La prueba 17 sale del commit `e7a3014`** (etiqueta local `prueba-17`): los arreglos de la 16 van sobre él, y luego se unen aquí.
   - **Aprobado (30/12/2026)**: grabar con acompañamiento (audio o MIDI de fondo con su tono y velocidad, compases de entrada, auriculares para que el micrófono
     recoja solo el instrumento, luego volumen de cada pista, cuadrar en milisegundos y guardar solo la toma, la mezcla o las dos).

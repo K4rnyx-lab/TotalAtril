@@ -79,7 +79,30 @@ class Abridor {
   /// Una para toda la app: sigue grabando aunque se cambie de pantalla.
   late final grabadora = Grabadora(datos);
   late final bancos = Bancos(ajustes, datos);
-  late final oidor = Oidor()..antesDeMidi = bancos.poner;
+  late final oidor = Oidor()
+    ..antesDeMidi = bancos.poner
+    ..alAcabar = _alAcabarDeOir;
+
+  /// Suena un audio de la carpeta, como se dejó la última vez.
+  Future<void> oir(Elemento e) async => oidor.tocar(e.id, await archivos.preparar(e.id), como: ajustes.comoTocar(e.id), elemento: e);
+
+  bool _alAcabarDeOir() {
+    final ya = oidor.elemento, l = oidor.lista;
+    if (ya == null || ajustes.alFinal == AlFinal.parar) return false;
+    final e = ajustes.alFinal == AlFinal.uno || l.isEmpty ? ya : l[(l.indexWhere((x) => x.id == ya.id) + 1) % l.length];
+    unawaited(oir(e).catchError((Object x) async {
+      await oidor.callar();
+      if (navegador.currentState case final n?) avisar(n, 'No se puede escuchar «${e.nombre}»', x);
+    }));
+    return true;
+  }
+
+  /// Los audios de esa partitura o, si aún no tiene, todos, para unirle uno.
+  Future<void> audiosDe(NavigatorState nav, Reciente r) {
+    final tiene = ajustes.tieneAudios(r);
+    if (!tiene) avisoCorto(nav, 'Aún no tiene audios. En el menú ⋮ de uno, elige «Unir a una partitura».');
+    return audio(nav, vista: VistaAudio.reproductor, solo: tiene ? r : null);
+  }
   final navegador = GlobalKey<NavigatorState>();
 
   /// La pantalla no se apaga mientras se lee o se afina.
@@ -716,6 +739,7 @@ class Abridor {
         concierto: concierto,
         afinar: () => musica(nav, Util.afinador),
         grabar: r == null ? null : () => grabarCon(nav, r),
+        oir: r == null ? null : () => audiosDe(nav, r),
         notas: r == null ? null : () => apuntes(nav, solo: r),
         cuantasNotas: r == null ? null : () => ajustes.apuntes.cuantasDe(r),
         ir: (a) => ir(nav, a),

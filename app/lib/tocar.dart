@@ -10,7 +10,9 @@ import 'dart:math' as math;
 
 import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
+import 'archivos.dart' show Elemento;
 import 'grabacion.dart' show Dejado, esMidi;
 import 'midi.dart' show ParteMidi;
 
@@ -121,6 +123,12 @@ abstract class MotorTocar {
   /// Las del MIDI abierto; en los demás, ninguna.
   List<ParteMidi> partes() => const [];
 
+  /// Lo que suena, para que el sistema no lo corte al salir de la aplicación. null, ya nada.
+  Future<void> suenaFuera(String? titulo) async {}
+
+  /// El sistema pide una pausa: una llamada, otra aplicación con música o se han quitado los auriculares.
+  VoidCallback? alPausar;
+
   /// El dibujo del sonido: [n] alturas, de 0 a 1.
   Future<List<double>> onda(String ruta, int n);
 
@@ -159,6 +167,15 @@ class _Nativo extends MotorTocar {
         -6 => 'No cabe en la memoria. Elige los sonidos normales en las opciones del reproductor.',
         _ => 'Este aparato no puede reproducir ese archivo.',
       };
+
+  static const _canal = MethodChannel('totalatril/audio');
+
+  @override
+  Future<void> suenaFuera(String? titulo) async {
+    if (!Platform.isAndroid) return;
+    _canal.setMethodCallHandler((l) async => l.method == 'pausa' ? alPausar?.call() : null);
+    await _canal.invokeMethod<void>('suena', {'titulo': titulo});
+  }
 
   @override
   void banco(String ruta, bool sala) => using((z) {
@@ -247,6 +264,21 @@ class _Nativo extends MotorTocar {
 class Oidor extends ChangeNotifier {
   /// Lo que suena o está en pausa.
   String? id, ruta;
+
+  /// El archivo, con su nombre. null si es una grabación aún sin guardar.
+  Elemento? elemento;
+
+  /// La lista de la que salió, para seguir con ella.
+  List<Elemento> lista = const [];
+
+  /// Se ve el reproductor. Si no, lo que suena se maneja desde su barrita.
+  bool get seMira => _seMira;
+  bool _seMira = false;
+  set seMira(bool v) {
+    if (v == _seMira) return;
+    _seMira = v;
+    notifyListeners();
+  }
   bool suena = false;
   Duration va = Duration.zero, dura = Duration.zero;
   ComoTocar como = const ComoTocar();
@@ -261,15 +293,15 @@ class Oidor extends ChangeNotifier {
   /// El aparato no puede con el sonido bueno y usa el ligero.
   bool ligero = false;
 
-  /// Al llegar al final. Quien enseña la lista decide qué viene después.
-  VoidCallback? alAcabar;
+  /// Al llegar al final. Dice si viene otra cosa detrás.
+  bool Function()? alAcabar;
 
   Timer? _reloj;
   int _vez = 0;
   MotorTocar get _m => MotorTocar.actual;
 
   /// [ruta] es un archivo que se puede leer directamente.
-  Future<void> tocar(String id, String ruta, {ComoTocar como = const ComoTocar()}) async {
+  Future<void> tocar(String id, String ruta, {ComoTocar como = const ComoTocar(), Elemento? elemento}) async {
     final vez = ++_vez;
     _reloj?.cancel();
     if (esMidi(ruta)) await antesDeMidi?.call();
@@ -279,6 +311,7 @@ class Oidor extends ChangeNotifier {
     this
       ..id = id
       ..ruta = ruta
+      ..elemento = elemento
       ..dura = d
       ..onda = const []
       ..partes = _m.partes()
@@ -304,16 +337,20 @@ class Oidor extends ChangeNotifier {
   Future<void> reabrir() async {
     final i = id, r = ruta, donde = va, sonaba = suena;
     if (i == null || r == null) return;
-    final t = tocar(i, r, como: como), vez = _vez;
+    final t = tocar(i, r, como: como, elemento: elemento), vez = _vez;
     await t;
     if (vez != _vez) return;
     await ir(donde);
     if (!sonaba) _sonar(false);
   }
 
+  void _fuera(bool si) => unawaited(_m.suenaFuera(si ? elemento?.nombre ?? 'Tu grabación' : null).catchError((Object e) => debugPrint('Sin segundo plano: $e')));
+
   void _sonar(bool si) {
     _m.sonar(si);
+    _m.alPausar = () => suena ? _sonar(false) : null;
     suena = si;
+    _fuera(si);
     _reloj?.cancel();
     if (si) _reloj = Timer.periodic(const Duration(milliseconds: 100), (_) => _mirar());
     notifyListeners();
@@ -329,7 +366,7 @@ class Oidor extends ChangeNotifier {
       va = como.a ?? Duration.zero;
       _reloj?.cancel();
       notifyListeners();
-      alAcabar?.call();
+      if (!(alAcabar?.call() ?? false)) _fuera(false);
       return;
     }
     notifyListeners();
@@ -382,6 +419,8 @@ class Oidor extends ChangeNotifier {
     if (id == null) return;
     _reloj?.cancel();
     id = ruta = null;
+    elemento = null;
+    _fuera(false);
     suena = false;
     va = dura = Duration.zero;
     como = const ComoTocar();

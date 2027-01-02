@@ -86,7 +86,7 @@ class TotalAtril extends StatelessWidget {
           themeMode: abridor.ajustes.tema,
           builder: (_, w) {
             ponerBarras(abridor.ajustes.barras);
-            return EstiloIconos(colores: abridor.ajustes.iconosColores, child: FondoElegido(fondo: abridor.ajustes.fondo, child: Stack(children: [Positioned.fill(child: w!), Positioned.fill(child: Material(type: MaterialType.transparency, child: PastillaGrabar(abridor)))])));
+            return EstiloIconos(colores: abridor.ajustes.iconosColores, child: FondoElegido(fondo: abridor.ajustes.fondo, child: Stack(children: [Positioned.fill(child: w!), Positioned.fill(child: Material(type: MaterialType.transparency, child: Stack(children: [Positioned.fill(child: PastillaGrabar(abridor)), Positioned.fill(child: PastillaOir(abridor))])))])));
           },
           home: inicio,
         ),

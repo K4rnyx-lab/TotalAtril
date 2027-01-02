@@ -47,7 +47,7 @@ import 'movible.dart';
 enum Dedo { automatico, escribe, mueve }
 
 class Visor extends StatefulWidget {
-  const Visor({super.key, required this.inicial, this.sesion, this.ajustes, this.pagina = 0, this.vista = const VistaPartitura(), this.alCambiarPagina, this.alCambiarVista, this.abrirOtra, this.porElFinal = false, this.titulo, this.otraPieza, this.orden = const [], this.ponerOrden, this.empezo, this.quedan, this.metronomo, this.afinar, this.grabar, this.notas, this.cuantasNotas, this.concierto, this.ir, this.versos, this.editar, this.recargar, this.imprimir, this.ficha, this.vistaATodas, this.sinNumero = false, this.alVerNumero});
+  const Visor({super.key, required this.inicial, this.sesion, this.ajustes, this.pagina = 0, this.vista = const VistaPartitura(), this.alCambiarPagina, this.alCambiarVista, this.abrirOtra, this.porElFinal = false, this.titulo, this.otraPieza, this.orden = const [], this.ponerOrden, this.empezo, this.quedan, this.metronomo, this.afinar, this.grabar, this.oir, this.notas, this.cuantasNotas, this.concierto, this.ir, this.versos, this.editar, this.recargar, this.imprimir, this.ficha, this.vistaATodas, this.sinNumero = false, this.alVerNumero});
 
   /// Para poner la vista de ahora a todas las piezas de la colección.
   final Future<void> Function(VistaPartitura v)? vistaATodas;
@@ -113,6 +113,9 @@ class Visor extends StatefulWidget {
 
   /// Graba mientras se toca, y las grabaciones que ya tiene.
   final Future<void> Function()? grabar;
+
+  /// Los audios unidos a esta partitura.
+  final Future<void> Function()? oir;
 
   /// Las notas escritas de esta partitura, y cuántas tiene.
   final VoidCallback? notas;
@@ -2717,6 +2720,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
             if (widget.imprimir != null) (Icons.print_outlined, 'Imprimir o guardar en PDF…', _imprimir, false),
             if (widget.ficha != null) (Icons.assignment_outlined, 'Ficha…', () => unawaited(widget.ficha!(context)), false),
             if (!_sobra && widget.grabar != null) (Icons.mic_none, 'Grabar mientras tocas', widget.grabar!, false),
+            if (widget.oir != null) (Icons.headphones, 'Sus audios', () => unawaited(widget.oir!()), false),
             if (!_sobra && widget.notas != null) (Icons.sticky_note_2_outlined, _deNotas, widget.notas!, false),
             if (_estrecha) ...[
               if (widget.metronomo != null) (Icons.av_timer, 'Metrónomo', () => _alternarMenu(_Menu.metronomo), false),

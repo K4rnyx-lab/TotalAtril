@@ -8,6 +8,8 @@
     <!-- Para seguir grabando con la pantalla apagada o en otra aplicación. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- Y seguir oyendo un audio. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- Para sentir el metrónomo sin oírlo. -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
@@ -40,6 +42,7 @@
             </intent-filter>
         </activity>
         <service android:name=".Grabando" android:exported="false" android:foregroundServiceType="microphone" />
+        <service android:name=".Sonando" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <!-- Para compartir: solo las copias de la caché. -->
         <provider
             android:name="androidx.core.content.FileProvider"

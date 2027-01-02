@@ -27,6 +27,7 @@ class TocarFalso extends MotorTocar {
   Duration va = Duration.zero;
   bool suena = false, fin = false, falla = false;
   int abiertos = 0, motor = 0;
+  String? fuera;
   (String, ComoTocar)? guardado;
   static const dura = Duration(minutes: 4, seconds: 12);
 
@@ -53,6 +54,8 @@ class TocarFalso extends MotorTocar {
 
   @override
   void como(ComoTocar c) => this.c = c;
+  @override
+  Future<void> suenaFuera(String? titulo) async => fuera = titulo;
   @override
   void sonar(bool si) => _en(va, false, si);
   @override
@@ -187,7 +190,7 @@ void main() {
   }
 
   testWidgets('se recuerda por archivo, se arrastra y al acabar sigue como se diga', (t) async {
-    final a = Ajustes(), f = Conmigo();
+    final a = Ajustes()..recientes.add(Reciente(['/m/jota.pdf'], 'Jota.pdf')), f = Conmigo();
     await abrir(t, a, const Size(411, 850), f: f);
     expect((m.ruta, m.suena, m.abiertos), ('/copia/v.mp3', true, 1));
     // La rueda del tono, hacia arriba.
@@ -255,11 +258,72 @@ void main() {
     expect(a.aspectoReproductor, AspectoReproductor.casete);
     await t.tap(find.text('Cerrar'));
     await un(t);
-    // Al salir se calla.
+    // Se une a una partitura de las usadas.
+    await t.tap(find.byTooltip('Más opciones'));
+    await un(t);
+    await t.tap(find.text('Unir a una partitura…'));
+    await un(t);
+    await t.tap(find.text('Jota.pdf'));
+    await un(t);
+    expect(a.partituraDe(f.hay[1].id)!.nombre, 'Jota.pdf');
+    await t.tap(find.byTooltip('Más opciones'));
+    await un(t);
+    expect(find.text('Con «Jota»…'), findsOneWidget);
+    await t.tap(find.text('Cerrar'));
+    await un(t);
+    // En pausa, al salir se cierra.
+    await t.tap(find.byTooltip('Pausa'));
     await t.tap(find.byTooltip('Inicio'));
     await un(t, 800);
-    expect(m.ruta, isNull);
+    expect((m.ruta, m.fuera), (null, null));
   });
+
+  for (final (n, z) in const [('movil', Size(411, 850)), ('chico', Size(320, 568)), ('tumbado', Size(860, 387)), ('tableta', Size(1280, 752))]) {
+    testWidgets('sigue sonando en otra pantalla, con su barrita: $n', (t) async {
+      final a = Ajustes(), f = Conmigo();
+      await abrir(t, a, z, f: f);
+      expect((m.suena, m.fuera), (true, 'Vals 3-1-2027.mp3'));
+      final cierra = find.bySemanticsLabel('Dejar de escuchar'), vuelve = find.bySemanticsLabel(RegExp('^Volver al reproductor'));
+      expect(cierra, findsNothing);
+      await t.tap(find.byTooltip('Inicio'));
+      await un(t, 800);
+      m.va = const Duration(seconds: 101);
+      await un(t, 200);
+      expect((m.suena, cierra.evaluate().length), (true, 1));
+      expect(malCortados(t), isEmpty);
+      await foto(t, 'oir-$n');
+      await t.tap(find.bySemanticsLabel('10 segundos atrás'));
+      await un(t, 100);
+      expect(m.va.inSeconds, 91);
+      await t.tap(find.bySemanticsLabel('Pausa'));
+      await un(t, 100);
+      expect((m.suena, m.fuera), (false, null));
+      await t.tap(find.bySemanticsLabel('Seguir escuchando'));
+      // Una llamada: lo pide el sistema.
+      m.alPausar!();
+      await un(t, 100);
+      expect(m.suena, isFalse);
+      await t.tap(find.bySemanticsLabel('Seguir escuchando'));
+      await un(t, 100);
+      // Al acabar, con la lista, sigue aunque no se vea el reproductor.
+      a.alFinal = AlFinal.lista;
+      m.corre(const Duration(minutes: 9));
+      await esperar(t);
+      expect((m.ruta, m.suena, m.fuera), ('/copia/e.wav', true, 'Ensayo (original).wav'));
+      // Se vuelve sin que empiece otra vez.
+      final veces = m.abiertos;
+      await t.tap(vuelve);
+      await un(t, 800);
+      expect((m.abiertos, m.suena, cierra.evaluate().length), (veces, true, 0));
+      expect(find.text('Ensayo (original)'), findsWidgets);
+      await t.tap(find.byTooltip('Inicio'));
+      await un(t, 800);
+      await t.tap(cierra);
+      await un(t);
+      expect((m.ruta, cierra.evaluate().length), (null, 0));
+      await t.pumpWidget(const SizedBox());
+    });
+  }
 
   testWidgets('guardar una copia así, y un archivo que no se entiende', (t) async {
     final f = Conmigo();
