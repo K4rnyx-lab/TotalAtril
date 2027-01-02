@@ -10,7 +10,7 @@ import 'ajustes.dart';
 int _entero(Object? j, int tope) => j is int ? j.clamp(0, tope) : 0;
 
 class Pieza {
-  Pieza(this.partitura, {this.nota = '', this.version = false, this.descanso = 0});
+  Pieza(this.partitura, {this.nota = '', this.version = false, this.descanso = 0, this.letra});
   final Reciente partitura;
 
   /// Texto libre: «Bis», «En re», «Con Ana»…
@@ -19,13 +19,17 @@ class Pieza {
   /// Otra versión de la pieza anterior, o su letra: comparte su número (2, 2B).
   bool version;
 
+  /// La letra detrás del número. null: la que le toque; vacía: ninguna.
+  String? letra;
+
   /// Minutos de descanso al acabarla. 0: se sigue.
   int descanso;
 
   Pieza copia() => Pieza(Reciente(partitura.ids, partitura.nombre, sub: partitura.sub), nota: nota, version: version);
 
   static Pieza? leer(Object? j) => switch (Reciente.leer(j)) {
-        final Reciente r => Pieza(Reciente(r.ids, r.nombre, sub: r.sub), nota: '${(j! as Map)['nota'] ?? ''}', version: (j as Map)['version'] == true, descanso: _entero(j['descanso'], 180)),
+        final Reciente r => Pieza(Reciente(r.ids, r.nombre, sub: r.sub), nota: '${(j! as Map)['nota'] ?? ''}', version: (j as Map)['version'] == true, descanso: _entero(j['descanso'], 180),
+            letra: j['letra'] is String && RegExp(r'^[A-Z]?$').hasMatch(j['letra'] as String) ? j['letra'] as String : null),
         _ => null,
       };
   Map<String, Object?> get json => {
@@ -34,6 +38,7 @@ class Pieza {
         if (partitura.sub.isNotEmpty) 'sub': partitura.sub,
         if (nota.isNotEmpty) 'nota': nota,
         if (version) 'version': true,
+        'letra': ?letra,
         if (descanso > 0) 'descanso': descanso,
       };
 }

@@ -53,6 +53,10 @@ class PanelUtiles extends StatelessWidget {
     this.gomaZona = false,
     this.alGoma,
     this.limpiar,
+    this.conMarco,
+    this.colorMarco = const Color(0xff1565c0),
+    this.grosorMarco = 1.2,
+    this.alMarco,
   });
 
   final String titulo;
@@ -81,6 +85,12 @@ class PanelUtiles extends StatelessWidget {
   final bool? gomaFina;
   final bool gomaZona;
   final void Function(bool fina, bool zona)? alGoma;
+
+  /// El recuadro alrededor. null: eso no lo admite.
+  final bool? conMarco;
+  final Color colorMarco;
+  final double grosorMarco;
+  final void Function(bool si, Color color, double grosor)? alMarco;
 
   /// Quitar todo lo anotado, preguntando qué. null si no hay nada que quitar.
   final VoidCallback? limpiar;
@@ -255,6 +265,62 @@ class PanelUtiles extends StatelessWidget {
               letra: tipo == TipoPanel.texto,
               alSoltar: alGrosor,
             ),
+            if (conMarco case final si?) ...[
+              Row(children: [
+                FilterChip(
+                    avatar: Marca(si),
+                    label: const Text('Marco'),
+                    visualDensity: VisualDensity.compact,
+                    showCheckmark: false,
+                    selected: si,
+                    onSelected: (v) => alMarco!(v, colorMarco, grosorMarco)),
+                const SizedBox(width: 10),
+                for (final (g, n) in Utiles.grosoresMarco)
+                  Expanded(
+                    child: Tooltip(
+                      message: 'Marco ${n.toLowerCase()}',
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () => alMarco!(true, colorMarco, g),
+                        child: Container(
+                          height: 34,
+                          margin: const EdgeInsets.symmetric(horizontal: 3),
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
+                          decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                  width: 1.5, color: si && (g - grosorMarco).abs() < 0.3 ? tema.colorScheme.primary : tema.colorScheme.outlineVariant)),
+                          child: DecoratedBox(
+                              decoration: BoxDecoration(border: Border.all(color: si ? colorMarco : tema.colorScheme.outline, width: g * 1.6))),
+                        ),
+                      ),
+                    ),
+                  ),
+              ]),
+              const SizedBox(height: 4),
+              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                for (final c in [for (final i in const [0, 1, 3, 6, 7, 9, 12, 13, 15]) coloresEscritura[i]])
+                  Tooltip(
+                    message: 'Color del marco',
+                    child: InkResponse(
+                      radius: 18,
+                      onTap: () => alMarco!(true, c, grosorMarco),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Container(
+                          width: 26,
+                          height: 22,
+                          decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(4),
+                              border: Border.all(color: c, width: 3),
+                              color: si && _igual(c, colorMarco) ? c.withValues(alpha: 0.35) : null),
+                          child: si && _igual(c, colorMarco) ? Icon(Icons.check, size: 14, color: tema.colorScheme.onSurface) : null,
+                        ),
+                      ),
+                    ),
+                  ),
+              ]),
+            ],
     ];
     return LayoutBuilder(builder: (context, c) {
       final dos = elegir.isNotEmpty && c.maxWidth >= 660 && c.maxHeight < 520;

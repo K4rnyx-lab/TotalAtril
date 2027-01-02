@@ -384,6 +384,11 @@ void main() {
     await t.pump();
     await t.tap(find.byTooltip('Negrita'));
     await t.pump();
+    await t.tap(find.text('Marco'));
+    await t.pump();
+    await t.tap(find.byTooltip('Marco grueso'));
+    await t.pump();
+    expect((v.utiles.marco, v.utiles.grosorMarco), (true, 2.4));
     await foto(t, 'h-texto-panel');
     await t.tapAt(const Offset(100, 1150));
     await t.pump();

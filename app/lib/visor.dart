@@ -1282,7 +1282,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       _borrar(e.localPosition);
     } else if (herramienta == Herramienta.sellos) {
       final u = utiles, r = sellos[u.sello]!.en(_enHoja(e.localPosition), u.tamanoSello * _unidad);
-      trazoVivo = Trazo(pagina: pagina, color: u.colorSello, grosor: u.tamanoSello * _unidad, forma: Forma.sello, sello: u.sello)
+      trazoVivo = Trazo(pagina: pagina, color: u.colorSello, grosor: u.tamanoSello * _unidad, forma: Forma.sello, sello: u.sello, marco: _marcoNuevo)
         ..anadir(r.topLeft, 0.5)
         ..anadir(r.bottomRight, 0.5);
       _vivo.value++;
@@ -1297,6 +1297,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
         marcador: marca,
         forma: figura ? u.forma : null,
         relleno: figura && u.forma.cerrada ? Utiles.conRelleno(u.figura, u.relleno) : null,
+        marco: figura ? _marcoNuevo : null,
       )..anadir(p, _presion(e));
       _aDosPuntos = figura || marca && u.recto;
       if (_aDosPuntos) t.anadir(p, 0.5);
@@ -1304,6 +1305,8 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       _vivo.value++;
     }
   }
+
+  (Color, double)? get _marcoNuevo => utiles.marco ? (utiles.colorMarco, utiles.grosorMarco * _unidad) : null;
 
   /// El punto de la hoja, o el más cercano si se toca fuera del papel.
   Offset _enHoja(Offset pantalla) {
@@ -1879,6 +1882,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       negrita: u.negrita,
       cursiva: u.cursiva,
       ancho: math.min(240 * m, o.right - x),
+      marco: _marcoNuevo,
     )..anadir(Offset(x, p.dy - u.tamano * m * interlineado / 2), 0.5);
     _abrirTexto(_Edicion(null, t));
   }
@@ -3031,6 +3035,19 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       }, (t) => t),
       recto: tipo == TipoPanel.marcador && x == null ? u.recto : null,
       alRecto: (v) => poner(() => u.recto = v, (t) => t),
+      conMarco: switch (tipo) {
+        TipoPanel.texto || TipoPanel.figura || TipoPanel.sello => x == null ? u.marco : x.admiteMarco ? x.marco != null : null,
+        TipoPanel.varios => grupo.any((t) => t.admiteMarco) ? grupo.any((t) => t.marco != null) : null,
+        _ => null,
+      },
+      colorMarco: (x ?? grupo.where((t) => t.marco != null).firstOrNull)?.marco?.$1 ?? u.colorMarco,
+      grosorMarco: switch ((x ?? grupo.where((t) => t.marco != null).firstOrNull)?.marco) { final m? => m.$2 / cuanto, _ => u.grosorMarco },
+      alMarco: (si, c, g) => poner(
+          () => u
+            ..marco = si
+            ..colorMarco = c
+            ..grosorMarco = g,
+          (t) => !t.admiteMarco ? t : t.copia(marco: (c, g * cuanto), sinMarco: !si)),
       alSalto: tipo == TipoPanel.sello && x == null ? _crearSalto : null,
       forma: tipo == TipoPanel.figura && x?.destino == null ? x?.forma ?? u.forma : null,
       alForma: (f) => poner(

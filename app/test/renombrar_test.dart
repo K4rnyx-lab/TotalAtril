@@ -38,6 +38,8 @@ class Renombra extends Carpeta {
   }
 }
 
+List<Cambio> h2(Coleccion c, Ajustes a) => desnumerar(c, original: (x) => a.nombreOriginal(x.ids.first));
+
 const _antes = ComoNumerar(cifras: Numeracion.cuatro, letra: true, espacios: Espacios.igual, sencillo: false);
 const _dos = ComoNumerar(mayusculas: Mayusculas.igual, espacios: Espacios.igual, sencillo: false);
 
@@ -103,6 +105,19 @@ void main() {
     expect(numerar(muchas, const ComoNumerar()).first.despues, startsWith('001 - '));
   });
 
+  test('la letra se elige en cada una', () {
+    Pieza p(String n, {bool v = false, String? l}) => Pieza(Reciente([n], n), version: v, letra: l);
+    List<String> n(List<Pieza> l) => [for (final (a, b) in puestos(l)) '$a$b'];
+    expect(n([p('a', l: 'A'), p('b'), p('c', v: true, l: 'D'), p('d', v: true), p('e')]), ['1A', '2A', '2D', '2E', '3']);
+    expect(n([p('a', l: ''), p('b', v: true), p('c', v: true), p('d')]), ['1', '1A', '1B', '2']);
+    expect(Pieza.leer(p('a', l: '').json)!.letra, '');
+    expect(Pieza.leer(p('a', l: 'C').json)!.letra, 'C');
+    expect(Pieza.leer({...p('a').json, 'letra': 'x9'})!.letra, isNull);
+    // Quitar el número, sin tocar lo demás.
+    final c = Coleccion('C', [p('02B - Vals de Ana.pdf'), p('jota.pdf')]);
+    expect([for (final x in desnumerar(c)) x.despues], ['Vals de Ana.pdf', 'jota.pdf']);
+  });
+
   test('la otra dirección del mismo archivo', () {
     final a = enUsb('a.pdf'), b = enUsb('ñ (1).pdf');
     expect(trasRenombrar(a, a, b), b);
@@ -115,13 +130,18 @@ void main() {
   group('en el disco', () {
     late Directory d;
     late Ajustes a;
+    late Directory ajustesEn;
     late Abridor ab;
     setUp(() {
       d = Directory.systemTemp.createTempSync('ren');
-      a = Ajustes();
+      ajustesEn = Directory.systemTemp.createTempSync('rena');
+      a = Ajustes(File('${ajustesEn.path}/a.json'));
       ab = Abridor(ArchivosDisco(), a, d);
     });
-    tearDown(() => d.deleteSync(recursive: true));
+    tearDown(() {
+      d.deleteSync(recursive: true);
+      ajustesEn.deleteSync(recursive: true);
+    });
     String r(String n) => '${d.path}/$n';
     void crear(String n) => File(r(n)).writeAsStringSync('dentro de $n');
     List<String> hay() => [for (final f in d.listSync()) f.path.split('/').last]..sort();
@@ -153,11 +173,21 @@ void main() {
       final c = Coleccion('C', [for (final n in ['vals.pdf', 'jota.pdf', 'himno.pdf']) Pieza(Reciente([r(n)], n))]);
       a.colecciones.add(c);
       List<Cambio> l() => [for (final x in numerar(c, _antes)) if (x.cambia) x];
-      final (h, f) = await cambiarNombres(ab, l());
+      final (_, f) = await cambiarNombres(ab, l());
       expect(f, isNull);
       expect(hay(), ['0001A - Vals.pdf', '0002A - Jota.pdf', '0003A - Himno.pdf']);
+      // Aunque se le cambie más veces y se cierre la aplicación, se sabe cómo se llamaba.
+      expect((await cambiarNombres(ab, [for (final x in numerar(c, _dos)) if (x.cambia) x])).$2, isNull);
+      await a.guardar();
+      final b = await Ajustes.cargar(File('${ajustesEn.path}/a.json'));
+      String? antes(Reciente x) => b.nombreOriginal(x.ids.first);
+      expect([for (final x in desnumerar(c, original: antes)) x.despues], ['vals.pdf', 'jota.pdf', 'himno.pdf']);
+      expect((await cambiarNombres(ab, h2(c, a))).$2, isNull);
+      expect(hay(), ['himno.pdf', 'jota.pdf', 'vals.pdf']);
+      expect(a.nombreOriginal(c.piezas.first.partitura.ids.first), isNull);
+      expect((await cambiarNombres(ab, [for (final x in numerar(c, _antes)) if (x.cambia) x])).$2, isNull);
       expect(l(), isEmpty);
-      expect((await cambiarNombres(ab, h)).$2, isNull);
+      expect((await cambiarNombres(ab, h2(c, a))).$2, isNull);
       expect(hay(), ['himno.pdf', 'jota.pdf', 'vals.pdf']);
       expect(File(r('jota.pdf')).readAsStringSync(), 'dentro de jota.pdf');
     });
@@ -203,6 +233,16 @@ void main() {
       await tocar(find.text('Numerar los archivos'));
       await foto(t, 'rn_$n');
       expect(find.text('03 - Cancion De Cuna.pdf'), findsOneWidget);
+      await tocar(find.byTooltip('Su número y su letra').at(1));
+      await foto(t, 'rn_${n}_letra');
+      await tocar(find.text('Con la B: 02B'));
+      expect(find.text('02B - Vals 2.pdf'), findsOneWidget);
+      await foto(t, 'rn_${n}_letra2');
+      await tocar(find.byTooltip('Su número y su letra').at(1));
+      await tocar(find.text('La letra que le toque'));
+      await tocar(find.text('Nombre original'));
+      expect(find.text('Ya tienen el nombre original'), findsOneWidget);
+      await tocar(find.text('Numerar'));
       await tocar(find.text('Cambiar 3 nombres'));
       await tocar(find.text('Cambiar'));
       await hastaVer(t, find.text('Deshacer'));
@@ -221,6 +261,14 @@ void main() {
       await tocar(find.text('Cambiar'));
       expect(f.nombres.last, 'Nana De Ana.pdf');
       expect(find.text('Nana De Ana.pdf'), findsWidgets);
+      await tocar(find.byTooltip('Opciones de la pieza 3'));
+      await tocar(find.textContaining('Cambiar el nombre del archivo'));
+      await foto(t, 'rn_${n}_original');
+      await tocar(find.text('El nombre original'));
+      await tocar(find.text('Cambiar'));
+      expect(f.nombres.last, 'canción de cuna.pdf');
+      await tocar(find.text('Deshacer'));
+      expect(f.nombres.last, 'Nana De Ana.pdf');
       await t.pump(const Duration(seconds: 12));
       await t.pumpAndSettle();
     });

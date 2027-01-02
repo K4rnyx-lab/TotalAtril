@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Parte de TotalAtril, creado por KnX & Claude (Anthropic): https://github.com/K4rnyx-lab/TotalAtril (condiciones de procedencia en AVISO.txt)
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'abridor.dart';
@@ -193,7 +195,7 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
   }
 
   Future<void> _renombrarPieza(Pieza p) async {
-    if (await renombrarArchivo(Navigator.of(context), widget.abridor, p.partitura.ids.first, p.partitura.nombre) && mounted) await _mirar();
+    if (await renombrarArchivo(Navigator.of(context), widget.abridor, p.partitura.ids.first, p.partitura.nombre, alDeshacer: () => mounted ? unawaited(_mirar()) : null) && mounted) await _mirar();
   }
 
   Future<void> _numerar() async {
@@ -381,6 +383,29 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
     ))));
   }
 
+  /// En cuanto hay alguna duración, un descanso o una hora, se ve cuáles la tienen y cuáles faltan.
+  bool get _conTiempos => c.empieza != null || c.entre > 0 || c.piezas.any((p) => p.descanso > 0 || duraPieza(_ajustes, p) > 0);
+
+  Widget _suDuracion(ThemeData t, Pieza p) {
+    final d = duraPieza(_ajustes, p), rojo = t.colorScheme.error;
+    return Tooltip(
+      message: d > 0 ? 'Cambiar la duración' : 'Le falta la duración: tócalo para ponerla',
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: () => unawaited(pedirDuracion(context, _ajustes, p)),
+        child: SizedBox(
+          width: 50,
+          height: 44,
+          child: Center(
+            child: d > 0
+                ? FittedBox(fit: BoxFit.scaleDown, child: Text(duracionTexto(d), style: t.textTheme.labelLarge))
+                : Icon(Icons.more_time, size: 22, color: rojo),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _fila(ThemeData t, int i, (int, String) numero) {
     final p = c.piezas[i];
     final falta = p.partitura.ids.any(_faltan.contains);
@@ -401,7 +426,7 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
               siempre: _ajustes.casillas, eligiendo: _elegidas.isNotEmpty, elegida: _elegidas.contains(p), alTocar: () => _marcar(p)),
           SizedBox(
             width: 34,
-            child: Text('${numero.$1}${numero.$2 == 'A' ? '' : numero.$2}',
+            child: Text('${numero.$1}${numero.$2 == 'A' && p.letra == null ? '' : numero.$2}',
                 textAlign: TextAlign.right, style: t.textTheme.titleMedium?.copyWith(color: t.colorScheme.primary)),
           ),
           const SizedBox(width: 12),
@@ -414,11 +439,12 @@ class _PantallaColeccionState extends State<PantallaColeccion> {
                 if (falta || p.nota.isNotEmpty)
                   Text([if (falta) 'No se encuentra', if (p.nota.isNotEmpty) p.nota].join(' · '),
                       style: t.textTheme.bodySmall?.copyWith(color: falta ? rojo : null)),
-                if (_ajustes.ficha(p.partitura.ids.first)?.resumen() case final x? when x.isNotEmpty)
+                if (_ajustes.ficha(p.partitura.ids.first)?.resumen({if (_conTiempos) Columna.duracion}) case final x? when x.isNotEmpty)
                   Text(x, maxLines: 2, overflow: TextOverflow.ellipsis, style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.primary)),
               ]),
             ),
           ),
+          if (_conTiempos) _suDuracion(t, p),
           if (p.descanso > 0) Tooltip(message: 'Descanso de ${p.descanso} min al acabarla', child: const Icon(Icons.free_breakfast_outlined, size: 20)),
           BotonMenu<VoidCallback>(
             tooltip: 'Opciones de la pieza ${i + 1}',

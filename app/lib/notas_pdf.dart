@@ -359,6 +359,7 @@ class _Pdfium {
     final gordo = t.grosor * ux.distance;
     final figura = [if (t.forma != null) for (final c in t.contornos) c.pasar(aPdf)];
     final l = t.limites;
+    final marco = [for (final e in t.enmarcado) aPdf(e)];
     final q = t.texto != null
         ? [for (final e in t.esquinas) aPdf(e)]
         : t.forma != null
@@ -372,13 +373,13 @@ class _Pdfium {
       final (al, r, g, b) = (c >> 24 & 255, c >> 16 & 255, c >> 8 & 255, c & 255);
       if (t.texto == null) _bien(_color(nota, 0, r, g, b, al), 'color');
       if (t.texto == null) _bien(_borde(nota, 0, 0, t.marcador || t.forma != null ? gordo : gordo * Trazo.factor(t.presiones.first)), 'grosor');
-      final m = gordo * 1.6 + 1;
+      final m = math.max(gordo * 1.6, (t.marco?.$2 ?? 0) * ux.distance) + 1, todo = [...q, ...marco];
       final rect = a<_Rect>();
       rect.ref
-        ..left = q.map((o) => o.dx).reduce(math.min) - m
-        ..right = q.map((o) => o.dx).reduce(math.max) + m
-        ..bottom = q.map((o) => o.dy).reduce(math.min) - m
-        ..top = q.map((o) => o.dy).reduce(math.max) + m;
+        ..left = todo.map((o) => o.dx).reduce(math.min) - m
+        ..right = todo.map((o) => o.dx).reduce(math.max) + m
+        ..bottom = todo.map((o) => o.dy).reduce(math.min) - m
+        ..top = todo.map((o) => o.dy).reduce(math.max) + m;
       _bien(_rect(nota, rect), 'sitio');
       _avisos(nota, 4); // que también se imprima
       for (final q in t.texto != null ? const <List<Offset>>[] : t.forma == null ? [q] : [for (final c in figura) c.puntos]) {
@@ -390,6 +391,7 @@ class _Pdfium {
         }
         if (_tinta(nota, puntos, q.length) < 0) _bien(0, 'trazo');
       }
+      if (marco.isNotEmpty) _recuadro(nota, marco, t.marco!.$1.toARGB32(), t.marco!.$2 * ux.distance);
       if (t.texto != null) {
         for (final (s, f, x, y) in texto) {
           final o = _objetoTexto(doc, letras[f]!, t.grosor);
@@ -472,6 +474,19 @@ class _Pdfium {
     _union(c, 1);
     _mezcla(c, 'Multiply'.toNativeUtf8(allocator: a));
     _bien(_anadir(nota, c), 'marcador');
+  }
+
+  void _recuadro(_P nota, List<Offset> q, int c, double gordo) {
+    final o = _camino(q.first.dx, q.first.dy);
+    for (final p in q.skip(1)) {
+      _linea(o, p.dx, p.dy);
+    }
+    _juntar(o);
+    _modo(o, 0, 1);
+    _colorLinea(o, c >> 16 & 255, c >> 8 & 255, c & 255, c >> 24 & 255);
+    _grosor(o, gordo);
+    _union(o, 1);
+    _bien(_anadir(nota, o), 'marco');
   }
 
   void _figura(_P nota, List<Camino> l, Trazo t, double gordo, int r, int g, int b, int al) {

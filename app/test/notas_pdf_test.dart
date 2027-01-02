@@ -95,6 +95,32 @@ void main() {
         doc.cerrar();
       }));
 
+  testWidgets('el marco se ve en cualquier programa y se puede quitar al volver a abrir', (t) => t.runAsync(() async {
+        await cargarFuentes();
+        final doc = await Documento.abrir(['assets/ejemplo.pdf']);
+        final tam = [for (var i = 0; i < doc.paginas; i++) doc.tamano(i)];
+        const marco = (Color(0xff1565c0), 3.0);
+        final texto = medir(Trazo(pagina: 0, color: const Color(0xffd32f2f), grosor: 14, texto: 'Ojo', ancho: 80, marco: marco)..anadir(const Offset(100, 20), 0.5));
+        final figura = Trazo(pagina: 0, color: const Color(0xffd32f2f), grosor: 1, forma: Forma.elipse, marco: marco, giro: 0.5)
+          ..anadir(const Offset(300, 15), 0.5)
+          ..anadir(const Offset(360, 40), 0.5);
+        final mano = linea(0, const [Offset(20, 20), Offset(40, 20)]).copia(marco: marco);
+        expect(mano.enmarcado, isEmpty);
+        expect(texto.ocupa.left, lessThan(texto.limites.left));
+        await escribirNotas('assets/ejemplo.pdf', '${d.path}/m.pdf', [texto, figura], tam);
+        if (Platform.environment['COPIA'] case final c?) File('${d.path}/m.pdf').copySync(c);
+        final copia = await Documento.abrir(['${d.path}/m.pdf']);
+        for (final x in [texto, figura]) {
+          final e = x.enmarcado, p = await pixel(copia, 0, (e[0] + e[1]) / 2);
+          expect(p.b - p.r, greaterThan(0.4), reason: '$p');
+        }
+        copia.cerrar();
+        final l = (await leerNotas('${d.path}/m.pdf', '${d.path}/limpio.pdf'))!;
+        expect([for (final x in l) x.marco], [marco, marco]);
+        expect(l.first.copia(sinMarco: true).enmarcado, isEmpty);
+        doc.cerrar();
+      }));
+
   testWidgets('figuras y textos: se ven, llevan su fuente y se pueden volver a cambiar', (t) => t.runAsync(() async {
         await cargarFuentes();
         final doc = await Documento.abrir(['assets/ejemplo.pdf']);

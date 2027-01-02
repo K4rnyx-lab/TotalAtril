@@ -84,6 +84,12 @@ class Utiles {
   /// Las hojas pasan de abajo arriba en lugar de lado, según esté la pantalla.
   bool haciaArribaVertical = false, haciaArribaHorizontal = false;
 
+  /// El recuadro alrededor de figuras, signos y textos.
+  bool marco = false;
+  Color colorMarco = const Color(0xff1565c0);
+  double grosorMarco = 1.2;
+  static const grosoresMarco = [(0.7, 'Fino'), (1.2, 'Medio'), (2.4, 'Grueso')];
+
   /// Signos musicales: el elegido, el espacio del pentagrama en puntos, el color y los últimos usados.
   String sello = 'd1';
   double tamanoSello = 9;
@@ -136,6 +142,9 @@ class Utiles {
         'rapidez': rapidez.name,
         'haciaArribaVertical': haciaArribaVertical,
         'haciaArribaHorizontal': haciaArribaHorizontal,
+        'marco': marco,
+        'colorMarco': colorMarco.toARGB32(),
+        'grosorMarco': grosorMarco,
         'sello': sello,
         'tamanoSello': tamanoSello,
         'colorSello': colorSello.toARGB32(),
@@ -180,6 +189,9 @@ class Utiles {
       ..sello = sellos.containsKey(j['sello']) ? j['sello'] as String : u.sello
       ..tamanoSello = num0('tamanoSello', u.tamanoSello, 3, 24)
       ..colorSello = color('colorSello', u.colorSello)
+      ..marco = si('marco')
+      ..colorMarco = color('colorMarco', u.colorMarco)
+      ..grosorMarco = num0('grosorMarco', u.grosorMarco, 0.4, 6)
       ..gomaFina = si('gomaFina')
       ..gomaZona = si('gomaZona')
       ..tamanoGoma = num0('tamanoGoma', u.tamanoGoma, 4, 60)

@@ -33,6 +33,7 @@ class Trazo {
     this.ancho = 0,
     this.alto = 0,
     this.giro = 0,
+    this.marco,
     String? id,
   })
       : id = id ?? '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}${_azar.nextInt(1 << 20).toRadixString(36)}';
@@ -69,6 +70,9 @@ class Trazo {
 
   /// Lo girado alrededor de su centro una figura, un signo o un texto. Lo escrito a mano se gira punto a punto.
   final double giro;
+  /// Un recuadro alrededor de una figura, un signo o un texto: su color y su grosor. null: sin él.
+  final (Color, double)? marco;
+  bool get admiteMarco => (texto != null || forma != null) && destino == null;
   final List<Offset> puntos = [];
 
   /// Entre 0 y 1; siempre 0,5 si el lápiz no da presión.
@@ -89,6 +93,8 @@ class Trazo {
     double? ancho,
     double? alto,
     double? giro,
+    (Color, double)? marco,
+    bool sinMarco = false,
     Offset Function(Offset)? mover,
     int? pagina,
     String? id,
@@ -109,6 +115,7 @@ class Trazo {
       ancho: ancho ?? this.ancho,
       alto: alto ?? this.alto,
       giro: giro ?? this.giro,
+      marco: sinMarco ? null : marco ?? this.marco,
       id: id,
     );
     for (var i = 0; i < puntos.length; i++) {
@@ -140,8 +147,17 @@ class Trazo {
     return [for (final p in [l.topLeft, l.topRight, l.bottomLeft, l.bottomRight]) girar(p, l.center, giro)];
   }
 
+  /// Las esquinas del marco, seguidas. Vacío si no lo lleva.
+  List<Offset> get enmarcado {
+    final m = marco;
+    if (m == null || !admiteMarco) return const [];
+    final l = limites, r = l.inflate(grosor * (texto != null ? 0.25 : sello != null ? 0.4 : 1.5) + m.$2);
+    return [for (final p in [r.topLeft, r.topRight, r.bottomRight, r.bottomLeft]) girar(p, l.center, giro)];
+  }
+
   /// El recuadro derecho en el que cabe, girado y todo.
   Rect get ocupa {
+    if (enmarcado case [final a, final b, final c, final d]) return Rect.fromPoints(a, c).expandToInclude(Rect.fromPoints(b, d)).inflate(marco!.$2 / 2);
     if (giro == 0) return limites;
     final e = esquinas;
     return Rect.fromPoints(e[0], e[3]).expandToInclude(Rect.fromPoints(e[1], e[2]));
@@ -216,6 +232,7 @@ class Trazo {
         'w': r(ancho * escala),
         'h': r(alto * escala),
       },
+      if (marco case final m?) 'q': [m.$1.toARGB32(), (m.$2 * escala * 1000).round() / 1000],
       if (giro != 0) 'a': (giro * 10000).round() / 10000,
       'p': [
         for (var i = 0; i < puntos.length; i++) ...[r(puntos[i].dx * escala), r(puntos[i].dy * escala), r(presiones[i])],
@@ -255,6 +272,7 @@ class Trazo {
         ancho: num0(j['w']),
         alto: num0(j['h']),
         giro: num0(j['a']),
+        marco: switch (j['q']) { [final int c, final num g] => (Color(c), g.toDouble()), _ => null },
         id: i,
       );
       double v(int k) => (p[k] as num).toDouble();

@@ -84,6 +84,15 @@ class PintorTrazos extends CustomPainter {
 
   static void pintar(Canvas c, Trazo t, Encaje e, double escala) {
     if (t.puntos.isEmpty) return;
+    if (t.enmarcado case final m when m.isNotEmpty) {
+      c.drawPath(
+          Path()..addPolygon([for (final p in m) e.aBase(p)], true),
+          Paint()
+            ..color = t.marco!.$1
+            ..style = PaintingStyle.stroke
+            ..strokeJoin = StrokeJoin.round
+            ..strokeWidth = t.marco!.$2 * escala);
+    }
     if (t.texto != null) {
       // Repartido en la medida de la página: al deformar o ampliar no cambian los renglones.
       final o = e.aBase(t.puntos.first), p = componer(t);

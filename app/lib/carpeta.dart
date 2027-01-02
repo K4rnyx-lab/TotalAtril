@@ -343,7 +343,7 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
   }
 
   Future<void> _renombrar(Elemento e) async {
-    if (!await renombrarArchivo(Navigator.of(context), widget.abridor, e.id, e.nombre) || !mounted) return;
+    if (!await renombrarArchivo(Navigator.of(context), widget.abridor, e.id, e.nombre, alDeshacer: () => mounted ? unawaited(_cargar()) : null) || !mounted) return;
     // Lo elegido con el nombre de antes ya no está.
     setState(() => _elegidas.remove(e.id));
     await _cargar();
@@ -381,6 +381,10 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
                   Text(e.nombre, style: t.textTheme.bodyLarge),
                   if (!ancha && !e.carpeta && columnas.isNotEmpty)
                     Text([for (final (c, _) in columnas) if (_dato(e, c) case final x when x.isNotEmpty) x].join(' · '), style: menor),
+                  // La ficha, siempre a la vista; menos lo que ya salga en las columnas.
+                  if (!e.carpeta)
+                    if (_ajustes.ficha(e.id)?.resumen({for (final (c, _) in columnas) c}) case final x? when x.isNotEmpty)
+                      Text(x, style: menor?.copyWith(color: t.colorScheme.primary)),
                 ]),
               ),
             ),

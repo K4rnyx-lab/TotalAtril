@@ -390,7 +390,7 @@ class _InicioState extends State<Inicio> {
             key: ValueKey(x.ids.first),
             dibujoDe(x.nombre),
             x.nombre,
-            lugarDe(x.ids.first),
+            [_ajustes.ficha(x.ids.first)?.resumen() ?? '', lugarDe(x.ids.first)].where((s) => s.isNotEmpty).join(' · '),
             falta: _falta(x),
             estrella: true,
             abrir: () => audio ? _oir(_deFavorito(x)) : _abrirReciente(x),
@@ -726,6 +726,7 @@ class _InicioState extends State<Inicio> {
             dibujoDe(r.nombre),
             r.nombre,
             [
+              if (_ajustes.ficha(r.ids.first)?.resumen() case final s? when s.isNotEmpty) s,
               if (lugarDe(r.ids.first) case final s when s.isNotEmpty) s,
               if (r.paginas > 0) 'página ${r.pagina + 1} de ${r.paginas}',
             ].join(' · '),

@@ -755,6 +755,11 @@ class Ajustes extends ChangeNotifier {
     _seguir = j['seguir'] == true;
     _recordarVista = j['recordarVista'] != false;
     _iconosColores = j['iconosColores'] != false;
+    if (j['nombresAntes'] case final Map<dynamic, dynamic> m) {
+      for (final MapEntry(:key, :value) in m.entries) {
+        if (value is String) _deOrigen['$key'] = value;
+      }
+    }
     _sinNumero.addAll({for (final k in _textos(j['sinNumero'])) k: true});
     if (j['vistas'] case final Map<dynamic, dynamic> m) {
       for (final MapEntry(:key, :value) in m.entries) {
@@ -890,7 +895,13 @@ class Ajustes extends ChangeNotifier {
   }
 
   /// El archivo [antes] se llama ahora de otra manera: se cambia en todo lo apuntado.
-  void renombrado(String antes, Elemento ahora) {
+  /// Cómo se llamaba cada archivo antes de cambiarle el nombre desde aquí por primera vez.
+  final Map<String, String> _deOrigen = {};
+  String? nombreOriginal(String id) => _deOrigen[claveArchivo(id)];
+
+  /// [nombre]: el que tenía.
+  void renombrado(String antes, Elemento ahora, {String? nombre}) {
+    if (nombre != null) _deOrigen.putIfAbsent(claveArchivo(antes), () => nombre);
     for (final r in [...recientes, ...favoritas, ..._audios.values, for (final c in colecciones) for (final p in c.piezas) p.partitura]) {
       r.renombrado(antes, ahora);
     }
@@ -904,6 +915,7 @@ class Ajustes extends ChangeNotifier {
 
     if (de != a) {
       mover(_vistas);
+      mover(_deOrigen);
       mover(_sinNumero);
       mover(_pulsos);
       mover(_ordenes);
@@ -913,6 +925,8 @@ class Ajustes extends ChangeNotifier {
       mover(_comoTocar);
       mover(_escritos);
     }
+    if (_deOrigen[a] == ahora.nombre) _deOrigen.remove(a);
+    if (_deOrigen.length > 3000) _deOrigen.remove(_deOrigen.keys.first);
     _copias.updateAll((_, c) => mismoArchivo(c.id, antes) ? Copia(trasRenombrar(c.id, antes, ahora.id), ahora.nombre, c.dia) : c);
     for (final (i, u) in ubicaciones.indexed) {
       if (!u.carpeta && mismoArchivo(u.id, antes)) ubicaciones[i] = Ubicacion(trasRenombrar(u.id, antes, ahora.id), u.nombre, carpeta: false);
@@ -1022,6 +1036,7 @@ class Ajustes extends ChangeNotifier {
       'fondo': _fondo.name,
       'vistas': {for (final MapEntry(:key, :value) in _vistas.entries) key: value.json},
       'musica': _musica.json,
+      if (_deOrigen.isNotEmpty) 'nombresAntes': _deOrigen,
       if (_sinNumero.isNotEmpty) 'sinNumero': [..._sinNumero.keys],
       if (_ordenes.isNotEmpty) 'ordenes': _ordenes,
       'pulsos': {for (final MapEntry(:key, :value) in _pulsos.entries) key: value.json},

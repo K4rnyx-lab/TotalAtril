@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Parte de TotalAtril, creado por KnX & Claude (Anthropic): https://github.com/K4rnyx-lab/TotalAtril (condiciones de procedencia en AVISO.txt)
 
+import 'ajustes.dart';
 import 'coleccion.dart';
 
 /// Cuántas cifras lleva el número, como poco.
@@ -139,10 +140,11 @@ class ComoNumerar {
   }
 }
 
-/// El número de cada pieza, por su orden: «1», «2», «2B»… Las que son otra versión de la anterior llevan su número y la letra siguiente.
+/// El número de cada pieza, por su orden: «1», «2», «2B»… Las que son otra versión de la anterior llevan su número y la letra siguiente,
+/// salvo que a alguna se le haya puesto otra, o ninguna.
 List<(int, String)> puestos(List<Pieza> l, {bool letra = false}) {
   final out = <(int, String)>[];
-  var n = 0, v = 0;
+  var n = 0, v = 0; // v: la letra que toca
   for (final (i, p) in l.indexed) {
     if (p.version && i > 0) {
       v++;
@@ -151,7 +153,16 @@ List<(int, String)> puestos(List<Pieza> l, {bool letra = false}) {
       v = 0;
     }
     final sigue = i + 1 < l.length && l[i + 1].version;
-    out.add((n, v > 0 || sigue || letra ? String.fromCharCode(65 + (v > 25 ? 25 : v)) : ''));
+    switch (p.letra) {
+      case null:
+        out.add((n, v > 0 || sigue || letra || (p.version && i > 0) ? String.fromCharCode(65 + (v > 25 ? 25 : v)) : ''));
+      case '':
+        out.add((n, ''));
+        v--; // esa letra queda para la siguiente
+      case final x:
+        out.add((n, x));
+        v = x.codeUnitAt(0) - 65;
+    }
   }
   return out;
 }
@@ -164,6 +175,22 @@ class Cambio {
   /// Por qué no se le cambia.
   final String? pega;
   bool get cambia => pega == null && antes != despues;
+}
+
+/// Cómo quedan sin el número que llevan delante, o con el nombre que tenía cada uno al principio: [original] lo da, si se sabe.
+List<Cambio> desnumerar(Coleccion c, {String? Function(Reciente)? original}) {
+  final vistas = <String>{};
+  return [
+    for (final p in c.piezas)
+      if (vistas.add(p.partitura.clave))
+        if (p.partitura case final r)
+          if (r.ids.length > 1)
+            Cambio(r.ids.first, r.nombre, r.nombre, pega: 'Son varias fotos: no se le cambia')
+          else if (original != null)
+            Cambio(r.ids.first, r.nombre, original(r) ?? r.nombre)
+          else if (partir(r.nombre) case (final base, final ext))
+            Cambio(r.ids.first, r.nombre, '${sinNumero(base)}$ext'),
+  ];
 }
 
 /// Los nombres nuevos, por el orden de la colección. Una pieza repetida lleva el número de la primera vez.
