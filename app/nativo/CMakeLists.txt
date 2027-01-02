@@ -48,7 +48,7 @@ if(NOT MSVC)
   target_compile_options(atril_vorbis PRIVATE -O2 -w -ffunction-sections -fdata-sections)
 endif()
 
-add_library(atril_sonido SHARED sonido.cpp grabar.cpp tocar.cpp midi.cpp acompanar.cpp)
+add_library(atril_sonido SHARED sonido.cpp grabar.cpp tocar.cpp midi.cpp acompanar.cpp efectos.cpp)
 set_target_properties(atril_sonido PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON CXX_VISIBILITY_PRESET hidden)
 target_link_libraries(atril_sonido PRIVATE atril_lame atril_flac atril_opus atril_rubberband atril_vorbis)
 if(NOT MSVC)

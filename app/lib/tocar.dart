@@ -13,6 +13,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'archivos.dart' show Elemento;
+import 'efectos.dart';
 import 'grabacion.dart' show Dejado, esMidi;
 import 'midi.dart' show ParteMidi;
 
@@ -117,6 +118,12 @@ abstract class MotorTocar {
   void cerrar();
   EstadoTocar? estado();
 
+  /// El ecualizador y demás, para lo que esté abierto.
+  void efectos(Efectos e) {}
+
+  /// Herzios y canales de lo abierto.
+  (int, int)? datos() => null;
+
   /// Con qué se tocan los MIDI que se abran desde ahora, y si llevan eco de sala.
   void banco(String ruta, bool sala) {}
 
@@ -133,7 +140,7 @@ abstract class MotorTocar {
   Future<List<double>> onda(String ruta, int n);
 
   /// Deja en [sale], un WAV, lo que se oye. Lanza [Dejado] si se cancela.
-  Future<void> guardar(String ruta, String sale, ComoTocar c, {void Function(double)? van, bool Function()? dejar});
+  Future<void> guardar(String ruta, String sale, ComoTocar c, {Efectos? efectos, void Function(double)? van, bool Function()? dejar});
 }
 
 class _Nativo extends MotorTocar {
@@ -184,6 +191,23 @@ class _Nativo extends MotorTocar {
       });
 
   @override
+  void efectos(Efectos e) => using((z) => _lib.lookupFunction<Void Function(Pointer<Float>), void Function(Pointer<Float>)>('atril_tocar_efectos')(_numeros(z, e)));
+
+  static Pointer<Float> _numeros(Allocator z, Efectos e) {
+    final l = e.numeros, p = z<Float>(l.length);
+    for (final (i, x) in l.indexed) {
+      p[i] = x;
+    }
+    return p;
+  }
+
+  @override
+  (int, int)? datos() => using((z) {
+        final p = z<Int32>(2);
+        return _lib.lookupFunction<Int32 Function(Pointer<Int32>), int Function(Pointer<Int32>)>('atril_tocar_datos')(p) == 0 ? null : (p[0], p[1]);
+      });
+
+  @override
   List<ParteMidi> partes() => using((z) {
         final f = _lib.lookupFunction<Int32 Function(Pointer<Uint8>, Int32), int Function(Pointer<Uint8>, int)>('atril_midi_partes');
         final n = f(nullptr, 0);
@@ -227,18 +251,18 @@ class _Nativo extends MotorTocar {
   @override
   Future<List<double>> onda(String ruta, int n) => Isolate.run(() => _onda(ruta, n));
 
-  static int _guardar(String ruta, String sale, int t, double v, double a, double b, Map<int, double> mezcla, int van) => using((z) {
+  static int _guardar(String ruta, String sale, int t, double v, double a, double b, Map<int, double> mezcla, Efectos? con, int van) => using((z) {
         final n = mezcla.keys.fold(0, (x, k) => math.max(x, k + 1)), p = z<Float>(math.max(1, n));
         for (var i = 0; i < n; i++) {
           p[i] = mezcla[i] ?? 1;
         }
-        return _lib.lookupFunction<Int32 Function(Pointer<Utf8>, Pointer<Utf8>, Double, Double, Double, Double, Pointer<Float>, Int32, Pointer<Int32>),
-                int Function(Pointer<Utf8>, Pointer<Utf8>, double, double, double, double, Pointer<Float>, int, Pointer<Int32>)>('atril_tocar_guardar')(
-            ruta.toNativeUtf8(allocator: z), sale.toNativeUtf8(allocator: z), t.toDouble(), v, a, b, p, n, Pointer.fromAddress(van));
+        return _lib.lookupFunction<Int32 Function(Pointer<Utf8>, Pointer<Utf8>, Double, Double, Double, Double, Pointer<Float>, Int32, Pointer<Float>, Pointer<Int32>),
+                int Function(Pointer<Utf8>, Pointer<Utf8>, double, double, double, double, Pointer<Float>, int, Pointer<Float>, Pointer<Int32>)>('atril_tocar_guardar')(
+            ruta.toNativeUtf8(allocator: z), sale.toNativeUtf8(allocator: z), t.toDouble(), v, a, b, p, n, con == null ? nullptr : _numeros(z, con), Pointer.fromAddress(van));
       });
 
   @override
-  Future<void> guardar(String ruta, String sale, ComoTocar c, {void Function(double)? van, bool Function()? dejar}) async {
+  Future<void> guardar(String ruta, String sale, ComoTocar c, {Efectos? efectos, void Function(double)? van, bool Function()? dejar}) async {
     final p = calloc<Int32>();
     final reloj = Timer.periodic(const Duration(milliseconds: 100), (_) {
       if (dejar?.call() ?? false) {
@@ -250,7 +274,8 @@ class _Nativo extends MotorTocar {
     try {
       final dir = p.address, t = c.semitonos, v = c.velocidad, mezcla = c.partes;
       final a = c.repiteTrozo ? c.a!.inMilliseconds.toDouble() : 0.0, b = c.repiteTrozo ? c.b!.inMilliseconds.toDouble() : -1.0;
-      final r = await Isolate.run(() => _guardar(ruta, sale, t, v, a, b, mezcla, dir));
+      final con = efectos != null && efectos.hay ? efectos : null;
+      final r = await Isolate.run(() => _guardar(ruta, sale, t, v, a, b, mezcla, con, dir));
       if (r == -10) throw Dejado();
       if (r != 0) throw FormatException(r == -3 ? 'No se puede escribir: mira si queda sitio en el aparato.' : r == -2 ? 'No se puede leer ese audio.' : _error(r));
     } finally {
@@ -260,8 +285,49 @@ class _Nativo extends MotorTocar {
   }
 }
 
+/// Apagarse solo, al cabo de un rato o al acabar lo que suena.
+mixin ApagaSolo on ChangeNotifier {
+  /// Lo que falta para apagarse, contando solo lo que suena. null: no se apaga.
+  Duration? apagaEn;
+
+  /// Se para al acabar lo que suena, aunque la lista siga.
+  bool apagaAlFinal = false;
+  void apagar({Duration? en, bool alFinal = false}) {
+    apagaEn = en;
+    apagaAlFinal = alFinal;
+    bajarPor(1);
+    notifyListeners();
+  }
+
+  /// Baja el volumen a esa parte del suyo.
+  void bajarPor(double x);
+  void pararSolo();
+
+  /// Los últimos segundos se va apagando poco a poco.
+  static const _seApaga = Duration(seconds: 8);
+  void mirarApagar(Duration ha) {
+    final q = apagaEn;
+    if (q == null) return;
+    final n = q - ha;
+    if (n > Duration.zero) {
+      apagaEn = n;
+      if (n < _seApaga) bajarPor(n.inMilliseconds / _seApaga.inMilliseconds);
+      return;
+    }
+    apagaEn = null;
+    pararSolo();
+    // El volumen vuelve cuando ya no se oye.
+    bajarPor(1);
+  }
+
+  void noApagar() {
+    apagaEn = null;
+    apagaAlFinal = false;
+  }
+}
+
 /// Lo que suena. Uno solo para toda la aplicación.
-class Oidor extends ChangeNotifier {
+class Oidor extends ChangeNotifier with ApagaSolo {
   /// Lo que suena o está en pausa.
   String? id, ruta;
 
@@ -293,15 +359,48 @@ class Oidor extends ChangeNotifier {
   /// El aparato no puede con el sonido bueno y usa el ligero.
   bool ligero = false;
 
+  /// Los efectos, para los audios de las listas. Lo recién grabado se oye siempre tal cual.
+  Efectos get efectos => _efectos;
+  Efectos _efectos = const Efectos();
+  set efectos(Efectos e) {
+    if (e == _efectos) return;
+    _efectos = e;
+    if (elemento != null) _m.efectos(e);
+    notifyListeners();
+  }
+
+  (int, int)? datosSonido() => id == null ? null : _m.datos();
+
+  /// Los de la lista que han sonado, en orden: para ir al azar sin repetir, y volver atrás.
+  final oidos = <String>[];
+
+  /// Por dónde se ha quedado un audio, para la próxima vez.
+  void Function(String id, Duration va, Duration dura)? alDejar;
+  void _dejar() {
+    if (id != null && elemento != null) alDejar?.call(id!, va, dura);
+  }
+
+  double _bajado = 1;
+  @override
+  void bajarPor(double x) {
+    if (x == _bajado || id == null) return;
+    _bajado = x;
+    _m.como(como.con(volumen: como.volumen * x));
+  }
+
+  @override
+  void pararSolo() => _sonar(false);
+
   /// Al llegar al final. Dice si viene otra cosa detrás.
   bool Function()? alAcabar;
 
   Timer? _reloj;
-  int _vez = 0;
+  int _vez = 0, _vueltas = 0;
   MotorTocar get _m => MotorTocar.actual;
 
   /// [ruta] es un archivo que se puede leer directamente.
-  Future<void> tocar(String id, String ruta, {ComoTocar como = const ComoTocar(), Elemento? elemento}) async {
+  Future<void> tocar(String id, String ruta, {ComoTocar como = const ComoTocar(), Elemento? elemento, Duration? desde}) async {
+    _dejar();
     final vez = ++_vez;
     _reloj?.cancel();
     if (esMidi(ruta)) await antesDeMidi?.call();
@@ -320,7 +419,9 @@ class Oidor extends ChangeNotifier {
     // Si el archivo ha cambiado y es más corto, el trozo ya no vale.
     this.como = b != null && b > d ? como.trozo(null, null) : como;
     _m.como(this.como);
-    va = this.como.a ?? Duration.zero;
+    if (elemento != null) _m.efectos(_efectos);
+    _bajado = 1;
+    va = this.como.a ?? (desde != null && desde < d ? desde : Duration.zero);
     if (va > Duration.zero) _m.ir(va);
     _sonar(true);
     try {
@@ -361,14 +462,19 @@ class Oidor extends ChangeNotifier {
     if (e == null) return;
     va = e.va;
     ligero = e.motor == 2;
+    if (++_vueltas % 200 == 0) _dejar();
     if (e.fin) {
       suena = false;
       va = como.a ?? Duration.zero;
       _reloj?.cancel();
+      _dejar();
+      final apaga = apagaAlFinal;
+      apagaAlFinal = false;
       notifyListeners();
-      if (!(alAcabar?.call() ?? false)) _fuera(false);
+      if (apaga || !(alAcabar?.call() ?? false)) _fuera(false);
       return;
     }
+    mirarApagar(const Duration(milliseconds: 100));
     notifyListeners();
   }
 
@@ -390,7 +496,7 @@ class Oidor extends ChangeNotifier {
   void cambiar(ComoTocar c) {
     if (id == null) return;
     como = c;
-    _m.como(c);
+    _m.como(_bajado == 1 ? c : c.con(volumen: c.volumen * _bajado));
     notifyListeners();
   }
 
@@ -417,7 +523,10 @@ class Oidor extends ChangeNotifier {
   Future<void> callar() async {
     _vez++;
     if (id == null) return;
+    _dejar();
     _reloj?.cancel();
+    noApagar();
+    oidos.clear();
     id = ruta = null;
     elemento = null;
     _fuera(false);

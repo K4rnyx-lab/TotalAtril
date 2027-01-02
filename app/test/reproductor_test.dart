@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:totalatril/ajustes.dart';
+import 'package:totalatril/efectos.dart';
 import 'package:totalatril/grabacion.dart';
 import 'package:totalatril/reproductor_ui.dart';
 import 'package:totalatril/sonido.dart';
@@ -54,6 +55,11 @@ class TocarFalso extends MotorTocar {
 
   @override
   void como(ComoTocar c) => this.c = c;
+  Efectos efecto = const Efectos();
+  @override
+  void efectos(Efectos e) => efecto = e;
+  @override
+  (int, int)? datos() => (44100, 2);
   @override
   Future<void> suenaFuera(String? titulo) async => fuera = titulo;
   @override
@@ -68,7 +74,7 @@ class TocarFalso extends MotorTocar {
   Future<List<double>> onda(String ruta, int n) async =>
       [for (var i = 0; i < n; i++) (0.5 + 0.28 * math.sin(i / 22) + 0.16 * math.sin(i / 7)) * (0.55 + 0.45 * math.Random(i * 7919).nextDouble())];
   @override
-  Future<void> guardar(String ruta, String sale, ComoTocar c, {void Function(double)? van, bool Function()? dejar}) async => guardado = (ruta, c);
+  Future<void> guardar(String ruta, String sale, ComoTocar c, {Efectos? efectos, void Function(double)? van, bool Function()? dejar}) async => guardado = (ruta, c);
 }
 
 void main() {
@@ -244,6 +250,8 @@ void main() {
     await t.tap(find.byTooltip('Más opciones'));
     await un(t);
     await foto(t, 'rep-mas');
+    await t.tap(find.text('Reproducción'));
+    await un(t);
     await t.tap(find.text('Ir a un momento…'));
     await un(t);
     await t.enterText(find.byType(TextField), '1:25');
@@ -260,6 +268,8 @@ void main() {
     await un(t);
     // Se une a una partitura de las usadas.
     await t.tap(find.byTooltip('Más opciones'));
+    await un(t);
+    await t.tap(find.text('Archivo'));
     await un(t);
     await t.tap(find.text('Unir a una partitura…'));
     await un(t);

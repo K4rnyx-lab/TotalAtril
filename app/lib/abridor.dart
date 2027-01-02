@@ -3,6 +3,7 @@
 // Parte de TotalAtril, creado por KnX & Claude (Anthropic): https://github.com/K4rnyx-lab/TotalAtril (condiciones de procedencia en AVISO.txt)
 
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -93,14 +94,34 @@ class Abridor {
 
   late final oidor = Oidor()
     ..antesDeMidi = bancos.poner
+    ..efectos = ajustes.efectos
+    ..alDejar = (id, va, dura) {
+      if (ajustes.seguirAudio) ajustes.ponerPorDonde(id, va, dura);
+    }
     ..alAcabar = _alAcabarDeOir;
 
   /// Suena un audio de la carpeta, como se dejó la última vez.
-  Future<void> oir(Elemento e) async => oidor.tocar(e.id, await archivos.preparar(e.id), como: ajustes.comoTocar(e.id), elemento: e);
+  Future<void> oir(Elemento e) async {
+    final ruta = await archivos.preparar(e.id);
+    if (!oidor.oidos.contains(e.id)) oidor.oidos.add(e.id);
+    await oidor.tocar(e.id, ruta, como: ajustes.comoTocar(e.id), elemento: e, desde: ajustes.seguirAudio ? ajustes.porDonde(e.id) : null);
+  }
+
+  final _azar = math.Random();
+  late int _suerte = _azar.nextInt(1 << 20);
 
   /// El anterior o el siguiente de la lista que suena. null si no hay más.
   Elemento? vecino(int s) {
-    final l = oidor.lista, i = l.indexWhere((x) => x.id == oidor.id), j = i + s;
+    final l = oidor.lista;
+    if (ajustes.alAzar) {
+      // Hacia atrás, por donde se ha venido; hacia delante, uno que aún no haya sonado.
+      final h = oidor.oidos, i = h.indexOf(oidor.id ?? ''), j = i + s;
+      if (i >= 0 && j >= 0 && j < h.length) return l.where((x) => x.id == h[j]).firstOrNull;
+      final quedan = [for (final x in l) if (!h.contains(x.id)) x];
+      // Siempre el mismo hasta que suene: los botones lo preguntan muchas veces.
+      return s < 0 || quedan.isEmpty ? null : quedan[(_suerte ^ h.length) % quedan.length];
+    }
+    final i = l.indexWhere((x) => x.id == oidor.id), j = i + s;
     return i >= 0 && j >= 0 && j < l.length ? l[j] : null;
   }
 
@@ -119,7 +140,21 @@ class Abridor {
   bool _alAcabarDeOir() {
     final ya = oidor.elemento, l = oidor.lista;
     if (ya == null || ajustes.alFinal == AlFinal.parar) return false;
-    final e = ajustes.alFinal == AlFinal.uno || l.isEmpty ? ya : l[(l.indexWhere((x) => x.id == ya.id) + 1) % l.length];
+    Elemento e;
+    if (ajustes.alFinal == AlFinal.uno || l.isEmpty) {
+      e = ya;
+    } else if (ajustes.alAzar) {
+      // Han sonado todos: otra vuelta, con otro orden y sin empezar por el mismo.
+      if (vecino(1) == null) {
+        _suerte = _azar.nextInt(1 << 20);
+        oidor.oidos
+          ..clear()
+          ..add(ya.id);
+      }
+      e = vecino(1) ?? ya;
+    } else {
+      e = l[(l.indexWhere((x) => x.id == ya.id) + 1) % l.length];
+    }
     _oirSinPantalla(e);
     return true;
   }

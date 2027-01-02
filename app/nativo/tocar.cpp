@@ -10,6 +10,7 @@
 #define MA_NO_NODE_GRAPH
 #define MA_NO_ENGINE
 #include "acompanar.h"
+#include "efectos.h"
 #include "midi.h"
 #include "miniaudio.h"
 
@@ -55,6 +56,7 @@ constexpr int kNoLee = -2, kNoEscribe = -3, kCancelado = -10;
 /// Un archivo de audio, siempre en estéreo y en coma flotante.
 struct Origen {
   int hz = 0;
+  int lados = 2;  // los canales del archivo
   int64_t marcos = 0;
   virtual ~Origen() = default;
 
@@ -113,6 +115,8 @@ struct Propio : Origen {
     ma_uint64 n = 0;
     if (ma_decoder_get_length_in_pcm_frames(&d, &n) != MA_SUCCESS) return false;
     marcos = int64_t(n);
+    ma_uint32 k = 0;
+    if (ma_data_source_get_data_format(d.pBackend, nullptr, &k, nullptr, nullptr, 0) == MA_SUCCESS && k > 0) lados = int(k);
     return hz >= 4000 && marcos > 0;
   }
   int leer(float* p, int n) override {
@@ -169,6 +173,7 @@ struct DeAndroid : Origen {
     // Hasta la primera muestra no se sabe de verdad a cuántos hercios sale (pasa con el AAC de alta eficiencia).
     const int antes = hz;
     if (!llenar()) return false;
+    lados = canales;
     if (hz != antes && antes > 0) marcos = marcos * hz / antes;
     return hz >= 4000 && marcos > 0;
   }
@@ -356,7 +361,7 @@ struct Mota {
 
 class Toque {
  public:
-  explicit Toque(std::unique_ptr<Origen> o) : o_(std::move(o)), hz_(o_->hz) {}
+  explicit Toque(std::unique_ptr<Origen> o) : efecto(o->hz), o_(std::move(o)), hz_(o_->hz) {}
 
   ~Toque() {
     acaba_ = true;
@@ -416,12 +421,14 @@ class Toque {
   }
 
   std::atomic<float> semitonos{0}, velocidad{1}, volumen{1};
+  efectos::Cadena efecto;
   std::atomic<int> motor_pedido{0};  // 0, el que pueda; kFino o kLigero
 
   int hz() const { return hz_; }
   midi::Sinte* sinte() { return o_->sinte(); }
   par::Mezcla* mezcla() { return o_->mezcla(); }
   int64_t marcos() const { return o_->marcos; }
+  int lados() const { return o_->lados; }
 
   /// El marco del archivo que se oye.
   int64_t sitio() const {
@@ -494,23 +501,28 @@ class Toque {
       avisa_.store(false, std::memory_order_relaxed);
     }
     const int desde = i;
+    float sube = sube_;
     for (; i < n; i++) {
       sube_ = callar ? std::max(0.f, sube_ - paso) : std::min(1.f, sube_ + paso);
       if (callar && sube_ == 0) break;
       if (r >= w) break;
-      vol_ += (quiere - vol_) * 0.002f;
       const float* x = &anillo_[size_t(r % kAnillo) * 2];
       limpio_[size_t(2 * i)] = x[0] * sube_, limpio_[size_t(2 * i + 1)] = x[1] * sube_;
-      const float g = vol_ * sube_;
-      float izq = x[0] * g, der = x[1] * g;
-      // Por encima del 100 %, en vez de recortar las ondas se baja un momento el volumen.
-      const float pico = std::max(std::fabs(izq), std::fabs(der));
-      tope_ = std::min(1.f, tope_ + (1.f - tope_) * suelta_);
-      if (pico * tope_ > 0.985f) tope_ = 0.985f / pico;
-      izq *= tope_, der *= tope_;
-      s[2 * i] = izq, s[2 * i + 1] = der;
-      picos_[0] = std::max(picos_[0], std::fabs(izq)), picos_[1] = std::max(picos_[1], std::fabs(der));
+      s[2 * i] = x[0], s[2 * i + 1] = x[1];
       r++;
+    }
+    if (efecto.hay() || afecta_) {
+      efecto.hacer(s + 2 * desde, i - desde);
+      // Al quitarlos, aún les falta volver poco a poco a su sitio.
+      afecta_ = efecto.hay() ? hz_ : std::max(0, afecta_ - (i - desde));
+    }
+    for (int k = desde; k < i; k++) {
+      // Al final, para que el eco de sala también se calle con la pausa.
+      sube = callar ? std::max(0.f, sube - paso) : std::min(1.f, sube + paso);
+      vol_ += (quiere - vol_) * 0.002f;
+      s[2 * k] *= vol_ * sube, s[2 * k + 1] *= vol_ * sube;
+      tope_.hacer(s + 2 * k);
+      picos_[0] = std::max(picos_[0], std::fabs(s[2 * k])), picos_[1] = std::max(picos_[1], std::fabs(s[2 * k + 1]));
     }
     if (r >= w && !callar && i < n) {
       sube_ = 0;
@@ -773,8 +785,9 @@ class Toque {
 
   // Del hilo de audio.
   std::vector<float> limpio_ = std::vector<float>(size_t(kTrozo) * 2);
-  float sube_ = 0, vol_ = 1, tope_ = 1, picos_[2] = {0, 0};
-  const float suelta_ = 1.f - std::exp(-1.f / (0.15f * float(hz_)));
+  float sube_ = 0, vol_ = 1, picos_[2] = {0, 0};
+  efectos::Tope tope_{hz_};
+  int afecta_ = 0;
 
   // Del hilo que estira.
   std::unique_ptr<RubberBandStretcher> rb_;
@@ -853,6 +866,20 @@ EXPORTAR void atril_tocar_como(double semitonos, double velocidad, double volume
   actual->volumen = float(std::max(0.0, std::min(4.0, volumen)));
   actual->motor_pedido = motor;
   if (midi::Sinte* s = actual->sinte()) s->semitonos = int(std::lround(semitonos)), s->velocidad = actual->velocidad.load();
+}
+
+/// Los efectos de lo que esté abierto, en el orden de efectos::Cual.
+EXPORTAR void atril_tocar_efectos(const float* p) {
+  std::lock_guard<std::mutex> l(cierre);
+  if (actual) actual->efecto.poner(p);
+}
+
+/// Herzios y canales del archivo abierto. 0 si no hay.
+EXPORTAR int atril_tocar_datos(int32_t* p) {
+  std::lock_guard<std::mutex> l(cierre);
+  if (!actual) return 0;
+  p[0] = actual->hz(), p[1] = actual->lados();
+  return 1;
 }
 
 /// El banco de sonidos (SF2 o SF3) para los MIDI que se abran desde ahora.
@@ -973,9 +1000,9 @@ EXPORTAR int atril_onda(const char* ruta, float* s, int n, int32_t* van) {
 }
 
 /// Guarda en un WAV de 24 bits lo que se oye con ese tono y esa velocidad, siempre con el motor bueno. Entre [a] y [b] ms; [b] negativo, hasta el final.
-/// [mezcla], de [partes]: el volumen de cada parte, si es un MIDI.
+/// [mezcla], de [partes]: el volumen de cada parte, si es un MIDI. [con]: los efectos, o null.
 EXPORTAR int atril_tocar_guardar(const char* de, const char* a_donde, double semitonos, double velocidad, double a, double b, const float* mezcla, int partes,
-                                 int32_t* van) {
+                                 const float* con, int32_t* van) {
   int error;
   std::unique_ptr<Origen> o = abrir_origen(de, &error);
   if (!o) return error;
@@ -1000,17 +1027,30 @@ EXPORTAR int atril_tocar_guardar(const char* de, const char* a_donde, double sem
     r->setExpectedInputDuration(size_t(hasta - desde));
     r->setMaxProcessSize(4096);
   }
-  std::vector<float> x(8192), izq(4096), der(4096), s;
+  std::vector<float> x(8192), izq(4096), der(4096), s, junto;
   std::vector<uint8_t> bytes;
   uint32_t datos = 0;
   const bool dos_veces = notas || o->mezcla();
   // Los MIDI y las mezclas se tocan dos veces: la primera, para saber lo fuerte que suena y que no se recorte.
   float pico = 0, gana = 1;
+  efectos::Cadena efecto(o->hz);
+  efectos::Tope tope(o->hz);
+  if (con) efecto.poner(con);
   auto escribir = [&](const float* i, const float* d, int salto, int n) {
     bytes.clear();
+    if (con) {
+      junto.resize(size_t(n) * 2);
+      for (int k = 0; k < n; k++) junto[size_t(2 * k)] = i[k * salto] * gana, junto[size_t(2 * k + 1)] = d[k * salto] * gana;
+      efecto.hacer(junto.data(), n);
+    }
     for (int k = 0; k < n; k++) {
-      for (const float q : {i[k * salto], d[k * salto]}) {
-        const int32_t e = int32_t(std::lround(std::max(-1.f, std::min(1.f, q * gana)) * 8388607.f));
+      float s[2] = {i[k * salto] * gana, d[k * salto] * gana};
+      if (con) {
+        s[0] = junto[size_t(2 * k)], s[1] = junto[size_t(2 * k + 1)];
+        tope.hacer(s);
+      }
+      for (const float q : s) {
+        const int32_t e = int32_t(std::lround(std::max(-1.f, std::min(1.f, q)) * 8388607.f));
         bytes.push_back(uint8_t(e)), bytes.push_back(uint8_t(e >> 8)), bytes.push_back(uint8_t(e >> 16));
       }
     }

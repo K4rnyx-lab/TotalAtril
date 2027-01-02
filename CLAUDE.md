@@ -230,7 +230,7 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
   - **Hecho para la 18 (30/12/2026), la parte de audio**: motor en `nativo/tocar.cpp` (un hilo lee, Rubber Band 4.0.0 R3 cambia tono y velocidad, y deja el
     sonido en un anillo; si el aparato no puede, pasa solo a R2, «sonido ligero»). WAV, MP3 y FLAC los lee miniaudio; lo demás, en Android, MediaCodec (sin
     probar en aparatos). Control en `lib/tocar.dart` (`MotorTocar`, `Oidor`, `ComoTocar`, que se recuerda por archivo en `Ajustes.comoTocar`) y pantallas en
-    `lib/reproductor_ui.dart`. Para probarlo de verdad: `SONIDO_LIB=…  TOCAR=un.mp3`. Falta: vídeo, red y demás de VLC, MIDI, y seguir sonando al salir.
+    `lib/reproductor_ui.dart`. Para probarlo de verdad: `SONIDO_LIB=…  TOCAR=un.mp3`. Vídeo, red, MIDI y seguir sonando al salir, más abajo.
   - **MIDI, hecho para la 18 (02/01/2027)**: `nativo/midi.cpp` lee el archivo (una parte por pista y canal, con su nombre y su volumen) y lo toca con
     TinySoundFont (`codec/tinysoundfont`, con un cambio nuestro: solo carga las muestras de los instrumentos que se usan). Tono y velocidad se cambian en
     las notas, sin Rubber Band. En Dart, `midi.dart` (`ParteMidi`, `Bancos`) y `midi_ui.dart` (mezclador «Partes» y «Sonidos de los MIDI»). El banco
@@ -240,6 +240,17 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
     `_alAcabarDeOir` tocan y pasan al siguiente de `Oidor.lista`, aunque no se vea la pantalla. En pausa, al salir se cierra. Con la aplicación en segundo
     plano, el servicio `Sonando` (Audio.kt): aviso con pausa, llamadas, otra música y auriculares quitados. Se une a una partitura con `unirA`
     (apuntes_ui.dart), la misma ventana que las notas; en el atril, menú ⋮ → «Sus audios». El Kotlin, sin compilar todavía.
+  - **«Más», por grupos (18, 02/01/2027)**: `mas_reproductor.dart`, en pestañas del mismo alto (Sonido, Reproducción, Archivo). Los efectos son nuestros
+    (`nativo/efectos.cpp`; en Dart, `Efectos` en `efectos.dart`, con el mismo orden de números): ecualizador de 10 bandas como VLC (da justo lo pedido,
+    aunque las bandas se empujen), canales, balance, anchura, eco de sala, compresor e igualar el volumen. Valen para todos los audios y van también en
+    «Guardar una copia así»; no en lo recién grabado ni en la mezcla con acompañamiento. Por archivo: marcadores y por dónde iba. Al azar, sin repetir hasta
+    acabar la lista (`Oidor.oidos`). `datos_audio.dart` lee título, autor… de ID3, FLAC y Ogg.
+  - **Vídeo y red, con libVLC (18, 02/01/2027)**, sin probar en aparatos: `Video.kt` (libvlc-all 3.7.8), `video.dart` (`MotorVideo`, `Mirador`) y `video_ui.dart`
+    (pantalla, su «Más», la tele y `PantallaRed`). Los vídeos salen en la lista del reproductor; el botón de la red, arriba. Comprobado con VLC 3.0.20 en el
+    ordenador: usada desde una aplicación, libVLC 3 **no aplica el tono ni los filtros** (`audio-filter`), solo ecualizador, velocidad y `stereo-mode`, y este
+    al arrancar (por eso se abre de nuevo en el mismo punto). Para lo demás, «Solo el sonido» lo abre en nuestro reproductor.
+    Los archivos se abren sin copiarlos. Nada de discos: `direccionVale` no deja `dvd://` ni parecidos; pero la biblioteca trae dentro
+    libdvdcss y libaacs, y no se pueden quitar sin compilarla. La contraseña de un ordenador de casa no se guarda.
   - **La prueba 17 sale del commit `e7a3014`** (etiqueta local `prueba-17`): los arreglos de la 16 van sobre él, y luego se unen aquí.
   - **Grabar con acompañamiento, hecho para la 18 (02/01/2027)**, sin probar en aparatos. `nativo/acompanar.cpp`: el micrófono va a la toma y, aparte, lo
     que da el reproductor a `<toma>.fondo`; cada uno apunta su reloj y de ahí sale el cuadre (`p0 + p1 · marco`). Queda el retraso de ir y volver: se

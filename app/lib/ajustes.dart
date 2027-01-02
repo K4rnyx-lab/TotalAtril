@@ -9,6 +9,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import 'acompanar.dart';
+import 'efectos.dart';
 import 'grabacion.dart' show ComoGrabar;
 import 'grabadora_ui.dart' show VistaGrabar;
 import 'reproductor_ui.dart' show AspectoReproductor;
@@ -35,6 +36,7 @@ import 'metronomo.dart';
 import 'midi.dart';
 import 'utiles.dart';
 import 'vista.dart';
+import 'video.dart' show TamanoTexto;
 
 export 'columnas.dart' show Columna;
 
@@ -478,6 +480,67 @@ class Ajustes extends ChangeNotifier {
     _cambio();
   }
 
+  /// El ecualizador y demás, para todos los audios.
+  Efectos _efectos = const Efectos();
+  Efectos get efectos => _efectos;
+  set efectos(Efectos v) {
+    _efectos = v;
+    _cambio();
+  }
+
+  /// La lista, en cualquier orden.
+  bool _alAzar = false;
+  bool get alAzar => _alAzar;
+  set alAzar(bool v) {
+    _alAzar = v;
+    _cambio();
+  }
+
+  /// Un audio largo sigue por donde se dejó.
+  bool _seguirAudio = false;
+  bool get seguirAudio => _seguirAudio;
+  set seguirAudio(bool v) {
+    _seguirAudio = v;
+    _cambio();
+  }
+
+  /// El de los subtítulos.
+  TamanoTexto _tamanoTexto = TamanoTexto.normal;
+  TamanoTexto get tamanoTexto => _tamanoTexto;
+  set tamanoTexto(TamanoTexto v) {
+    _tamanoTexto = v;
+    _cambio();
+  }
+
+  /// Las últimas que se han abierto de internet o de la red.
+  List<String> _direcciones = const [];
+  List<String> get direcciones => _direcciones;
+  set direcciones(List<String> v) {
+    _direcciones = List.unmodifiable(v);
+    _cambio();
+  }
+
+  final Map<String, int> _porDonde = {};
+  Duration? porDonde(String audio) => switch (_porDonde[claveArchivo(audio)]) { final ms? => Duration(milliseconds: ms), _ => null };
+
+  /// Al principio o casi al final, la próxima vez empieza de nuevo.
+  void ponerPorDonde(String audio, Duration va, Duration dura) {
+    final k = claveArchivo(audio);
+    final antes = _porDonde.remove(k);
+    if (va > const Duration(seconds: 20) && va < dura - const Duration(seconds: 15)) _porDonde[k] = va.inMilliseconds;
+    // Los últimos usados van al final: se olvidan los más viejos.
+    if (_porDonde.length > 500) _porDonde.remove(_porDonde.keys.first);
+    if (antes != _porDonde[k]) _cambio();
+  }
+
+  final Map<String, List<Marcador>> _marcadores = {};
+  List<Marcador> marcadores(String audio) => _marcadores[claveArchivo(audio)] ?? const [];
+  void ponerMarcadores(String audio, List<Marcador> l) {
+    final k = claveArchivo(audio);
+    l.isEmpty ? _marcadores.remove(k) : _marcadores[k] = ([...l]..sort((a, b) => a.en.compareTo(b.en)));
+    _cambio();
+  }
+
   /// La entrada, el pulso y el trozo de cada acompañamiento.
   final Map<String, ComoAcompanar> _acompanar = {};
   ComoAcompanar? acompanar(String audio) => _acompanar[claveArchivo(audio)];
@@ -793,6 +856,21 @@ class Ajustes extends ChangeNotifier {
     _bancoMidi = BancoSonidos.values.asNameMap()[j['bancoMidi']] ?? BancoSonidos.dentro;
     _salaMidi = j['salaMidi'] != false;
     _alFinal = AlFinal.values.asNameMap()[j['alFinal']] ?? AlFinal.parar;
+    _efectos = Efectos.leer(j['efectos']);
+    _alAzar = j['alAzar'] == true;
+    _seguirAudio = j['seguirAudio'] == true;
+    _tamanoTexto = TamanoTexto.values.asNameMap()[j['tamanoTexto']] ?? TamanoTexto.normal;
+    if (j['direcciones'] case final List<Object?> l) _direcciones = List.unmodifiable(l.whereType<String>());
+    if (j['porDonde'] case final Map<Object?, Object?> m) {
+      for (final MapEntry(:key, :value) in m.entries) {
+        if (value is int && value > 0) _porDonde['$key'] = value;
+      }
+    }
+    if (j['marcadores'] case final Map<Object?, Object?> m) {
+      for (final MapEntry(:key, :value) in m.entries) {
+        if (value is List) _marcadores['$key'] = [for (final x in value) ?Marcador.leer(x)];
+      }
+    }
     if (j['acompanar'] case final Map<Object?, Object?> m) {
       for (final MapEntry(:key, :value) in m.entries) {
         if (ComoAcompanar.leer(value) case final c?) _acompanar['$key'] = c;
@@ -994,6 +1072,8 @@ class Ajustes extends ChangeNotifier {
       mover(_audios);
       mover(_comoTocar);
       mover(_acompanar);
+      mover(_porDonde);
+      mover(_marcadores);
       mover(_escritos);
     }
     if (_deOrigen[a] == ahora.nombre) _deOrigen.remove(a);
@@ -1088,6 +1168,13 @@ class Ajustes extends ChangeNotifier {
       if (_escaneadas case final u?) 'escaneadas': u.json,
       'comoGrabar': _comoGrabar.json,
       'vistaGrabar': _vistaGrabar.name,
+      if (_efectos != const Efectos()) 'efectos': _efectos.json,
+      if (_alAzar) 'alAzar': true,
+      if (_seguirAudio) 'seguirAudio': true,
+      if (_tamanoTexto != TamanoTexto.normal) 'tamanoTexto': _tamanoTexto.name,
+      if (_direcciones.isNotEmpty) 'direcciones': _direcciones,
+      if (_porDonde.isNotEmpty) 'porDonde': _porDonde,
+      if (_marcadores.isNotEmpty) 'marcadores': {for (final MapEntry(:key, :value) in _marcadores.entries) key: [for (final m in value) m.json]},
       if (_acompanar.isNotEmpty) 'acompanar': {for (final MapEntry(:key, :value) in _acompanar.entries) key: value.json},
       if (_retrasos.isNotEmpty) 'retrasos': _retrasos,
       if (_volumenOir != 1) 'volumenOir': _volumenOir,

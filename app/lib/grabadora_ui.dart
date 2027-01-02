@@ -13,6 +13,7 @@ import 'acompanar_ui.dart';
 import 'ajustes.dart';
 import 'aparatos.dart';
 import 'archivos.dart';
+import 'efectos.dart';
 import 'grabacion.dart';
 import 'mesa.dart';
 import 'movible.dart';
@@ -51,7 +52,7 @@ Future<bool> elegirCarpetaGrabaciones(NavigatorState nav, Abridor a) async {
 /// Convierte [original] y lo deja en la carpeta de las grabaciones. null si se cancela.
 ///
 /// Con [como], se guarda como se oye, con su tono, su velocidad y su trozo.
-Future<Elemento?> convertirYGuardar(NavigatorState nav, Abridor a, String original, String nombre, ComoGrabar c, {ComoTocar? como}) async {
+Future<Elemento?> convertirYGuardar(NavigatorState nav, Abridor a, String original, String nombre, ComoGrabar c, {ComoTocar? como, Efectos? efectos}) async {
   final tmp = await Directory.systemTemp.createTemp('atril-audio');
   if (!nav.mounted) return null;
   final van = ValueNotifier(0.0);
@@ -81,7 +82,7 @@ Future<Elemento?> convertirYGuardar(NavigatorState nav, Abridor a, String origin
     if (esMidi(original)) await a.bancos.poner();
     if (como != null) {
       de = '${tmp.path}${Platform.pathSeparator}cambiado.wav';
-      await MotorTocar.actual.guardar(original, de, como, van: (v) => van.value = v * 0.7, dejar: () => dejar);
+      await MotorTocar.actual.guardar(original, de, como, efectos: efectos, van: (v) => van.value = v * 0.7, dejar: () => dejar);
     }
     final ya = como == null ? 0.0 : 0.7;
     await MotorGrabar.actual.convertir(de, sale, c, van: (v) => van.value = ya + v * (1 - ya), dejar: () => dejar);

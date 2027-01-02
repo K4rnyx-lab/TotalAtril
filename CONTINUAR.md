@@ -17,14 +17,16 @@ Para empezar un chat nuevo: leer esto, `CLAUDE.md` y `herramientas/listas/prueba
 
 1. MIDI: **hecho** (02/01/2027), sin probar en aparatos; falta ofrecer también el banco MuseScore General. Bancos: dentro FluidR3Mono (23 MB);
    para descargar y quitar, MuseScore General Lite (38 MB) y FluidR3 (141 MB). Citar a sus autores.
-2. Funciones de VLC (libVLC, LGPL) reunidas en «Más»: ecualizador, pista, retraso, canales, igualar volumen, aleatorio, marcadores, capítulos,
-   apagar solo, datos, vídeo, subtítulos, ventanita, capturar, red y enviar a la tele. Sin discos protegidos.
+2. Funciones de VLC en «Más»: **hecho** (02/01/2027), sin probar en aparatos. Sonido, orden al azar, marcadores, apagar solo y datos son nuestros
+   y están probados aquí; vídeo, subtítulos, pistas, retrasos, capítulos, ventanita, foto, red y tele van con libVLC, y solo se sabe que compilan.
+   Mirar primero en la P605 (Android 5): que se vea la imagen, los subtítulos y que no vaya a tirones. Suma unos 24 MB a cada APK.
+   Falta: cambiar el tono viendo el vídeo (ahora, solo su sonido) y ponerlo en Windows.
 3. Seguir sonando al salir, barrita mientras se lee y unir un audio a una partitura: **hecho** (02/01/2027); falta compilar y probar el Kotlin.
 4. Notas en todos los aparatos: **hecho** (02/01/2027), probado solo con un Google de mentira. El usuario registra la aplicación con
    `herramientas/guia-google.md` y manda el `client_secret_….json`, que se pone al compilar y nunca va al repositorio. Probarlo primero en la P605.
 5. Aplicación de notas aparte, cuando lo anterior esté probado.
 6. Grabar con acompañamiento: **hecho** (02/01/2027), probado solo con micrófono y altavoz simulados. En aparatos hay que mirar sobre todo el
-   retraso (cable, Bluetooth, P605), «Oírte a ti» y que la tableta dé abasto. Lo siguiente ahora: el punto 2.
+   retraso (cable, Bluetooth, P605), «Oírte a ti» y que la tableta dé abasto. Lo siguiente ahora: MuseScore General (punto 1) y abrir MIDI desde Carpeta.
 
 ## Después, ya aprobado
 

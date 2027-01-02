@@ -5,6 +5,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 import 'abridor.dart';
@@ -14,14 +15,18 @@ import 'aparatos.dart';
 import 'apuntes_ui.dart' show unirA;
 import 'archivos.dart';
 import 'dibujo.dart';
+import 'efectos.dart';
 import 'grabacion.dart';
 import 'grabadora_ui.dart';
+import 'mas_reproductor.dart';
 import 'mesa.dart';
 import 'midi_ui.dart';
 import 'movible.dart';
 import 'renombrar.dart';
 import 'sesion.dart' show nombreObra;
 import 'tocar.dart';
+import 'video.dart';
+import 'video_ui.dart';
 
 /// Los tres dibujos del reproductor. Todos hacen lo mismo.
 enum AspectoReproductor {
@@ -182,7 +187,7 @@ class _PanelReproductorState extends State<PanelReproductor> {
     final c = _de = a.grabaciones?.id;
     if (c == null) return setState(() => _l = null);
     try {
-      final l = [for (final e in await _ab.archivos.listar(c)) if (!e.carpeta && esAudio(e.nombre)) e]
+      final l = [for (final e in await _ab.archivos.listar(c)) if (!e.carpeta && (esAudio(e.nombre) || esVideo(e.nombre))) e]
         ..sort((x, y) => (y.fecha ?? DateTime(0)).compareTo(x.fecha ?? DateTime(0)));
       if (mounted && _de == c) {
         setState(() {
@@ -200,8 +205,14 @@ class _PanelReproductorState extends State<PanelReproductor> {
   }
 
   /// [otra]: desde el principio, aunque ya sea la que hay.
-  Future<void> _tocar(Elemento e, {bool otra = false}) async {
+  /// [oir]: de un vídeo, solo el sonido.
+  Future<void> _tocar(Elemento e, {bool otra = false, bool oir = false}) async {
     final nav = Navigator.of(context);
+    if (esVideo(e.nombre) && !oir) {
+      final x = await verVideo(nav, _ab, e, lista: [for (final y in _visibles) if (esVideo(y.nombre)) y]);
+      if (x != null && mounted) await _tocar(x, oir: true);
+      return;
+    }
     if (_ab.grabadora.activa) return avisoCorto(nav, 'Se está grabando: para la grabación para escuchar otra.');
     try {
       if (o.id == e.id && !otra) return await o.pausa(o.suena);
@@ -209,7 +220,7 @@ class _PanelReproductorState extends State<PanelReproductor> {
         _cargando = e;
         _enLista = false;
       });
-      o.lista = _visibles;
+      o.lista = _paraOir;
       await _ab.oir(e);
     } catch (x) {
       if (mounted && o.id != e.id) {
@@ -229,6 +240,8 @@ class _PanelReproductorState extends State<PanelReproductor> {
     final nav = Navigator.of(context);
     try {
       switch (que) {
+        case 'sonido':
+          await _tocar(e, oir: true);
         case 'nombre':
           if (_ab.oidor.id == e.id) await callarOidor(_ab);
           if (await renombrarArchivo(nav, _ab, e.id, e.nombre) && mounted) await _leer();
@@ -281,6 +294,7 @@ class _PanelReproductorState extends State<PanelReproductor> {
           await _ab.archivos.borrar(e.id);
           a.unirAudio(e.id, null);
           a.ponerComoTocar(e.id, const ComoTocar());
+          a.ponerMarcadores(e.id, const []);
           if (a.ficha(e.id) case final f?) a.ponerFicha(e.id, f..favorita = false);
           if (mounted) await _leer();
       }
@@ -295,7 +309,7 @@ class _PanelReproductorState extends State<PanelReproductor> {
     return ListTile(
       selected: esta,
       selectedTileColor: t.colorScheme.secondaryContainer.withValues(alpha: 0.5),
-      leading: Icon(esta && _ab.oidor.suena ? Icons.pause_circle_filled : Icons.play_circle_fill, size: 36, color: t.colorScheme.primary),
+      leading: Icon(esta && _ab.oidor.suena ? Icons.pause_circle_filled : esVideo(e.nombre) ? Icons.smart_display : Icons.play_circle_fill, size: 36, color: t.colorScheme.primary),
       title: Text(partir(e.nombre).$1, maxLines: 2, overflow: TextOverflow.ellipsis),
       subtitle: Text(
           [ext, tamanoTexto(e.tamano), if (f != null) '${f.day}/${f.month}/${f.year}', if (k.semitonos != 0) k.textoTono, if (k.velocidad != 1) _Mando.velocidad.texto(k), if (de != null) 'con «${nombreObra(de.nombre)}»'].join(' · '),
@@ -312,6 +326,7 @@ class _PanelReproductorState extends State<PanelReproductor> {
             if (de != null) ('partitura', Icons.menu_book, 'Abrir su partitura'),
             ('unir', Icons.library_music_outlined, de == null ? 'Unir a una partitura…' : 'Su partitura…'),
             if (widget.alGrabar != null) ('grabar', Icons.mic_none, 'Grabarme tocando con él…'),
+            if (esVideo(e.nombre)) ('sonido', Icons.headphones, 'Oír solo el sonido'),
             if (ext == 'WAV') ('formato', Icons.transform, 'Guardar en otro formato…'),
             if (esMidi(e.nombre)) ('formato', Icons.transform, 'Guardar como audio…'),
             ('eliminar', Icons.delete_outline, 'Eliminar…'),
@@ -340,6 +355,7 @@ class _PanelReproductorState extends State<PanelReproductor> {
           const SizedBox(width: 8),
           Expanded(child: Text(c.nombre, maxLines: 1, overflow: TextOverflow.ellipsis)),
           IconButton(tooltip: 'Cambiar de carpeta', onPressed: _elegir, icon: const Icon(Icons.drive_file_move_outline)),
+          IconButton(tooltip: 'Abrir de la red o de internet', onPressed: () => unawaited(abrirDeRed(Navigator.of(context), _ab)), icon: const Icon(Icons.lan_outlined)),
           IconButton(tooltip: 'Volver a mirar', onPressed: _leer, icon: const Icon(Icons.refresh)),
         ]),
       if (de != null)
@@ -410,9 +426,13 @@ class _PanelReproductorState extends State<PanelReproductor> {
           if (widget.solo == null || a.partituraDe(e.id)?.clave == widget.solo!.clave) e,
       ];
 
+  /// Sin los vídeos: esos se ven, no se oyen uno detrás de otro.
+  List<Elemento> get _paraOir => [for (final e in _visibles) if (!esVideo(e.nombre)) e];
+
   /// La anterior o la siguiente de la lista.
   Elemento? _vecina(int s, {bool vuelta = false}) {
-    final l = _visibles, i = l.indexWhere((e) => e.id == o.id);
+    if (a.alAzar && o.lista.isNotEmpty) return _ab.vecino(s);
+    final l = _paraOir, i = l.indexWhere((e) => e.id == o.id);
     if (l.isEmpty) return null;
     final j = i + s;
     return j >= 0 && j < l.length ? l[j] : vuelta ? l[j % l.length] : null;
@@ -472,7 +492,8 @@ class _PanelReproductorState extends State<PanelReproductor> {
   Future<void> _guardarAsi() async {
     final e = _este, c = o.como, nav = Navigator.of(context), ruta = o.ruta;
     if (e == null || ruta == null) return;
-    if (!c.cambiado && !c.repiteTrozo && o.partes.isEmpty) return avisoCorto(nav, 'Cambia antes el tono o la velocidad, o marca un trozo.');
+    final ef = a.efectos;
+    if (!c.cambiado && !c.repiteTrozo && o.partes.isEmpty && !ef.hay) return avisoCorto(nav, 'Cambia antes el tono, la velocidad o el sonido, o marca un trozo.');
     if (a.grabaciones == null && !await elegirCarpetaGrabaciones(nav, _ab)) return;
     if (!mounted) return;
     final nombre = [
@@ -480,6 +501,7 @@ class _PanelReproductorState extends State<PanelReproductor> {
       if (c.semitonos != 0) 'tono ${_Mando.tono.corto(c)}',
       if (c.velocidad != 1) 'velocidad ${(c.velocidad * 100).round()}',
       if (c.partes.isNotEmpty) 'mezcla',
+      if (ef.hay) 'sonido cambiado',
       if (c.repiteTrozo) 'trozo',
     ].join(', ');
     final si = await dialogo<bool>(
@@ -491,7 +513,7 @@ class _PanelReproductorState extends State<PanelReproductor> {
           content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('«$nombre», en ${a.comoGrabar.texto}, en la carpeta «${a.grabaciones!.nombre}».'),
             const SizedBox(height: 8),
-            const Text('El archivo original se queda como está.'),
+            Text('${ef.hay ? 'Lleva también lo que has cambiado en «Sonido». ' : ''}El archivo original se queda como está.'),
             const SizedBox(height: 8),
             OutlinedButton(onPressed: () => unawaited(elegirCalidad(d, a, (x) => a.comoGrabar = x)), child: const Text('Cambiar el formato…')),
           ]),
@@ -504,7 +526,7 @@ class _PanelReproductorState extends State<PanelReproductor> {
     );
     if (si != true || !mounted) return;
     try {
-      final n = await convertirYGuardar(nav, _ab, ruta, nombre, a.comoGrabar, como: c);
+      final n = await convertirYGuardar(nav, _ab, ruta, nombre, a.comoGrabar, como: c, efectos: ef);
       if (n == null) return;
       if (a.partituraDe(e.id) case final r?) a.unirAudio(n.id, r);
       avisoCorto(nav, 'Guardada: ${n.nombre}');
@@ -516,29 +538,16 @@ class _PanelReproductorState extends State<PanelReproductor> {
 
   void _mas() {
     final con = _este == null ? null : a.partituraDe(_este!.id);
-    unawaited(ventana<void>(
-      context,
-      'Más opciones',
-      (d) => Column(mainAxisSize: MainAxisSize.min, children: [
-        for (final (i, n, f) in <(IconData, String, VoidCallback?)>[
-          if (o.partes.isNotEmpty) (Icons.piano, 'Instrumentos…', _mezcla),
-          (Icons.schedule, 'Ir a un momento…', () => unawaited(_irAMomento())),
-          (Icons.save_alt, 'Guardar una copia así…', () => unawaited(_guardarAsi())),
-          (Icons.settings_backup_restore, 'Volver todo a lo normal', () => _poner(const ComoTocar())),
-          (Icons.menu_book, con == null ? 'Unir a una partitura…' : 'Con «${nombreObra(con.nombre)}»…', _este == null ? null : () => unawaited(_hacer(_este!, 'unir'))),
-          (Icons.tune, 'Aspecto y final…', () => unawaited(opcionesReproductor(context, _ab))),
-        ])
-          ListTile(
-            leading: Icon(i),
-            title: Text(n, maxLines: 1, overflow: TextOverflow.ellipsis),
-            enabled: f != null,
-            onTap: () {
-              Navigator.pop(d);
-              f!();
-            },
-          ),
-      ]),
-    ));
+    unawaited(masOpciones(context, _ab, sonido: [
+      if (o.partes.isNotEmpty) (Icons.piano, 'Instrumentos…', _mezcla),
+    ], tocar: [
+      (Icons.schedule, 'Ir a un momento…', () => unawaited(_irAMomento())),
+      (Icons.settings_backup_restore, 'Mandos y trozo, a lo normal', o.como.deFabrica ? null : () => _poner(const ComoTocar())),
+    ], archivo: [
+      (Icons.save_alt, 'Guardar una copia así…', () => unawaited(_guardarAsi())),
+      (Icons.menu_book, con == null ? 'Unir a una partitura…' : 'Con «${nombreObra(con.nombre)}»…', _este == null ? null : () => unawaited(_hacer(_este!, 'unir'))),
+      (Icons.tune, 'Aspecto del reproductor…', () => unawaited(opcionesReproductor(context, _ab))),
+    ]));
   }
 
   void _mezcla() => unawaited(mezclaMidi(context, o, alSoltar: _apuntar));
@@ -617,7 +626,7 @@ class _PanelReproductorState extends State<PanelReproductor> {
           ? p(Icons.queue_music, 'Lista', 'Ver la lista', () => setState(() => _enLista = true))
           : p(Icons.library_music_outlined, 'Partitura', 'Abrir su partitura', con == null ? null : () => unawaited(_hacer(_este!, 'partitura'))),
       if (o.partes.isNotEmpty) p(Icons.piano, 'Partes', 'Volumen de cada instrumento', _mezcla, k.partes.isNotEmpty),
-      p(Icons.more_horiz, 'Más', 'Más opciones', _si(_mas)),
+      p(Icons.more_horiz, 'Más', 'Más opciones', _si(_mas), a.efectos.hay || o.apagaEn != null || o.apagaAlFinal),
     ]);
   }
 
@@ -742,6 +751,7 @@ class _PanelReproductorState extends State<PanelReproductor> {
 
   Widget _onda({required Color tocada, required Color resto, required Color zona, required Color marca}) => _Onda(
         o,
+        o.id == null ? const [] : a.marcadores(o.id!),
         tocada: tocada,
         resto: resto,
         zona: zona,
@@ -1004,8 +1014,9 @@ class _ArrastreState extends State<_Arrastre> {
 
 /// El dibujo del sonido. Tocando se va a ese punto; las marcas A y B se arrastran.
 class _Onda extends StatefulWidget {
-  const _Onda(this.o, {required this.tocada, required this.resto, required this.zona, required this.marca, required this.soltar});
+  const _Onda(this.o, this.marcas, {required this.tocada, required this.resto, required this.zona, required this.marca, required this.soltar});
   final Oidor o;
+  final List<Marcador> marcas;
   final Color tocada, resto, zona, marca;
   final VoidCallback soltar;
 
@@ -1042,7 +1053,7 @@ class _OndaState extends State<_Onda> {
             onHorizontalDragDown: hay ? (e) => coger(e.localPosition.dx) : null,
             onHorizontalDragUpdate: hay ? (e) => mover(e.localPosition.dx) : null,
             onHorizontalDragEnd: hay ? (_) => widget.soltar() : null,
-            child: CustomPaint(size: Size.infinite, painter: _PintaOnda(o.onda, parte(o.va), parte(o.como.a), parte(o.como.b), widget.tocada, widget.resto, widget.zona, widget.marca)),
+            child: CustomPaint(size: Size.infinite, painter: _PintaOnda([for (final m in widget.marcas) parte(m.en)], o.onda, parte(o.va), parte(o.como.a), parte(o.como.b), widget.tocada, widget.resto, widget.zona, widget.marca)),
           ),
         );
       });
@@ -1055,8 +1066,8 @@ TextPainter _letras(String t, double tam, Color c, {String? fuente, FontWeight p
   ..layout(maxWidth: ancho);
 
 class _PintaOnda extends CustomPainter {
-  _PintaOnda(this.onda, this.va, this.a, this.b, this.tocada, this.resto, this.zona, this.marca);
-  final List<double> onda;
+  _PintaOnda(this.marcas, this.onda, this.va, this.a, this.b, this.tocada, this.resto, this.zona, this.marca);
+  final List<double> marcas, onda;
   final double va, a, b;
   final Color tocada, resto, zona, marca;
 
@@ -1077,6 +1088,12 @@ class _PintaOnda extends CustomPainter {
       final alto = math.max(1.0, math.min(1.0, e) * h * 0.47), x = i * paso;
       k.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(x, m - alto, x + paso * 0.62, m + alto), const Radius.circular(1)), x / w < va ? pt : pr);
     }
+    // Los marcadores, una banderita arriba.
+    for (final p in marcas) {
+      final x = p * w;
+      k.drawLine(Offset(x, 0), Offset(x, z.height), Paint()..color = marca.withValues(alpha: 0.55)..strokeWidth = 1);
+      k.drawPath(Path()..addPolygon([Offset(x, 0), Offset(x + 8, 4), Offset(x, 8)], true), Paint()..color = const Color(0xffe07a00));
+    }
     for (final (n, p) in [('A', a), ('B', b)]) {
       if (p < 0) continue;
       final x = p * w, cx = x.clamp(9.0, w - 9);
@@ -1089,7 +1106,7 @@ class _PintaOnda extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_PintaOnda o) => o.va != va || o.a != a || o.b != b || !identical(o.onda, onda) || o.tocada != tocada;
+  bool shouldRepaint(_PintaOnda o) => !listEquals(o.marcas, marcas) || o.va != va || o.a != a || o.b != b || !identical(o.onda, onda) || o.tocada != tocada;
 }
 
 class _Regla extends CustomPainter {

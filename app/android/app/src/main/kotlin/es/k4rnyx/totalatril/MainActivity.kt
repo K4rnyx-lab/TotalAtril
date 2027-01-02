@@ -5,6 +5,7 @@
 package es.k4rnyx.totalatril
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.view.MotionEvent
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -14,6 +15,7 @@ class MainActivity : FlutterActivity() {
     private lateinit var archivos: Archivos
     private lateinit var audio: Audio
     private lateinit var redes: Redes
+    private lateinit var video: Video
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -29,6 +31,10 @@ class MainActivity : FlutterActivity() {
         val imprimir = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "totalatril/imprimir")
         val impresora = Impresora(this, imprimir)
         imprimir.setMethodCallHandler { llamada, resultado -> impresora.manejar(llamada, resultado) }
+        val canalVideo = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "totalatril/video")
+        video = Video(this, canalVideo)
+        canalVideo.setMethodCallHandler { llamada, resultado -> video.manejar(llamada, resultado) }
+        flutterEngine.platformViewsController.registry.registerViewFactory("totalatril/video", video)
         redes = Redes(this)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "totalatril/red")
             .setMethodCallHandler { llamada, resultado -> redes.manejar(llamada, resultado) }
@@ -39,6 +45,12 @@ class MainActivity : FlutterActivity() {
         archivos.cerrar()
         audio.cerrar()
         redes.cerrar()
+        video.cerrar()
+    }
+
+    override fun onPictureInPictureModeChanged(si: Boolean, c: Configuration?) {
+        super.onPictureInPictureModeChanged(si, c)
+        video.enVentanita(si)
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -51,6 +51,8 @@ android {
 dependencies {
     // FileProvider, para compartir.
     implementation("androidx.core:core:1.13.1")
+    // Los vídeos y la red. LGPL 2.1 o posterior.
+    implementation("org.videolan.android:libvlc-all:3.7.8")
 }
 
 flutter {
