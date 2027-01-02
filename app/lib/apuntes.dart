@@ -8,7 +8,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show Icons;
-import 'package:flutter/widgets.dart' show Color, IconData;
+import 'package:flutter/widgets.dart' show Color, IconData, Rect;
 
 import 'ajustes.dart' show Reciente;
 import 'archivos.dart';
@@ -123,13 +123,41 @@ class Punto {
   Map<String, Object?> get json => {'texto': texto, if (hecho) 'hecho': true};
 }
 
+/// Dónde se ha puesto una foto en las hojas DIN A4 de la nota.
+class FotoPuesta {
+  const FotoPuesta(this.mano, this.hoja, this.en, this.delante);
+
+  /// En las hojas escritas a mano, o en las del texto.
+  final bool mano;
+  final int hoja;
+
+  /// En partes de la hoja: de 0 a 1.
+  final Rect en;
+
+  /// Por encima de lo escrito, o por detrás.
+  final bool delante;
+
+  static FotoPuesta? leer(Object? j) => switch (j) {
+        {'hoja': final int h, 'en': [final num x, final num y, final num w, final num a]} when h >= 0 && w > 0 && a > 0 =>
+          FotoPuesta(j['mano'] == true, h, Rect.fromLTWH(x.toDouble(), y.toDouble(), w.toDouble(), a.toDouble()), j['delante'] == true),
+        _ => null,
+      };
+  Map<String, Object?> get json => {
+        'hoja': hoja,
+        'en': [for (final v in [en.left, en.top, en.width, en.height]) (v * 10000).round() / 10000],
+        if (mano) 'mano': true,
+        if (delante) 'delante': true,
+      };
+}
+
 /// Una nota escrita: un texto o una lista con casillas.
 class Apunte {
   Apunte({String? id, this.titulo = '', this.texto = '', this.lista, this.color = ColorNota.ninguno, this.fijado = false, this.archivado = false, this.tirado,
-      List<String>? etiquetas, this.partitura, DateTime? creado, DateTime? cambiado, this.tinta = const [], this.papel = const PapelMano(), this.rayado = false, List<String>? fotos})
+      List<String>? etiquetas, this.partitura, DateTime? creado, DateTime? cambiado, this.tinta = const [], this.papel = const PapelMano(), this.rayado = false, List<String>? fotos, Map<String, FotoPuesta>? puestas})
       : id = id ?? _nuevoId(),
         etiquetas = etiquetas ?? [],
         fotos = fotos ?? [],
+        puestas = puestas ?? {},
         creado = creado ?? DateTime.now(),
         cambiado = cambiado ?? creado ?? DateTime.now();
 
@@ -152,6 +180,9 @@ class Apunte {
 
   /// Las fotos: cómo se llaman en la carpeta de las notas.
   final List<String> fotos;
+
+  /// Las que se han colocado en la hoja. Las demás van detrás del texto.
+  final Map<String, FotoPuesta> puestas;
   bool fijado, archivado;
 
   /// Cuándo se llevó a la papelera. De ahí solo se borra si se pide.
@@ -193,7 +224,7 @@ class Apunte {
   }
 
   Apunte copia() => Apunte(
-      titulo: titulo, texto: texto, lista: lista == null ? null : [for (final p in lista!) Punto(p.texto, p.hecho)], color: color, etiquetas: [...etiquetas], papel: papel, rayado: rayado, fotos: [...fotos], tinta: [for (final t in tinta) t.copia()],
+      titulo: titulo, texto: texto, lista: lista == null ? null : [for (final p in lista!) Punto(p.texto, p.hecho)], color: color, etiquetas: [...etiquetas], papel: papel, rayado: rayado, fotos: [...fotos], puestas: {...puestas}, tinta: [for (final t in tinta) t.copia()],
       partitura: partitura == null ? null : Reciente([...partitura!.ids], partitura!.nombre, sub: partitura!.sub));
 
   static DateTime? _fecha(Object? x) => x is String ? DateTime.tryParse(x) : null;
@@ -218,6 +249,11 @@ class Apunte {
       papel: PapelMano.leer(j['papel']),
       rayado: j['rayado'] == true,
       fotos: j['fotos'] is List ? [...(j['fotos'] as List).whereType<String>().where((x) => !x.contains(RegExp(r'[\\/]')))] : null,
+      puestas: {
+        if (j['puestas'] case final Map<dynamic, dynamic> m)
+          for (final e in m.entries)
+            if (FotoPuesta.leer(e.value) case final p?) '${e.key}': p,
+      },
     );
   }
 
@@ -228,9 +264,10 @@ class Apunte {
         if (lista case final l?) 'lista': [for (final p in l) p.json],
         if (color != ColorNota.ninguno) 'color': color.name,
         if (tinta.isNotEmpty) 'tinta': [for (final t in tinta) t.json()],
-        if (tinta.isNotEmpty) 'papel': papel.json,
+        if (tinta.isNotEmpty || puestas.values.any((p) => p.mano)) 'papel': papel.json,
         if (rayado) 'rayado': true,
         if (fotos.isNotEmpty) 'fotos': fotos,
+        if (puestas.isNotEmpty) 'puestas': {for (final e in puestas.entries) e.key: e.value.json},
         if (fijado) 'fijado': true,
         if (archivado) 'archivado': true,
         if (tirado case final d?) 'tirado': d.toIso8601String(),
@@ -364,7 +401,10 @@ class Apuntes extends ChangeNotifier {
   }
 
   void quitarFoto(Apunte a, String f) {
-    cambiar(a, () => a.fotos.remove(f), true);
+    cambiar(a, () {
+      a.fotos.remove(f);
+      a.puestas.remove(f);
+    }, true);
     _tirarFoto(f);
   }
 

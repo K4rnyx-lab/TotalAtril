@@ -4,6 +4,7 @@
 
 // Las notas escritas: guardar, buscar, listas, etiquetas, papelera, su partitura e Inicio.
 import 'dart:io';
+import 'dart:ui' show ImageByteFormat, PictureRecorder;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -359,7 +360,7 @@ void main() {
     expect(n.todos.single.tinta, isEmpty);
     await t.tap(find.byTooltip('Deshacer'));
     await t.pumpAndSettle();
-    await t.tap(find.byTooltip('Papel'));
+    await t.tap(find.text('Papel'));
     await t.pumpAndSettle();
     expect(malCortados(t), isEmpty);
     await _opcion(t, 'Pentagramas (5 líneas)');
@@ -368,7 +369,7 @@ void main() {
     await t.pumpAndSettle();
     expect(n.todos.single.papel.tipo, PapelNota.pauta5);
     Future<void> papel(String x) async {
-      await t.tap(find.byTooltip('Papel'));
+      await t.tap(find.text('Papel'));
       await t.pumpAndSettle();
       await _opcion(t, x);
       await t.tap(find.text('Cambiar'));
@@ -497,7 +498,7 @@ void main() {
     ar.elegidos = const [Elemento('$usb/document/f1', 'a.jpg'), Elemento('$usb/document/f2', 'b.jpg')];
     await t.tap(find.byTooltip('Añadir una foto'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Elegir fotos que ya tengo'));
+    await t.tap(find.text('Elegir de la galería'));
     await esperar(t);
     expect(x.fotos, hasLength(3));
     expect(x.fotos.every((f) => File(n.rutaFoto(f)).existsSync()), isTrue);
@@ -526,6 +527,110 @@ void main() {
     expect(quedan.any((y) => File(y).existsSync()), isFalse);
   });
 
+  testWidgets('las fotos se colocan delante o detrás de lo escrito, también en el PDF', (t) async {
+    final a = Ajustes(), n = a.apuntes;
+    final x = Apunte(texto: 'Texto de la nota\n' * 20, tinta: [
+      Trazo(pagina: 0, color: const Color(0xff1565c0), grosor: 30)
+        ..anadir(const Offset(100, 200), 0.5)
+        ..anadir(const Offset(500, 200), 0.5),
+    ]);
+    n.cambiar(x);
+    await t.runAsync(() async {
+      final roja = await n.fotoNueva();
+      final g = PictureRecorder();
+      Canvas(g).drawColor(const Color(0xffff0000), BlendMode.src);
+      final i = await g.endRecording().toImage(300, 200);
+      File(n.rutaFoto(roja)).writeAsBytesSync((await i.toByteData(format: ImageByteFormat.png))!.buffer.asUint8List());
+      x.fotos.add(roja);
+      final d = await Directory.systemTemp.createTemp('np');
+      // Encima de la raya a mano: tapa si va delante, y se ve la raya si va detrás.
+      for (final (delante, azul) in [(true, false), (false, true)]) {
+        x.puestas[roja] = FotoPuesta(true, 0, const Rect.fromLTWH(0.3, 0.1, 0.4, 0.4 * 2 / 3 * 210 / 297), delante);
+        final doc = await Documento.abrir([await notaAPdf(x, n, d)]);
+        expect(doc.paginas, 2);
+        final z = doc.tamano(1), m = await doc.dibujar(1, Offset.zero & z, 600, (600 * z.height / z.width).round()), b = (await m.toByteData())!;
+        int en(int px, int py, int k) => b.getUint8((py * m.width + px) * 4 + k);
+        expect((en(300, 200, 0) < 128, en(300, 200, 2) > 128), (azul, azul));
+        expect((en(300, 110, 0), en(300, 110, 1)), (255, 0), reason: 'la foto');
+        expect((en(120, 110, 0), en(120, 110, 1)), (255, 255), reason: 'el papel');
+        doc.cerrar();
+      }
+      final y = Apunte.leer(x.json)!.puestas[roja]!;
+      expect((y.mano, y.hoja, y.delante, (y.en.left - 0.3).abs() < 0.001), (true, 0, false, true));
+      // Una hoja que ya no está: cae en la última.
+      x.puestas[roja] = const FotoPuesta(false, 9, Rect.fromLTWH(0, 0, 0.5, 0.5), true);
+      final doc = await Documento.abrir([await notaAPdf(x, n, d)]);
+      expect(doc.paginas, 2);
+      doc.cerrar();
+      await d.delete(recursive: true);
+    });
+    n.borrar([x]);
+    await esperar(t);
+  }, skip: lib == null);
+
+  for (final (nn, s) in const [('movil', Size(384, 832)), ('chico', Size(320, 568)), ('tumbado', Size(860, 387)), ('tabletapie', Size(800, 1232))]) {
+    testWidgets('colocar las fotos con el dedo: $nn', (t) async {
+      enNegrita(t);
+      final a = _datos(), n = a.apuntes;
+      final x = n.todos[1];
+      late String f;
+      await t.runAsync(() async {
+        f = await n.fotoNueva();
+        await File(_foto).copy(n.rutaFoto(f));
+      });
+      x.fotos.add(f);
+      await poner(t, _Comparte(), a, s);
+      await t.tap(_notas(t, barra: true));
+      await esperar(t);
+      if (s.height < 400) await t.drag(find.text('Afinar la bandurria'), const Offset(0, -190));
+      await t.pumpAndSettle();
+      await t.tap(find.text(x.titulo).last);
+      await esperar(t);
+      expect(malCortados(t), isEmpty);
+      await foto(t, 'no-$nn-confoto');
+      await t.tap(find.text('Colocar en la hoja'));
+      await hastaVer(t, find.text('Hoja 1 de 1'));
+      await esperar(t);
+      await t.tap(find.byTooltip('Foto 1'));
+      await t.pumpAndSettle();
+      expect(malCortados(t), isEmpty);
+      await t.tap(find.text('Detrás'));
+      for (var i = 0; i < 10 && x.puestas.isEmpty; i++) {
+        await esperar(t);
+      }
+      await esperar(t);
+      await esperar(t);
+      final p = x.puestas[f]!;
+      expect((p.mano, p.delante), (false, false));
+      // Se arrastra, y por la esquina cambia de tamaño sin deformarse.
+      final hoja = find.byWidgetPredicate((w) => w is CustomPaint && '${w.painter.runtimeType}' == '_PintorHoja');
+      final z = t.getRect(hoja), alto = [z.height - 16, (z.width - 24) * 297 / 210].reduce((a, b) => a < b ? a : b), sitio = Rect.fromCenter(center: z.center, width: alto * 210 / 297, height: alto);
+      Offset donde(Offset q) => sitio.topLeft + Offset(q.dx * sitio.width, q.dy * sitio.height);
+      await t.dragFrom(donde(p.en.center), Offset(0, sitio.height * 0.2), kind: PointerDeviceKind.mouse);
+      await t.pumpAndSettle();
+      final q = x.puestas[f]!;
+      expect(q.en.top, greaterThan(p.en.top + 0.1));
+      await t.dragFrom(donde(q.en.bottomRight), Offset(-sitio.width * 0.15, -sitio.height * 0.1), kind: PointerDeviceKind.mouse);
+      await t.pumpAndSettle();
+      final r = x.puestas[f]!;
+      expect(r.en.width, lessThan(q.en.width - 0.03));
+      expect(r.en.width / r.en.height, closeTo(q.en.width / q.en.height, 0.001));
+      expect((r.en.topLeft - q.en.topLeft).distance, lessThan(0.001));
+      await foto(t, 'no-$nn-colocar');
+      expect(malCortados(t), isEmpty);
+      await t.tap(find.byTooltip('Deshacer'));
+      await t.pumpAndSettle();
+      expect(x.puestas[f]!.en, q.en);
+      await t.tap(find.text('Después del texto'));
+      await esperar(t);
+      expect(x.puestas, isEmpty);
+      await t.pumpWidget(const SizedBox());
+      await esperar(t);
+      n.borrar([x]);
+      await esperar(t);
+    }, skip: lib == null);
+  }
+
   for (final (nn, s) in const [('movil', Size(384, 832)), ('chico', Size(320, 568)), ('tumbado', Size(860, 387)), ('tabletapie', Size(800, 1232))]) {
     testWidgets('a mano, con foto y con rayas, caben: $nn', (t) async {
       enNegrita(t);
@@ -547,7 +652,7 @@ void main() {
       await t.pumpAndSettle();
       await foto(t, 'no-$nn-mano');
       expect(malCortados(t), isEmpty);
-      await t.tap(find.byTooltip('Papel'));
+      await t.tap(find.text('Papel'));
       await t.pumpAndSettle();
       await foto(t, 'no-$nn-papel');
       expect(malCortados(t), isEmpty);

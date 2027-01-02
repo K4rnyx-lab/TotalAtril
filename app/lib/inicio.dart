@@ -29,6 +29,7 @@ import 'fondos.dart';
 import 'mandos.dart';
 import 'movible.dart';
 import 'ficha.dart';
+import 'fotos_nota.dart' show DeFoto;
 import 'ficha_ui.dart';
 import 'renombrar.dart';
 import 'respaldo_ui.dart';
@@ -427,7 +428,7 @@ class _InicioState extends State<Inicio> {
         vacio: 'Digitaciones, el orden de un concierto, cuerdas que comprar… Empieza una con el +.',
         menu: BotonMenu<int>(
           tooltip: 'Empezar una nota',
-          onSelected: (x) => unawaited(x > 2 ? nuevaConFoto(context, widget.abridor, camara: x == 3) : x == 2 ? nuevaAMano(Navigator.of(context), widget.abridor) : nuevoApunte(Navigator.of(context), widget.abridor, lista: x == 1)),
+          onSelected: (x) => unawaited(x > 2 ? nuevaConFoto(context, widget.abridor, donde: x == 3 ? DeFoto.camara : DeFoto.galeria) : x == 2 ? nuevaAMano(Navigator.of(context), widget.abridor) : nuevoApunte(Navigator.of(context), widget.abridor, lista: x == 1)),
           itemBuilder: (_) => [
             const PopupMenuItem(value: 0, child: Row(children: [Dibujo('notas'), SizedBox(width: 12), Text('Nota de texto')])),
             const PopupMenuItem(value: 1, child: Row(children: [Dibujo('clipboard'), SizedBox(width: 12), Text('Lista con casillas')])),

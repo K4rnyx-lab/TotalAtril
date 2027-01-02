@@ -58,6 +58,22 @@ class Archivos(private val actividad: Activity) {
                 putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                 empezarEn(id)
             })
+            "elegirFotos" -> {
+                // El de Android 13 en adelante, la galería de siempre o, si no hay ninguna, el selector de archivos.
+                val suyo = Build.VERSION.SDK_INT >= 33
+                val galeria = if (suyo) Intent(MediaStore.ACTION_PICK_IMAGES).apply {
+                    type = "image/*"
+                    putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, minOf(30, MediaStore.getPickImagesMaxLimit()))
+                } else Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI).apply {
+                    setDataAndType(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image/*")
+                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                }
+                lanzar(resultado, PEDIR_ARCHIVOS, galeria, otro = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "image/*"
+                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                })
+            }
             "foto" -> {
                 // La cámara solo puede escribir en este archivo; luego se lleva a donde lo quiere la aplicación.
                 val f = File(File(actividad.cacheDir, "camara").apply { mkdirs() }, "foto.jpg").apply { delete() }
@@ -179,6 +195,7 @@ class Archivos(private val actividad: Activity) {
 
     private fun lanzar(
         resultado: MethodChannel.Result, codigo: Int, intento: Intent, sin: String = "Este aparato no tiene selector de archivos.",
+        otro: Intent? = null,
     ) {
         pendiente?.success(null)
         pendiente = resultado
@@ -187,6 +204,7 @@ class Archivos(private val actividad: Activity) {
             actividad.startActivityForResult(intento, codigo)
         } catch (e: Exception) {
             pendiente = null
+            if (otro != null) return lanzar(resultado, codigo, otro, sin)
             resultado.error("sin_selector", sin, null)
         }
     }

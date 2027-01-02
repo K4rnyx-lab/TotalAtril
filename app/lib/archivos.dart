@@ -48,6 +48,10 @@ abstract class Archivos {
 
   /// null si se cancela.
   Future<List<Elemento>?> elegirArchivos({String? desde, bool imagenes = false});
+
+  /// Como [elegirArchivos], pero con la galería de fotos del aparato si la tiene.
+  Future<List<Elemento>?> elegirFotos() => elegirArchivos(imagenes: true);
+
   /// Una copia de seguridad de la aplicación.
   Future<Elemento?> elegirCopia() async => (await elegirArchivos())?.firstOrNull;
   Future<Elemento?> elegirCarpeta({String? desde, Unidad? unidad, bool escribir = false});
@@ -136,6 +140,9 @@ class ArchivosAndroid extends Archivos {
   @override
   Future<List<Elemento>?> elegirArchivos({String? desde, bool imagenes = false}) =>
       _elegir('elegirArchivos', {'id': desde, 'imagenes': imagenes});
+
+  @override
+  Future<List<Elemento>?> elegirFotos() => _elegir('elegirFotos', {});
 
   @override
   Future<Elemento?> elegirCarpeta({String? desde, Unidad? unidad, bool escribir = false}) async =>

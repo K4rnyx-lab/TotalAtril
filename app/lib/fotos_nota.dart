@@ -4,6 +4,8 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
@@ -12,29 +14,32 @@ import 'apuntes.dart';
 import 'dibujo.dart';
 import 'movible.dart';
 
-/// De dónde sale la foto. En los aparatos sin cámara, solo se eligen.
-Future<bool?> dondeFoto(BuildContext boton, Abridor ab) async {
-  if (!ab.archivos.puedeFoto) return false;
+enum DeFoto { camara, galeria, archivos }
+
+/// De dónde sale la foto. En los aparatos sin cámara ni galería, solo se eligen.
+Future<DeFoto?> dondeFoto(BuildContext boton, Abridor ab) async {
+  if (!ab.archivos.puedeFoto) return DeFoto.archivos;
   final r = boton.findRenderObject()! as RenderBox;
-  return desplegar<bool>(boton, r.localToGlobal(Offset.zero) & r.size, const [
-    PopupMenuItem(value: true, height: 44, child: Row(children: [Dibujo('camera'), SizedBox(width: 12), Text('Hacer una foto')])),
-    PopupMenuItem(value: false, height: 44, child: Row(children: [Dibujo('open_file_folder'), SizedBox(width: 12), Text('Elegir fotos que ya tengo')])),
+  return desplegar<DeFoto>(boton, r.localToGlobal(Offset.zero) & r.size, const [
+    PopupMenuItem(value: DeFoto.camara, height: 44, child: Row(children: [Dibujo('camera'), SizedBox(width: 12), Text('Hacer una foto')])),
+    PopupMenuItem(value: DeFoto.galeria, height: 44, child: Row(children: [Dibujo('framed_picture'), SizedBox(width: 12), Text('Elegir de la galería')])),
+    PopupMenuItem(value: DeFoto.archivos, height: 44, child: Row(children: [Dibujo('open_file_folder'), SizedBox(width: 12), Text('Elegir de los archivos')])),
   ]);
 }
 
 bool _pidiendo = false;
 
 /// Las guarda con las notas: aunque la original se borre, sigue aquí. false si no se añade ninguna.
-Future<bool> anadirFotos(NavigatorState nav, Abridor ab, Apunte a, {required bool camara}) async {
+Future<bool> anadirFotos(NavigatorState nav, Abridor ab, Apunte a, DeFoto de) async {
   if (_pidiendo) return false;
   _pidiendo = true;
   final n = ab.ajustes.apuntes, l = <String>[];
   try {
-    if (camara) {
+    if (de == DeFoto.camara) {
       final f = await n.fotoNueva();
       if (await ab.archivos.foto(n.rutaFoto(f))) l.add(f);
     } else {
-      for (final e in await ab.archivos.elegirArchivos(imagenes: true) ?? const []) {
+      for (final e in await (de == DeFoto.galeria ? ab.archivos.elegirFotos() : ab.archivos.elegirArchivos(imagenes: true)) ?? const []) {
         final f = await n.fotoNueva();
         await File(await ab.archivos.preparar(e.id)).copy(n.rutaFoto(f));
         l.add(f);
@@ -48,6 +53,52 @@ Future<bool> anadirFotos(NavigatorState nav, Abridor ab, Apunte a, {required boo
   if (l.isNotEmpty) n.cambiar(a, () => a.fotos.addAll(l), true);
   return l.isNotEmpty;
 }
+
+/// Las fotos ya leídas, para pintarlas en la hoja. Avisa según llegan.
+class FotosVistas extends ChangeNotifier {
+  FotosVistas(this.ruta);
+  final String Function(String) ruta;
+  final _leidas = <String, ui.Image?>{};
+  final _leyendo = <String, Future<void>>{};
+  bool _fin = false;
+
+  /// null mientras llega, o si no se puede leer.
+  ui.Image? operator [](String f) {
+    if (!_leidas.containsKey(f)) unawaited(leer(f));
+    return _leidas[f];
+  }
+
+  Future<void> leer(String f) => _leyendo[f] ??= () async {
+        ui.Image? i;
+        try {
+          final c = await ui.instantiateImageCodecWithSize(await ui.ImmutableBuffer.fromFilePath(ruta(f)), getTargetSize: (w, h) {
+            final e = math.min(1.0, 1600 / math.max(w, h));
+            return ui.TargetImageSize(width: math.max(1, (w * e).round()), height: math.max(1, (h * e).round()));
+          });
+          i = (await c.getNextFrame()).image;
+          c.dispose();
+        } catch (e) {
+          debugPrint('No se ha podido leer la foto: $e');
+        }
+        if (_fin) return i?.dispose();
+        _leidas[f] = i;
+        notifyListeners();
+      }();
+
+  @override
+  void dispose() {
+    _fin = true;
+    for (final i in _leidas.values) {
+      i?.dispose();
+    }
+    super.dispose();
+  }
+}
+
+/// [i] null: aún no ha llegado o no se puede leer.
+void pintarFoto(Canvas c, ui.Image? i, Rect en) => i == null
+    ? c.drawRect(en, Paint()..color = const Color(0x33808080))
+    : c.drawImageRect(i, Offset.zero & Size(i.width.toDouble(), i.height.toDouble()), en, Paint()..filterQuality = FilterQuality.medium);
 
 /// Una foto de una nota, leída al tamaño al que se ve.
 class FotoNota extends StatelessWidget {

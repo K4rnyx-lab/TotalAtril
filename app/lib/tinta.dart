@@ -13,6 +13,7 @@ import 'package:flutter/services.dart';
 
 import 'apuntes.dart';
 import 'dibujo.dart';
+import 'fotos_nota.dart' show FotosVistas, pintarFoto;
 import 'movible.dart';
 import 'panel_utiles.dart' show elegirColor;
 import 'pintores.dart';
@@ -130,7 +131,11 @@ enum _Util { lapiz, marcador, goma }
 
 /// La hoja para escribir a mano en una nota. Crece hacia abajo según se llena, y se guarda sola.
 class PantallaTinta extends StatefulWidget {
-  const PantallaTinta({super.key, required this.apuntes, required this.apunte, this.conTexto, this.imprimir, this.compartir});
+  const PantallaTinta({super.key, required this.apuntes, required this.apunte, this.conTexto, this.imprimir, this.compartir, this.alFoto, this.alColocar});
+
+  /// Añadir fotos a la hoja, contando solo las escritas a mano, y moverlas.
+  final Future<void> Function(BuildContext boton, int hoja)? alFoto;
+  final Future<void> Function(int hoja)? alColocar;
   final VoidCallback? imprimir, compartir;
   final Apuntes apuntes;
   final Apunte apunte;
@@ -169,7 +174,19 @@ class PantallaTintaState extends State<PantallaTinta> {
   double get _e => math.min(_hueco.width, _papel.tumbada ? 1600 : 1000) / _papel.ancho * _z;
   PapelMano get _papel => _a.papel;
   /// Siempre queda una hoja en blanco detrás de lo escrito.
-  int get _hojas => _a.tinta.isEmpty ? 1 : hojasTinta(_papel, _a.tinta) + 1;
+  int get _hojas => math.max(_a.tinta.isEmpty ? 1 : hojasTinta(_papel, _a.tinta) + 1, [for (final f in _a.fotos) if (_a.puestas[f] case final p? when p.mano) p.hoja + 1].fold(0, math.max));
+
+  late final _fotos = FotosVistas(_n.rutaFoto)..addListener(() => _capa.value++);
+
+  /// La que se está viendo.
+  int get _hojaVista => ((_hueco.height / 2 - _d.dy) / _e / _papel.alto).floor().clamp(0, _hojas - 1);
+
+  Future<void> _conFoto(Future<void> Function() f) async {
+    await f();
+    if (!mounted) return;
+    _capa.value++;
+    setState(() {});
+  }
   double get _alto => _hojas * _papel.alto;
 
   void _limitar() {
@@ -196,6 +213,7 @@ class PantallaTintaState extends State<PantallaTinta> {
   void dispose() {
     final a = _a, n = _n;
     if (a.vacio && n.todos.contains(a) && a.tirado == null) scheduleMicrotask(() => n.borrar([a]));
+    _fotos.dispose();
     _capa.dispose();
     _vivo.dispose();
     super.dispose();
@@ -443,6 +461,7 @@ class PantallaTintaState extends State<PantallaTinta> {
             itemBuilder: (_) => [
               if (widget.imprimir case final f?) PopupMenuItem(height: 44, enabled: !_l.vacia, value: f, child: const Row(children: [Dibujo('printer'), SizedBox(width: 12), Expanded(child: Text('Imprimir o guardar en PDF…'))])),
               if (widget.compartir case final f?) PopupMenuItem(height: 44, enabled: !_l.vacia, value: f, child: const Row(children: [Dibujo('outbox_tray'), SizedBox(width: 12), Expanded(child: Text('Compartir…'))])),
+              if (widget.alColocar case final f?) PopupMenuItem(height: 44, enabled: _a.fotos.isNotEmpty, value: () => unawaited(_conFoto(() => f(_hojaVista))), child: const Row(children: [Icon(Icons.photo_size_select_large), SizedBox(width: 12), Expanded(child: Text('Mover las fotos'))])),
               PopupMenuItem(
                   height: 44,
                   value: () => setState(() => _dedo = !_dedoEscribe),
@@ -461,7 +480,15 @@ class PantallaTintaState extends State<PantallaTinta> {
               _boton(Icons.edit, 'Lápiz', _Util.lapiz),
               _boton(Icons.border_color, 'Fosforito', _Util.marcador),
               _boton(Icons.cleaning_services_outlined, 'Goma', _Util.goma),
-              Builder(builder: (b) => IconButton(tooltip: 'Papel', icon: const Icon(Icons.queue_music), onPressed: () => unawaited(_elegirPapel(b)))),
+              Builder(builder: (b) => Tooltip(
+                      message: 'Papel: pautas, tamaño y hoja tumbada',
+                      child: TextButton.icon(
+                          style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8)),
+                          icon: Icon(_papel.tipo.icono),
+                          label: const Text('Papel'),
+                          onPressed: () => unawaited(_elegirPapel(b))))),
+              if (widget.alFoto case final f?)
+                Builder(builder: (b) => IconButton(tooltip: 'Añadir una foto', icon: const Icon(Icons.add_a_photo_outlined), onPressed: () => unawaited(_conFoto(() => f(b, _hojaVista))))),
             ]),
             Row(mainAxisSize: MainAxisSize.min, children: [
               for (final (c, x) in l) _color(c, x, c.toARGB32() == puesto.toARGB32(), () => poner(c)),
@@ -539,7 +566,18 @@ class _Hoja extends CustomPainter {
     }
     c.drawRect(hoja, Paint()..color = Colors.white);
     final zona = Rect.fromLTWH(0, -s._d.dy / e, ancho, z.height / e);
+    void fotos(bool delante) {
+      for (final f in s._a.fotos) {
+        final p = s._a.puestas[f];
+        if (p == null || !p.mano || p.delante != delante) continue;
+        final h = s._papel.alto;
+        pintarFoto(c, s._fotos[f], Rect.fromLTWH(p.en.left * ancho, (p.hoja + p.en.top) * h, p.en.width * ancho, p.en.height * h));
+      }
+    }
+
+    fotos(false);
     pintarTinta(c, zona, s._a.papel, s._vistos.where((t) => t.limites.inflate(t.grosor + 2).overlaps(zona)), e);
+    fotos(true);
     // Dónde acaba cada DIN A4.
     for (var h = 1; h < s._hojas; h++) {
       final y = h * s._papel.alto;

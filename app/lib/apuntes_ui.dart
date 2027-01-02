@@ -15,6 +15,7 @@ import 'apartados.dart';
 import 'apuntes.dart';
 import 'archivos.dart';
 import 'dibujo.dart';
+import 'colocar_fotos.dart';
 import 'fotos_nota.dart';
 import 'grabacion.dart' show esAudio;
 import 'movible.dart';
@@ -315,16 +316,27 @@ Future<void> escribirAMano(NavigatorState nav, Abridor ab, Apunte a, {bool desde
     builder: (_) => PantallaTinta(
           apuntes: ab.ajustes.apuntes,
           apunte: a,
+          alFoto: (b, hoja) async {
+            final antes = {...a.fotos};
+            // Con alguna ya puesta, se puede venir solo a moverlas.
+            final c = await dondeFoto(b, ab);
+            if (c == null || !await anadirFotos(nav, ab, a, c) || !nav.mounted) return;
+            await colocarFotos(nav, ab, a, fotos: [for (final f in a.fotos) if (!antes.contains(f)) f], aMano: hoja);
+          },
+          alColocar: (hoja) => colocarFotos(nav, ab, a, aMano: hoja),
           imprimir: () => unawaited(ab.imprimirNota(nav, a)),
           compartir: ab.archivos.puedeCompartir ? () => unawaited(_compartir(nav, ab, a)) : null,
           conTexto: desdeNota ? null : () => nav.pushReplacement(MaterialPageRoute<void>(settings: _enApunte, builder: (_) => PantallaApunte(abridor: ab, apunte: a, enfocar: false))),
         )));
 
+Future<void> colocarFotos(NavigatorState nav, Abridor ab, Apunte a, {List<String> fotos = const [], int? aMano}) =>
+    nav.push(MaterialPageRoute<void>(settings: _enApunte, builder: (_) => PantallaColocar(abridor: ab, apunte: a, fotos: fotos, aMano: aMano)));
+
 /// Una nota que empieza por una foto. [boton]: donde sale el menú.
-Future<void> nuevaConFoto(BuildContext boton, Abridor ab, {Reciente? de, List<String> etiquetas = const [], bool? camara}) async {
+Future<void> nuevaConFoto(BuildContext boton, Abridor ab, {Reciente? de, List<String> etiquetas = const [], DeFoto? donde}) async {
   final nav = Navigator.of(boton), a = Apunte(etiquetas: [...etiquetas], partitura: de == null ? null : Reciente([...de.ids], de.nombre, sub: de.sub));
-  final c = camara ?? await dondeFoto(boton, ab);
-  if (c != null && await anadirFotos(nav, ab, a, camara: c) && nav.mounted) await abrirApunte(nav, ab, a);
+  final c = donde ?? await dondeFoto(boton, ab);
+  if (c != null && await anadirFotos(nav, ab, a, c) && nav.mounted) await abrirApunte(nav, ab, a);
 }
 
 /// Una hoja nueva, con el papel de la última vez.
@@ -864,6 +876,8 @@ class _PantallaApunteState extends State<PantallaApunte> {
     final t = Theme.of(context), nav = Navigator.of(context), papel = papelDe(context, _a.color) ?? t.colorScheme.surface;
     final quedan = [for (final l in _lineas) if (!l.p.hecho) l], hechas = [for (final l in _lineas) if (l.p.hecho) l];
     const lado = EdgeInsets.symmetric(horizontal: 16);
+    // Con la pantalla tumbada taparía lo demás.
+    final unaGrande = _a.fotos.length == 1 && MediaQuery.sizeOf(context).height > 560;
     return Scaffold(
       backgroundColor: papel,
       appBar: AppBar(
@@ -905,7 +919,7 @@ class _PantallaApunteState extends State<PantallaApunte> {
                       onPressed: () async {
                         FocusScope.of(context).unfocus();
                         final c = await dondeFoto(b, widget.abridor);
-                        if (c != null) await anadirFotos(nav, widget.abridor, _a, camara: c);
+                        if (c != null) await anadirFotos(nav, widget.abridor, _a, c);
                       })),
               if (MediaQuery.sizeOf(context).width >= 380) Expanded(
                   child: Padding(
@@ -925,8 +939,8 @@ class _PantallaApunteState extends State<PantallaApunte> {
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
                   sliver: SliverGrid.extent(
-                    maxCrossAxisExtent: _a.fotos.length == 1 ? 760 : 260,
-                    childAspectRatio: _a.fotos.length == 1 ? 1.7 : 1.25,
+                    maxCrossAxisExtent: unaGrande ? 760 : 260,
+                    childAspectRatio: unaGrande ? 1.7 : 1.25,
                     mainAxisSpacing: 6,
                     crossAxisSpacing: 6,
                     children: [
@@ -940,6 +954,22 @@ class _PantallaApunteState extends State<PantallaApunte> {
                           ),
                         ),
                     ],
+                  ),
+                ),
+              if (_a.fotos.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 12),
+                      child: TextButton.icon(
+                          onPressed: () {
+                            FocusScope.of(context).unfocus();
+                            unawaited(colocarFotos(nav, widget.abridor, _a));
+                          },
+                          icon: const Icon(Icons.photo_size_select_large, size: 20),
+                          label: const Text('Colocar en la hoja')),
+                    ),
                   ),
                 ),
               SliverPadding(
