@@ -224,7 +224,7 @@ struct Crudo {
   int pista, canal;
 };
 
-constexpr int kTempo = 0x51;
+constexpr int kTempo = 0x51, kCompas = 0x58;
 
 }  // namespace
 
@@ -287,6 +287,8 @@ bool leer(const char* ruta, Pieza& z) {
         } else if (que == kTempo && d.fin - d.p >= 3) {
           // Va en tres bytes: el de más arriba, en [canal].
           l.push_back({en, 0, kTempo, d.p[1], d.p[2], pista, d.p[0]});
+        } else if (que == kCompas && d.fin - d.p >= 2) {
+          l.push_back({en, 0, kCompas, d.p[0], d.p[1], pista, 0});
         }
         continue;
       }
@@ -342,6 +344,8 @@ bool leer(const char* ruta, Pieza& z) {
   const double porPulso = segundos ? 1000.0 / ((256 - (division >> 8)) * std::max(1, division & 255)) : 0;
   double ms = 0, tempo = 500000;
   uint64_t antes = 0;
+  int arriba = 4, abajo = 4;
+  z.pulsos.push_back({0, 120, 4, 4});
   std::map<int, int> programa;
   for (const Crudo& c : l) {
     const double dt = double(c.pulso - antes);
@@ -350,6 +354,12 @@ bool leer(const char* ruta, Pieza& z) {
     if (c.tipo == kTempo) {
       const int v = c.canal << 16 | c.a << 8 | c.b;
       if (v > 0) tempo = v;
+      z.pulsos.push_back({ms, 60e6 / tempo, arriba, abajo});
+      continue;
+    }
+    if (c.tipo == kCompas) {
+      if (c.a > 0 && c.b < 6) arriba = c.a, abajo = 1 << c.b;
+      z.pulsos.push_back({ms, 60e6 / tempo, arriba, abajo});
       continue;
     }
     if (c.tipo == 0xc0) programa[c.canal] = c.a;

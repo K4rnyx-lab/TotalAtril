@@ -22,12 +22,12 @@ Para empezar un chat nuevo: leer esto, `CLAUDE.md` y `herramientas/listas/prueba
 3. Seguir sonando al salir, barrita mientras se lee y unir un audio a una partitura: **hecho** (02/01/2027); falta compilar y probar el Kotlin.
 4. Notas en todos los aparatos: **hecho** (02/01/2027), probado solo con un Google de mentira. El usuario registra la aplicación con
    `herramientas/guia-google.md` y manda el `client_secret_….json`, que se pone al compilar y nunca va al repositorio. Probarlo primero en la P605.
-5. Aplicación de notas aparte, cuando lo anterior esté probado. Lo siguiente ahora: grabar con acompañamiento.
+5. Aplicación de notas aparte, cuando lo anterior esté probado.
+6. Grabar con acompañamiento: **hecho** (02/01/2027), probado solo con micrófono y altavoz simulados. En aparatos hay que mirar sobre todo el
+   retraso (cable, Bluetooth, P605), «Oírte a ti» y que la tableta dé abasto. Lo siguiente ahora: el punto 2.
 
 ## Después, ya aprobado
 
-- Grabar con acompañamiento: MP3 o MIDI de fondo con tono y velocidad; entrada de ninguno, 1, 2 o 4 compases; entera o de A a B; auriculares;
-  guardar tomas; volúmenes aparte para grabar y para oír; «Cuadrar» en ms; «Probar nivel»; «Oírme» solo con cable; avisar si no hay auriculares.
 - Abrir partituras de MuseScore, Encore, Finale y MusicXML (Sibelius, solo por MusicXML): ver, imprimir, PDF, imagen, tocar, MIDI y MP3.
   Faltan archivos de muestra, que nunca van al repositorio.
 - «Nube y compartir»; tonalidad y acordes; lista para la P605; al final, tutorial, ayuda, idiomas (español, inglés y francés) y «Acerca de»;

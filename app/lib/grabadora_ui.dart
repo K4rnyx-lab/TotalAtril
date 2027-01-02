@@ -9,6 +9,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'abridor.dart';
+import 'acompanar_ui.dart';
 import 'ajustes.dart';
 import 'aparatos.dart';
 import 'archivos.dart';
@@ -143,7 +144,8 @@ class _PanelGrabadoraState extends State<PanelGrabadora> {
 
   Future<void> _empezar() async {
     await callarOidor(widget.abridor);
-    await g.empezar(a.comoGrabar);
+    if (!mounted) return;
+    g.fondo == null ? await g.empezar(a.comoGrabar) : await grabarConFondo(Navigator.of(context), widget.abridor);
     if (mounted && g.fallo != null) avisar(Navigator.of(context), 'No se puede grabar', g.fallo!);
   }
 
@@ -155,9 +157,16 @@ class _PanelGrabadoraState extends State<PanelGrabadora> {
     await callarOidor(widget.abridor);
     _guardando = true;
     try {
-      final c = a.comoGrabar;
-      final e = await convertirYGuardar(nav, widget.abridor, t.path, r.nombre, c);
-      if (e == null) return;
+      final c = a.comoGrabar, con = g.con;
+      final e = con == null
+          ? await convertirYGuardar(nav, widget.abridor, t.path, r.nombre, c)
+          : await convertirYGuardar(nav, widget.abridor, r.que == _Que.sola ? con.sola : con.mezcla, r.nombre, c, como: const ComoTocar());
+      if (e == null || !nav.mounted) return;
+      if (con != null && r.que == _Que.dos) {
+        final s = await convertirYGuardar(nav, widget.abridor, con.sola, '${r.nombre} (solo la toma)', c, como: const ComoTocar());
+        if (s == null) return;
+        if (r.conPartitura) a.unirAudio(s.id, Reciente(g.partitura!.$1, g.partitura!.$2));
+      }
       if (r.original && c.formato != FormatoAudio.wav) {
         await widget.abridor.archivos.guardarEn(t.path, a.grabaciones!.id, '${r.nombre} (original).wav');
       }
@@ -222,10 +231,10 @@ class _PanelGrabadoraState extends State<PanelGrabadora> {
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                               for (final (i, x) in [
                                 switch (g.paso) {
-                                  PasoGrabar.grabando => 'GRABANDO',
+                                  PasoGrabar.grabando => g.faltan > 0 ? 'ENTRADA: ${g.faltan}' : 'GRABANDO',
                                   PasoGrabar.pausada => 'EN PAUSA',
                                   PasoGrabar.parando => 'ACABANDO…',
-                                  PasoGrabar.quieta => toma ? 'SIN GUARDAR' : g.abierta ? 'PREPARADA' : 'MICRÓFONO APAGADO',
+                                  PasoGrabar.quieta => g.midiendo ? 'MIDIENDO' : g.probando ? 'PROBANDO' : toma ? 'SIN GUARDAR' : g.abierta ? 'PREPARADA' : 'MICRÓFONO APAGADO',
                                 },
                                 c.texto,
                                 g.cabeAun == null ? '' : 'Caben ${cabe(g.cabeAun!)}',
@@ -261,11 +270,11 @@ class _PanelGrabadoraState extends State<PanelGrabadora> {
           return Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
             if (toma) ...[
               _Boton(Icons.delete_outline, 'Eliminar', _descartar),
-              _BotonOir(widget.abridor, g.toma!.path),
+              _BotonOir(widget.abridor, g.toma!.path, g.con?.mezcla),
               _Boton(Icons.save, 'Guardar', _guardar, fuerte: true),
             ] else ...[
-              _Boton(pausada ? Icons.play_arrow : Icons.pause, pausada ? 'Seguir' : 'Pausa', g.activa ? () => g.pausar(!pausada) : null),
-              _Boton(Icons.fiber_manual_record, 'Grabar', !g.activa && g.paso != PasoGrabar.parando ? _empezar : null, rojo: true),
+              _Boton(pausada ? Icons.play_arrow : Icons.pause, pausada ? 'Seguir' : 'Pausa', g.activa && g.suenaCon == null ? () => g.pausar(!pausada) : null),
+              _Boton(Icons.fiber_manual_record, 'Grabar', !g.activa && g.paso != PasoGrabar.parando && !g.midiendo ? _empezar : null, rojo: true),
               _Boton(Icons.stop, 'Parar', g.activa ? () => unawaited(g.parar()) : null),
             ],
           ]);
@@ -291,6 +300,8 @@ class _PanelGrabadoraState extends State<PanelGrabadora> {
                         ? '${g.motivoFin} Lo grabado está a salvo.'
                         : toma
                             ? 'Grabación de ${duracion(g.dura)}${g.partitura == null ? '' : ' con «${nombreObra(g.partitura!.$2)}»'}'
+                            : g.suenaCon != null
+                                ? 'Con «${nombreObra(g.suenaCon!.elemento.nombre)}». Se para solo al acabar la música.'
                             : g.activa
                                 ? 'Puedes ir a la partitura o a otra herramienta: sigue grabando.'
                                 : 'Que la aguja se mueva sin llegar casi nunca al rojo.',
@@ -298,20 +309,25 @@ class _PanelGrabadoraState extends State<PanelGrabadora> {
               ),
             ),
             const SizedBox(height: 8),
-            IgnorePointer(
+            if (toma && g.con != null)
+              SizedBox(height: 168, child: Center(child: MezclaToma(widget.abridor)))
+            else
+              IgnorePointer(
               ignoring: !libre,
               child: Opacity(
                 opacity: libre ? 1 : 0.45,
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  CampoFondo(widget.abridor),
+                  const SizedBox(height: 10),
                   Row(children: [
-                    Expanded(child: _Campo('Calidad', c.preparado ?? c.texto, () => unawaited(elegirCalidad(context, a, _poner)))),
+                    Expanded(child: Campo('Calidad', c.preparado ?? c.texto, () => unawaited(elegirCalidad(context, a, _poner)))),
                     const SizedBox(width: 8),
                     Expanded(child: Elegir<int>('Micrófono', g.microfono, l, (v) => unawaited(g.elegirMicrofono(v, c)), texto: g.microfono < 0 ? 'Automático' : null)),
                   ]),
                   const SizedBox(height: 10),
                   Row(children: [
                     Expanded(
-                        child: _Campo('Se guardan en', a.grabaciones?.nombre ?? 'Elegir la carpeta…',
+                        child: Campo('Se guardan en', a.grabaciones?.nombre ?? 'Elegir la carpeta…',
                             () => unawaited(elegirCarpetaGrabaciones(Navigator.of(context), widget.abridor)))),
                     const SizedBox(width: 8),
                     Expanded(
@@ -401,9 +417,12 @@ class _Boton extends StatelessWidget {
 
 /// Escuchar un archivo que se puede leer directamente.
 class _BotonOir extends StatelessWidget {
-  const _BotonOir(this.a, this.ruta);
+  const _BotonOir(this.a, this.ruta, this.mezcla);
   final Abridor a;
   final String ruta;
+
+  /// Con acompañamiento, lo que se oye son las dos cosas.
+  final String? mezcla;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -412,7 +431,7 @@ class _BotonOir extends StatelessWidget {
           final o = a.oidor, esta = o.id == ruta, suena = esta && o.suena;
           return _Boton(suena ? Icons.pause : Icons.play_arrow, suena ? 'Pausa' : 'Escuchar', () async {
             try {
-              esta ? await o.pausa(suena) : await o.tocar(ruta, ruta);
+              esta ? await o.pausa(suena) : await o.tocar(ruta, mezcla ?? ruta);
             } catch (e) {
               if (context.mounted) avisar(Navigator.of(context), 'No se puede escuchar', e);
             }
@@ -422,8 +441,8 @@ class _BotonOir extends StatelessWidget {
 }
 
 /// Como [Elegir], pero abre lo que se diga.
-class _Campo extends StatelessWidget {
-  const _Campo(this.titulo, this.texto, this.f);
+class Campo extends StatelessWidget {
+  const Campo(this.titulo, this.texto, this.f, {super.key});
   final String titulo, texto;
   final VoidCallback f;
 
@@ -530,8 +549,19 @@ class OpcionesGrabar extends StatelessWidget {
       );
 }
 
+/// Lo que se guarda de una toma con acompañamiento.
+enum _Que {
+  mezcla('La mezcla'),
+  sola('Solo lo tuyo'),
+  dos('Las dos');
+
+  const _Que(this.nombre);
+  final String nombre;
+}
+
 class _ParaGuardar {
-  const _ParaGuardar(this.nombre, {required this.original, required this.conPartitura});
+  const _ParaGuardar(this.nombre, {required this.original, required this.conPartitura, required this.que});
+  final _Que que;
   final String nombre;
   final bool original, conPartitura;
 }
@@ -549,10 +579,12 @@ class _DialogoGuardarState extends State<_DialogoGuardar> {
   late final _de = widget.abridor.grabadora.partitura;
   late final _c = TextEditingController(text: _propuesto());
   late bool _conPartitura = _de != null;
+  _Que _que = _Que.mezcla;
 
   String _propuesto() {
     final t = DateTime.now();
     final dia = '${t.day}-${t.month}-${t.year}';
+    if (widget.abridor.grabadora.con case final c? when _de == null) return '${partir(nombreObra(c.nombre)).$1} $dia';
     return _de == null ? 'Grabación $dia' : '${partir(nombreObra(_de.$2)).$1} $dia';
   }
 
@@ -573,7 +605,7 @@ class _DialogoGuardarState extends State<_DialogoGuardar> {
     if (n.isEmpty) return;
     final nav = Navigator.of(context);
     if (a.grabaciones == null && !await elegirCarpetaGrabaciones(nav, widget.abridor) || !mounted) return;
-    nav.pop(_ParaGuardar(n, original: a.comoGrabar.guardarOriginal, conPartitura: _conPartitura));
+    nav.pop(_ParaGuardar(n, original: a.comoGrabar.guardarOriginal, conPartitura: _conPartitura, que: _que));
   }
 
   @override
@@ -602,9 +634,13 @@ class _DialogoGuardarState extends State<_DialogoGuardar> {
                   onSubmitted: (_) => unawaited(_aceptar()),
                 ),
                 const SizedBox(height: 12),
-                _Campo('Calidad', c.preparado == null ? c.texto : '${c.preparado} (${c.texto})', () => unawaited(elegirCalidad(context, a, (x) => a.comoGrabar = x))),
+                if (widget.abridor.grabadora.con != null) ...[
+                  fichas(_que, [for (final q in _Que.values) (q, q.nombre)], (q) => setState(() => _que = q)),
+                  const SizedBox(height: 12),
+                ],
+                Campo('Calidad', c.preparado == null ? c.texto : '${c.preparado} (${c.texto})', () => unawaited(elegirCalidad(context, a, (x) => a.comoGrabar = x))),
                 const SizedBox(height: 12),
-                _Campo('Se guarda en', a.grabaciones?.nombre ?? 'Elegir la carpeta…',
+                Campo('Se guarda en', a.grabaciones?.nombre ?? 'Elegir la carpeta…',
                     () => unawaited(elegirCarpetaGrabaciones(Navigator.of(context), widget.abridor))),
                 const SizedBox(height: 4),
                 if (_de != null) casilla('Unirla a «${nombreObra(_de.$2)}»', _conPartitura, (v) => setState(() => _conPartitura = v)),
@@ -624,7 +660,10 @@ class _DialogoGuardarState extends State<_DialogoGuardar> {
 
 /// De −50 a 0 dB, uno por canal. Suben de golpe y bajan despacio, como los de verdad.
 class Vumetros extends StatefulWidget {
-  const Vumetros(this.estado, {super.key, required this.canales, required this.vista});
+  const Vumetros(this.estado, {super.key, required this.canales, required this.vista, this.numeros = true});
+
+  /// Los decibelios debajo de las luces.
+  final bool numeros;
   final EstadoGrabar estado;
   final int canales;
   final VistaGrabar vista;
@@ -659,7 +698,7 @@ class _VumetrosState extends State<Vumetros> {
   Widget build(BuildContext context) {
     final n = widget.canales;
     if (widget.vista == VistaGrabar.luces) {
-      return CustomPaint(size: Size.infinite, painter: _Luces(List.of(_v.take(n)), List.of(_pico.take(n))));
+      return CustomPaint(size: Size.infinite, painter: _Luces(List.of(_v.take(n)), List.of(_pico.take(n)), widget.numeros));
     }
     Widget aguja(int i) => ClipRRect(
           borderRadius: BorderRadius.circular(12),
@@ -726,14 +765,15 @@ class _Aguja extends CustomPainter {
 }
 
 class _Luces extends CustomPainter {
-  const _Luces(this.v, this.pico);
+  const _Luces(this.v, this.pico, this.numeros);
   final List<double> v, pico;
+  final bool numeros;
 
   @override
   void paint(Canvas k, Size z) {
     k.drawRRect(RRect.fromRectAndRadius(Offset.zero & z, const Radius.circular(12)), Paint()..color = const Color(0xff0b1016));
     const n = 25; // de 2 en 2 dB, desde −50
-    final pie = math.min(26.0, z.height * 0.16), w = (z.width - 24) / n, alto = math.min((z.height - pie - 16) / v.length - 8, 90.0);
+    final pie = !numeros ? 0.0 : math.min(26.0, z.height * 0.16), w = (z.width - 24) / n, alto = math.min((z.height - pie - 16) / v.length - 8, 90.0);
     final y0 = (z.height - pie - v.length * (alto + 8) + 8) / 2;
     for (final (c, x) in v.indexed) {
       for (var i = 0; i < n; i++) {
@@ -744,6 +784,7 @@ class _Luces extends CustomPainter {
         k.drawRRect(r, Paint()..color = si || p ? Color.lerp(color, Colors.white, 0.12)! : Color.lerp(const Color(0xff1b232c), color, 0.16)!);
       }
     }
+    if (!numeros) return;
     for (final d in const [-50, -40, -30, -20, -12, -6, 0]) {
       _letra(k, '${d.abs()}', Offset((12 + (d + 50) / 2 * w).clamp(12, z.width - 12), z.height - pie / 2 - 2), math.min(13, pie * 0.55), d >= -3 ? const Color(0xffff8a80) : const Color(0xffaab6c2));
     }

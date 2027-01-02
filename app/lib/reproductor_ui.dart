@@ -8,6 +8,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'abridor.dart';
+import 'acompanar_ui.dart';
 import 'ajustes.dart';
 import 'aparatos.dart';
 import 'apuntes_ui.dart' show unirA;
@@ -115,7 +116,11 @@ const _naranja = Color(0xffff8f1f), _ambar = Color(0xffffb300);
 // ---- La pantalla ------------------------------------------------------------
 
 class PanelReproductor extends StatefulWidget {
-  const PanelReproductor(this.abridor, {super.key, this.solo, required this.quitarSolo, this.oir});
+  const PanelReproductor(this.abridor, {super.key, this.solo, required this.quitarSolo, this.oir, this.alGrabar});
+
+  /// Ya está puesto de acompañamiento: se pasa a la grabadora.
+  final VoidCallback? alGrabar;
+
   final Abridor abridor;
 
   /// La que suena nada más abrir.
@@ -229,6 +234,8 @@ class _PanelReproductorState extends State<PanelReproductor> {
           if (await renombrarArchivo(nav, _ab, e.id, e.nombre) && mounted) await _leer();
         case 'compartir':
           await _ab.archivos.enviar([await _ab.archivos.preparar(e.id)]);
+        case 'grabar':
+          if (await ponerFondo(nav, _ab, e)) widget.alGrabar?.call();
         case 'partitura':
           final r = a.partituraDe(e.id);
           if (r != null) await _ab.abrir(nav, Reciente([...r.ids], r.nombre), seguir: true);
@@ -304,6 +311,7 @@ class _PanelReproductorState extends State<PanelReproductor> {
             if (_ab.archivos.puedeCompartir) ('compartir', Icons.share, 'Compartir…'),
             if (de != null) ('partitura', Icons.menu_book, 'Abrir su partitura'),
             ('unir', Icons.library_music_outlined, de == null ? 'Unir a una partitura…' : 'Su partitura…'),
+            if (widget.alGrabar != null) ('grabar', Icons.mic_none, 'Grabarme tocando con él…'),
             if (ext == 'WAV') ('formato', Icons.transform, 'Guardar en otro formato…'),
             if (esMidi(e.nombre)) ('formato', Icons.transform, 'Guardar como audio…'),
             ('eliminar', Icons.delete_outline, 'Eliminar…'),

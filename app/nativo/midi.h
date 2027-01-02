@@ -33,6 +33,14 @@ struct Pieza {
   std::vector<Parte> partes;
   std::vector<Suceso> sucesos;
   double dura = 0;
+
+  /// A qué pulso va desde cada momento: negras por minuto y lo que dice el compás.
+  struct Pulso {
+    double ms;
+    double negras;
+    int arriba, abajo;
+  };
+  std::vector<Pulso> pulsos;
 };
 
 bool es_midi(const char* ruta);

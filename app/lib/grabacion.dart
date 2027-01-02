@@ -12,6 +12,9 @@ import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'acompanar.dart';
+import 'tocar.dart';
+
 // ---- Cómo se guarda ---------------------------------------------------------
 
 enum FormatoAudio {
@@ -372,6 +375,165 @@ class Grabadora extends ChangeNotifier {
   Object? fallo;
   bool sinPermiso = false;
 
+  // ---- Con acompañamiento ----
+
+  /// El elegido, para la próxima toma.
+  PistaFondo? fondo;
+
+  /// El de la toma sin guardar.
+  TomaCon? con;
+
+  /// Con qué se está grabando, y los clics que faltan para entrar.
+  PistaFondo? suenaCon;
+  int faltan = 0;
+  Salida salida = const Salida(TipoSalida.nose);
+
+  /// Suena el acompañamiento sin grabar, para mirar la aguja.
+  bool probando = false;
+  bool midiendo = false;
+  int _golpes = 0, _cola = 0;
+  double _oirme = 0;
+  Duration _entrada = Duration.zero;
+  MotorPar get _par => MotorPar.actual;
+
+  /// El retraso cambia con la salida, y al oírse uno mismo, porque entonces va más deprisa.
+  String get claveRetraso => '${salida.tipo.name}${salida.aparato.isEmpty ? '' : ' ${salida.aparato}'}${_oirme > 0 ? ' +' : ''}';
+
+  void ponerFondo(PistaFondo? f) {
+    dejarDeProbar();
+    fondo = f;
+    notifyListeners();
+  }
+
+  /// La de cuando se grabó la toma: después se pueden haber quitado los auriculares.
+  String? claveDeLaToma;
+  void tocadaMezcla() => notifyListeners();
+  void guardarMezcla() {
+    try {
+      con?.guardar();
+    } catch (e) {
+      debugPrint('No se apunta la mezcla: $e');
+    }
+  }
+
+  Future<void> mirarSalida() async {
+    try {
+      final s = await _par.salida();
+      if (s.tipo == salida.tipo && s.aparato == salida.aparato) return;
+      salida = s;
+      notifyListeners();
+    } catch (e) {
+      debugPrint('No se sabe por dónde suena: $e');
+    }
+  }
+
+  /// Oírse por los auriculares. Hay que abrir otra vez el micrófono para que vaya deprisa.
+  Future<void> oirse(double v, ComoGrabar c) async {
+    if (activa) return;
+    final x = salida.puedeOirse ? v : 0.0;
+    if (x == _oirme) return;
+    final otro = (x > 0) != (_oirme > 0);
+    _oirme = x;
+    _par.oirme(x);
+    if (!otro) return;
+    dejarDeProbar();
+    _otroMicro = true;
+    if (_miran > 0) await _abrir(c);
+  }
+
+  Future<void> _ponerFondo(PistaFondo f, ComoTocar t, Duration? de) async {
+    final m = MotorTocar.actual;
+    await m.abrir(f.ruta);
+    m.como(t);
+    m.ir(de ?? Duration.zero);
+    m.alPausar = () {
+      dejarDeProbar();
+      if (suenaCon != null) unawaited(parar('Se ha cortado el acompañamiento.'));
+    };
+  }
+
+  void _fuera(String? x) => unawaited(MotorTocar.actual.suenaFuera(x).catchError((Object e) => debugPrint('Sin segundo plano: $e')));
+
+  Future<void> probar(ComoTocar t, Duration? de) async {
+    final f = fondo;
+    if (f == null || activa || probando || midiendo) return;
+    await _ponerFondo(f, t, de);
+    if (activa || _miran == 0) return MotorTocar.actual.cerrar();
+    probando = true;
+    MotorTocar.actual.sonar(true);
+    _fuera(f.elemento.nombre);
+    notifyListeners();
+  }
+
+  void dejarDeProbar() {
+    if (!probando) return;
+    probando = false;
+    MotorTocar.actual.cerrar();
+    _fuera(null);
+    scheduleMicrotask(notifyListeners);
+  }
+
+  static const _clics = 8, _cadaClic = 700.0;
+
+  /// Toca unos clics y mide lo que tardan en volver por el micrófono. null si no los oye bien.
+  Future<int?> medir(ComoGrabar c) async {
+    if (activa || midiendo || _abriendo || !abierta) return null;
+    dejarDeProbar();
+    midiendo = true;
+    notifyListeners();
+    final d = _dir!..createSync(recursive: true);
+    final f = '${d.path}${Platform.pathSeparator}medir.tmp';
+    final m = MotorTocar.actual;
+    Cuadre? r;
+    try {
+      await m.abrir('silencio:');
+      m.como(const ComoTocar());
+      _m.empezar(f, 16);
+      try {
+        await _par.empezar(TomaCon.rutaFondo(f), golpes: _clics, cada: _cadaClic, compas: 0);
+        await Future<void>.delayed(Duration(milliseconds: (_clics * _cadaClic).round() + 900));
+      } finally {
+        await _m.parar();
+        r = await _par.parar(_hz);
+      }
+      return r == null ? null : await _par.medir(f, r, _clics, _cadaClic);
+    } finally {
+      m.cerrar();
+      midiendo = false;
+      for (final x in [File(f), File(TomaCon.rutaFondo(f))]) {
+        if (x.existsSync()) x.deleteSync();
+      }
+      notifyListeners();
+    }
+  }
+
+  void _mirarFondo() {
+    if (probando && (MotorTocar.actual.estado()?.fin ?? true)) dejarDeProbar();
+    if (suenaCon == null || paso != PasoGrabar.grabando) return;
+    final f = math.max(0, _golpes - _par.golpe());
+    if (f != faltan) {
+      faltan = f;
+      notifyListeners();
+    }
+    // Un poco más, para que no se corte la última nota.
+    if (MotorTocar.actual.estado()?.fin ?? false) {
+      if (++_cola == 30) unawaited(parar());
+    }
+  }
+
+  void _apuntarFondo(Cuadre? c, int retraso) {
+    final t = toma, f = suenaCon;
+    if (t == null || f == null || c == null) return;
+    con = TomaCon(toma: t.path, nombre: f.elemento.nombre, hz: _hz, cuadre: c, retraso: retraso);
+    try {
+      con!.guardar();
+    } catch (e) {
+      debugPrint('No se apunta el acompañamiento: $e');
+    }
+  }
+
+  int _retraso = 0;
+
   /// Lo que cabe todavía. null: no se sabe.
   Duration? cabeAun;
 
@@ -397,7 +559,8 @@ class Grabadora extends ChangeNotifier {
       final d = _m.dura(f.path);
       if (d == null || d.inMilliseconds < 300) continue;
       toma = f;
-      dura = d;
+      con = TomaCon.leer(f.path);
+      dura = _sinEntrada(d);
       notifyListeners();
       return;
     }
@@ -410,8 +573,12 @@ class Grabadora extends ChangeNotifier {
     await _abrir(c);
   }
 
+  /// Lo que dura lo que se ha tocado.
+  Duration _sinEntrada(Duration d) => con == null || d < con!.sobra ? d : d - con!.sobra;
+
   void noMirar() {
     _miran = math.max(0, _miran - 1);
+    if (_miran == 0) dejarDeProbar();
     if (_miran == 0 && !activa) _cerrar();
     // Se avisa después: puede llegar mientras se quita la pantalla.
     if (activa) scheduleMicrotask(notifyListeners);
@@ -472,11 +639,15 @@ class Grabadora extends ChangeNotifier {
   void _mirar() {
     final e = _m.estado();
     nivel.value = e;
+    _vueltas++;
+    if (fondo != null && _vueltas % 40 == 0) unawaited(mirarSalida());
+    _mirarFondo();
     if (!activa) return;
     final antes = van.inSeconds;
-    van = Duration(milliseconds: e.marcos * 1000 ~/ _hz);
+    van = Duration(milliseconds: math.max(0, e.marcos * 1000 ~/ _hz - _entrada.inMilliseconds));
     if (van.inSeconds != antes) notifyListeners();
-    if (++_vueltas % 200 == 0) unawaited(_medirSitio());
+    if (_vueltas % 200 == 0) unawaited(_medirSitio());
+    if (suenaCon != null && _vueltas % 100 == 0 && faltan == 0) _apuntarFondo(_par.cuadre(_hz), _retraso);
     if (e.fallo != 0 || e.cortado) {
       unawaited(parar(e.cortado
           ? 'El micrófono se ha desconectado.'
@@ -503,8 +674,11 @@ class Grabadora extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> empezar(ComoGrabar c, {(List<String>, String)? partitura}) async {
-    if (activa || toma != null || _abriendo) return;
+  /// Con [como], se toca a la vez el [fondo], con la entrada que diga [entrada].
+  Future<void> empezar(ComoGrabar c, {(List<String>, String)? partitura, ComoTocar? como, ComoAcompanar entrada = const ComoAcompanar(), int retraso = 0}) async {
+    if (activa || toma != null || _abriendo || midiendo) return;
+    dejarDeProbar();
+    final fondo = como == null ? null : this.fondo;
     _miran++;
     try {
       await _abrir(c);
@@ -514,7 +688,31 @@ class Grabadora extends ChangeNotifier {
       String dos(int x) => '$x'.padLeft(2, '0');
       final t = DateTime.now();
       final f = File('${d.path}${Platform.pathSeparator}${t.year}-${dos(t.month)}-${dos(t.day)} ${dos(t.hour)}.${dos(t.minute)}.${dos(t.second)}.wav');
+      if (fondo != null) await _ponerFondo(fondo, como!, entrada.de);
       _m.empezar(f.path, c.bitsOriginal);
+      if (fondo != null) {
+        try {
+          final cada = entrada.cada(como!.velocidad);
+          _golpes = faltan = entrada.golpes;
+          _cola = 0;
+          _retraso = retraso;
+          claveDeLaToma = claveRetraso;
+          _entrada = Duration(milliseconds: (_golpes * cada).round());
+          await _par.empezar(TomaCon.rutaFondo(f.path), golpes: _golpes, cada: cada, compas: entrada.tiempos, hasta: entrada.a);
+          suenaCon = fondo;
+          _fuera('Grabando con «${fondo.elemento.nombre}»');
+        } catch (e) {
+          await _m.parar();
+          MotorTocar.actual.cerrar();
+          await TomaCon.quitar(f.path);
+          if (f.existsSync()) await f.delete();
+          rethrow;
+        }
+      } else {
+        _entrada = Duration.zero;
+        faltan = 0;
+      }
+      con = null;
       toma = f;
       van = dura = Duration.zero;
       motivoFin = null;
@@ -532,7 +730,8 @@ class Grabadora extends ChangeNotifier {
   }
 
   void pausar(bool si) {
-    if (!activa) return;
+    // Con acompañamiento no: se descuadraría.
+    if (!activa || suenaCon != null) return;
     _m.pausa(si);
     paso = si ? PasoGrabar.pausada : PasoGrabar.grabando;
     notifyListeners();
@@ -542,8 +741,18 @@ class Grabadora extends ChangeNotifier {
     if (!activa) return;
     paso = PasoGrabar.parando;
     motivoFin = porque;
-    await _m.parar();
-    dura = _m.dura(toma!.path) ?? van;
+    if (suenaCon != null) {
+      final c = await _par.parar(_hz);
+      await _m.parar();
+      MotorTocar.actual.cerrar();
+      _fuera(null);
+      _apuntarFondo(c ?? con?.cuadre, _retraso);
+      suenaCon = null;
+      faltan = 0;
+    } else {
+      await _m.parar();
+    }
+    dura = _sinEntrada(_m.dura(toma!.path) ?? van);
     paso = PasoGrabar.quieta;
     unawaited(_m.segundoPlano(false).catchError((Object e) => debugPrint('Sin segundo plano: $e')));
     // Un toque sin querer no deja nada que guardar.
@@ -558,11 +767,13 @@ class Grabadora extends ChangeNotifier {
     if (activa) return;
     final t = toma;
     toma = null;
+    con = null;
     dura = van = Duration.zero;
     partitura = null;
     motivoFin = null;
     try {
       await t?.delete();
+      if (t != null) await TomaCon.quitar(t.path);
     } catch (e) {
       debugPrint('No se borra $t: $e');
     }

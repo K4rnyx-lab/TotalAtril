@@ -9,6 +9,7 @@
 #define MA_NO_RESOURCE_MANAGER
 #define MA_NO_NODE_GRAPH
 #define MA_NO_ENGINE
+#include "acompanar.h"
 #include "midi.h"
 #include "miniaudio.h"
 
@@ -64,6 +65,7 @@ struct Origen {
   /// Lo que avanza el archivo por cada marco que da. Solo los MIDI lo cambian: llevan dentro el tono y la velocidad.
   virtual double paso() const { return 1; }
   virtual midi::Sinte* sinte() { return nullptr; }
+  virtual par::Mezcla* mezcla() { return nullptr; }
 };
 
 /// Las notas de un MIDI, tocadas con el banco de sonidos que haya puesto.
@@ -280,9 +282,41 @@ std::mutex cual_banco;
 std::string banco;
 std::atomic<bool> con_sala{true};
 
+/// Una toma con su acompañamiento.
+struct DeMezcla : Origen {
+  std::unique_ptr<par::Mezcla> m;
+  int leer(float* p, int n) override { return m->leer(p, n); }
+  bool ir(int64_t a) override { return m->ir(a); }
+  par::Mezcla* mezcla() override { return m.get(); }
+};
+
+/// Silencio, para medir el retraso.
+struct Callado : Origen {
+  int64_t va = 0;
+  Callado() { hz = 48000, marcos = 48000 * 60; }
+  int leer(float* p, int n) override {
+    n = int(std::min<int64_t>(n, marcos - va));
+    std::memset(p, 0, size_t(n) * 8);
+    va += n;
+    return n;
+  }
+  bool ir(int64_t a) override {
+    va = a;
+    return true;
+  }
+};
+
 /// [error]: por qué no se puede.
 std::unique_ptr<Origen> abrir_origen(const char* ruta, int* error = nullptr) {
   if (error) *error = kNoLee;
+  if (!std::strcmp(ruta, "silencio:")) return std::unique_ptr<Origen>(new Callado);
+  if (!std::strncmp(ruta, "mezcla:", 7)) {
+    std::unique_ptr<DeMezcla> p(new DeMezcla);
+    p->m = par::Mezcla::abrir(ruta + 7);
+    if (!p->m) return nullptr;
+    p->hz = p->m->hz, p->marcos = p->m->marcos;
+    return p;
+  }
   if (midi::es_midi(ruta)) {
     std::string b;
     {
@@ -339,7 +373,7 @@ class Toque {
       c.sampleRate = ma_uint32(hz_);
       c.dataCallback = [](ma_device* d, void* s, const void*, ma_uint32 n) { static_cast<Toque*>(d->pUserData)->recoger(static_cast<float*>(s), int(n)); };
       c.pUserData = this;
-      c.performanceProfile = ma_performance_profile_conservative;
+      c.performanceProfile = par::rapido() ? ma_performance_profile_low_latency : ma_performance_profile_conservative;
       c.aaudio.usage = ma_aaudio_usage_media;
       c.aaudio.contentType = ma_aaudio_content_type_music;
       if (ma_device_init(nullptr, &c, &d_) != MA_SUCCESS) return false;
@@ -350,6 +384,19 @@ class Toque {
     hilo_ = std::thread([this] { bucle(); });
     return true;
   }
+
+  /// Antes de la música, [golpes] clics cada [cada] marcos; con [compas], el primero de cada uno es más agudo. [hasta]: dónde se acaba, o -1.
+  /// Espera a tener algo preparado, para que empiece en su sitio.
+  void entrada(int golpes, int cada, int compas, int64_t hasta) {
+    hasta_ = hasta;
+    ir(sitio());
+    for (int i = 0; i < 1500 && !(quieto() && (hay() > hz_ / 8 || ultimo_)); i++) dormir(1);
+    cada_ = std::max(1, cada), compas_ = compas;
+    previo_va_ = 0;
+    previo_ = int64_t(golpes) * cada;
+    avisa_ = true;
+  }
+  int preparado() const { return int(previo_va_.load() / std::max(1, cada_.load())); }
 
   void sonar(bool si) {
     if (si && fin_.load()) ir(a_ >= 0 ? a_.load() : 0);
@@ -373,6 +420,7 @@ class Toque {
 
   int hz() const { return hz_; }
   midi::Sinte* sinte() { return o_->sinte(); }
+  par::Mezcla* mezcla() { return o_->mezcla(); }
   int64_t marcos() const { return o_->marcos; }
 
   /// El marco del archivo que se oye.
@@ -411,19 +459,48 @@ class Toque {
 
   /// Lo que pide el altavoz. Nunca espera a nadie.
   void recoger(float* s, int n) {
+    while (n > kTrozo) {
+      recoger(s, kTrozo);
+      s += kTrozo * 2, n -= kTrozo;
+    }
+    dar(s, n);
+    par::suena(limpio_.data(), n);
+    par::oirme(s, n, hz_);
+  }
+
+ private:
+  static constexpr int kTrozo = 2048;
+
+  void dar(float* s, int n) {
     std::memset(s, 0, size_t(n) * 8);
+    std::memset(limpio_.data(), 0, size_t(n) * 8);
     const bool callar = !suena_.load() || vaciar_.load();
     const float paso = 1.f / float(hz_ / 150);
     int64_t r = r_.load(std::memory_order_relaxed);
     const int64_t w = w_.load(std::memory_order_acquire);
     const float quiere = volumen.load();
     int i = 0;
+    // Los clics de la entrada van en el mismo hilo que la música: no se pueden descuadrar.
+    const int64_t previo = previo_.load(std::memory_order_acquire);
+    if (!callar && previo_va_.load(std::memory_order_relaxed) < previo) {
+      int64_t p = previo_va_.load(std::memory_order_relaxed);
+      const int cada = cada_.load(), compas = compas_.load();
+      for (; i < n && p < previo; i++, p++) s[2 * i] = s[2 * i + 1] = par::clic(int(p % cada), hz_, compas > 0 && p / cada % compas == 0);
+      previo_va_.store(p, std::memory_order_relaxed);
+      if (p < previo) return;
+    }
+    if (!callar && avisa_.load(std::memory_order_relaxed)) {
+      par::empieza(i);
+      avisa_.store(false, std::memory_order_relaxed);
+    }
+    const int desde = i;
     for (; i < n; i++) {
       sube_ = callar ? std::max(0.f, sube_ - paso) : std::min(1.f, sube_ + paso);
       if (callar && sube_ == 0) break;
       if (r >= w) break;
       vol_ += (quiere - vol_) * 0.002f;
       const float* x = &anillo_[size_t(r % kAnillo) * 2];
+      limpio_[size_t(2 * i)] = x[0] * sube_, limpio_[size_t(2 * i + 1)] = x[1] * sube_;
       const float g = vol_ * sube_;
       float izq = x[0] * g, der = x[1] * g;
       // Por encima del 100 %, en vez de recortar las ondas se baja un momento el volumen.
@@ -440,7 +517,7 @@ class Toque {
       if (!ultimo_.load()) huecos_++;
     }
     // Callado no se toca: puede estar moviéndolo el otro hilo.
-    if (i > 0) {
+    if (i > desde) {
       salido_ = r;
       r_.store(r, std::memory_order_release);
     }
@@ -451,6 +528,7 @@ class Toque {
     }
   }
 
+ public:
   bool llega_al_final() const { return ultimo_.load() && r_.load() >= w_.load(); }
   int hay() const { return int(w_.load() - r_.load()); }
   bool quieto() const { return hecho_.load() == pedido_.load(); }
@@ -548,6 +626,11 @@ class Toque {
     while (hechos < n) {
       const double a = double(a_.load()), b = double(b_.load()), antes = lee_;
       int k = n - hechos;
+      const int64_t tope = hasta_.load();
+      if (tope >= 0) {
+        k = std::min(k, int(std::max(0.0, std::ceil((double(tope) - lee_) / o_->paso()))));
+        if (k == 0) break;
+      }
       if (a >= 0 && lee_ < b) k = std::max(1, int(std::min(double(k), std::ceil((b - lee_) / o_->paso()))));
       const int l = o_->leer(p + hechos * 2, k);
       hechos += l, lee_ += l * o_->paso();
@@ -684,7 +767,12 @@ class Toque {
   std::vector<float> anillo_ = std::vector<float>(size_t(kAnillo) * 2);
   std::vector<Mota> motas_ = std::vector<Mota>(kMotas);
 
+  std::atomic<int64_t> previo_{0}, previo_va_{0}, hasta_{-1};
+  std::atomic<int> cada_{1}, compas_{0};
+  std::atomic<bool> avisa_{false};
+
   // Del hilo de audio.
+  std::vector<float> limpio_ = std::vector<float>(size_t(kTrozo) * 2);
   float sube_ = 0, vol_ = 1, tope_ = 1, picos_[2] = {0, 0};
   const float suelta_ = 1.f - std::exp(-1.f / (0.15f * float(hz_)));
 
@@ -915,7 +1003,8 @@ EXPORTAR int atril_tocar_guardar(const char* de, const char* a_donde, double sem
   std::vector<float> x(8192), izq(4096), der(4096), s;
   std::vector<uint8_t> bytes;
   uint32_t datos = 0;
-  // Los MIDI se tocan dos veces: la primera, para saber lo fuerte que suena y que no se recorte.
+  const bool dos_veces = notas || o->mezcla();
+  // Los MIDI y las mezclas se tocan dos veces: la primera, para saber lo fuerte que suena y que no se recorte.
   float pico = 0, gana = 1;
   auto escribir = [&](const float* i, const float* d, int salto, int n) {
     bytes.clear();
@@ -928,8 +1017,8 @@ EXPORTAR int atril_tocar_guardar(const char* de, const char* a_donde, double sem
     datos += uint32_t(bytes.size());
     return std::fwrite(bytes.data(), 1, bytes.size(), f.get()) == bytes.size();
   };
-  for (int pasada = directo && !notas ? 1 : 0; pasada < 2; pasada++) {
-    if (notas && pasada == 1 && pico > 0.98f) gana = 0.98f / pico;
+  for (int pasada = directo && !dos_veces ? 1 : 0; pasada < 2; pasada++) {
+    if (dos_veces && pasada == 1 && pico > 0.98f) gana = 0.98f / pico;
     if (!o->ir(desde)) return kNoLee;
     double va = double(desde);
     bool fin = false;
@@ -939,7 +1028,7 @@ EXPORTAR int atril_tocar_guardar(const char* de, const char* a_donde, double sem
       fin = n == 0 || va >= double(hasta);
       const double parte = (va - double(desde)) / double(hasta - desde);
       int32_t antes = v->load();
-      const int32_t ahora = int32_t(1000 * (notas ? (parte + pasada) / 2 : directo ? parte : pasada == 0 ? parte * 0.15 : 0.15 + parte * 0.85));
+      const int32_t ahora = int32_t(1000 * (directo && dos_veces ? (parte + pasada) / 2 : directo ? parte : pasada == 0 ? parte * 0.15 : 0.15 + parte * 0.85));
       while (antes >= 0 && !v->compare_exchange_weak(antes, ahora)) {
       }
       if (antes < 0) return kCancelado;
@@ -969,4 +1058,49 @@ EXPORTAR int atril_tocar_guardar(const char* de, const char* a_donde, double sem
     }
   }
   return cabecera_wav(f.get(), o->hz, datos) && std::fflush(f.get()) == 0 ? 0 : kNoEscribe;
+}
+
+int acompanar_empezar(const char* ruta, int hz);
+
+/// Empieza a apuntar en [ruta] lo que da el reproductor y toca lo que esté abierto, con [golpes] clics antes, cada [cada] ms. La toma ya se está
+/// grabando. [hasta]: dónde se para, en ms; negativo, al final. 0 si va bien.
+EXPORTAR int atril_par_empezar(const char* ruta, int golpes, double cada, int compas, double hasta) {
+  std::lock_guard<std::mutex> l(cierre);
+  if (!actual) return -3;
+  const double k = actual->hz() / 1000.0;
+  actual->entrada(golpes, int(std::lround(cada * k)), compas, hasta < 0 ? -1 : int64_t(hasta * k));
+  const int r = acompanar_empezar(ruta, actual->hz());
+  if (r == 0) actual->sonar(true);
+  return r;
+}
+
+/// Cuántos clics de la entrada han sonado ya.
+EXPORTAR int atril_par_golpe() {
+  std::lock_guard<std::mutex> l(cierre);
+  return actual ? actual->preparado() : 0;
+}
+
+/// Los volúmenes y el retraso de la mezcla abierta, mientras suena.
+EXPORTAR void atril_par_mezcla(double toma, double fondo, double retraso) {
+  std::lock_guard<std::mutex> l(cierre);
+  par::Mezcla* m = actual ? actual->mezcla() : nullptr;
+  if (m) m->toma = float(toma), m->fondo = float(fondo), m->retraso = float(retraso);
+}
+
+EXPORTAR int atril_tocar_hz() {
+  std::lock_guard<std::mutex> l(cierre);
+  return actual ? actual->hz() : 0;
+}
+
+/// El pulso de un MIDI en [ms]. [out]: pulsos por minuto y cuántos lleva cada compás. 0 si lo dice.
+EXPORTAR int atril_midi_pulso(const char* ruta, double ms, double* out) {
+  midi::Pieza p;
+  if (!midi::es_midi(ruta) || !midi::leer(ruta, p)) return -2;
+  midi::Pieza::Pulso x = p.pulsos.front();
+  for (const auto& y : p.pulsos)
+    if (y.ms <= ms + 1) x = y;
+  // En 6/8 y los de su clase se cuenta de tres en tres.
+  const bool compuesto = x.abajo >= 8 && x.arriba % 3 == 0 && x.arriba > 3;
+  out[0] = x.negras * x.abajo / 4 / (compuesto ? 3 : 1), out[1] = compuesto ? x.arriba / 3 : x.arriba;
+  return 0;
 }

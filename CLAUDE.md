@@ -241,7 +241,13 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
     plano, el servicio `Sonando` (Audio.kt): aviso con pausa, llamadas, otra música y auriculares quitados. Se une a una partitura con `unirA`
     (apuntes_ui.dart), la misma ventana que las notas; en el atril, menú ⋮ → «Sus audios». El Kotlin, sin compilar todavía.
   - **La prueba 17 sale del commit `e7a3014`** (etiqueta local `prueba-17`): los arreglos de la 16 van sobre él, y luego se unen aquí.
-  - **Aprobado (30/12/2026)**: grabar con acompañamiento (audio o MIDI de fondo con su tono y velocidad, compases de entrada, auriculares para que el micrófono
+  - **Grabar con acompañamiento, hecho para la 18 (02/01/2027)**, sin probar en aparatos. `nativo/acompanar.cpp`: el micrófono va a la toma y, aparte, lo
+    que da el reproductor a `<toma>.fondo`; cada uno apunta su reloj y de ahí sale el cuadre (`p0 + p1 · marco`). Queda el retraso de ir y volver: se
+    mide con ocho clics o se ajusta con «Cuadrar», y se recuerda por salida (`Ajustes.retraso`; con « +» si uno se oye). La entrada suena en el mismo
+    hilo que la música. Al acabar, `mezcla:…` es un origen más de `tocar.cpp`, con los dos volúmenes y el retraso vivos. En Dart, `acompanar.dart`
+    (`MotorPar`, `TomaCon`, `Salida`) y `acompanar_ui.dart`; el tono y la velocidad son los del reproductor para ese audio. Con acompañamiento no hay pausa:
+    descuadraría. «Oírte a ti», solo con cable o USB. Prueba de verdad en `acompanar_test.dart`, con `SONIDO_LIB`.
+  - Lo que se aprobó (30/12/2026): grabar con acompañamiento (audio o MIDI de fondo con su tono y velocidad, compases de entrada, auriculares para que el micrófono
     recoja solo el instrumento, luego volumen de cada pista, cuadrar en milisegundos y guardar solo la toma, la mezcla o las dos).
     Pide (30/12/2026) dos volúmenes separados: el de grabación y el de lo que oye. Tiene auriculares de cable y Bluetooth. Aprobado: oírse a uno mismo, solo con cable, y «Probar nivel».
 - **Pedido el 30/12/2026: abrir partituras de otros programas**, sin editarlas: verlas, imprimirlas, sacarlas en PDF o imagen, oírlas, guardarlas en MIDI

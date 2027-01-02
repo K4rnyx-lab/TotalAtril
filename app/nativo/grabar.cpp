@@ -11,6 +11,7 @@
 #define MA_NO_RESOURCE_MANAGER
 #define MA_NO_NODE_GRAPH
 #define MA_NO_ENGINE
+#include "acompanar.h"
 #include "miniaudio.h"
 
 #include <FLAC/stream_encoder.h>
@@ -172,6 +173,7 @@ void llega(const float* p, uint32_t n) {
   float alto[2] = {0, 0};
   const bool guarda = escribiendo.load(std::memory_order_acquire) && !pausa.load(std::memory_order_relaxed);
   const uint64_t w = entran.load(std::memory_order_relaxed);
+  if (guarda) par::reloj_micro(int64_t(w / uint64_t(c)));
   const bool cabe = w + uint64_t(n) * c - salen.load(std::memory_order_acquire) <= kAnillo;
   for (uint32_t i = 0; i < n * c; i++) {
     const float x = (p ? p[i] : 0) * g, a = std::fabs(x);
@@ -186,7 +188,10 @@ void llega(const float* p, uint32_t n) {
   }
 }
 
-void al_llegar(ma_device*, void*, const void* in, ma_uint32 n) { llega(static_cast<const float*>(in), n); }
+void al_llegar(ma_device*, void*, const void* in, ma_uint32 n) {
+  llega(static_cast<const float*>(in), n);
+  par::oye(static_cast<const float*>(in), canales, int(n), hz);
+}
 
 void al_avisar(const ma_device_notification* a) {
   if (a->type == ma_device_notification_type_stopped) cortado.store(true);
@@ -282,8 +287,8 @@ EXPORTAR int atril_grabar_abrir(int canales_, int hz_, int aparato) {
   c.capture.format = ma_format_f32;
   c.capture.channels = ma_uint32(canales);
   c.sampleRate = ma_uint32(hz);
-  c.periodSizeInMilliseconds = 20;
-  c.performanceProfile = ma_performance_profile_conservative;
+  c.periodSizeInMilliseconds = par::rapido() ? 5 : 20;
+  c.performanceProfile = par::rapido() ? ma_performance_profile_low_latency : ma_performance_profile_conservative;
   // Sin el volumen automático ni el quitarruidos de las llamadas: estropean la música.
   c.aaudio.inputPreset = ma_aaudio_input_preset_voice_recognition;
   c.opensl.recordingPreset = ma_opensl_recording_preset_voice_recognition;

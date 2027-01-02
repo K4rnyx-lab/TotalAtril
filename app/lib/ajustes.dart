@@ -8,6 +8,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import 'acompanar.dart';
 import 'grabacion.dart' show ComoGrabar;
 import 'grabadora_ui.dart' show VistaGrabar;
 import 'reproductor_ui.dart' show AspectoReproductor;
@@ -477,6 +478,36 @@ class Ajustes extends ChangeNotifier {
     _cambio();
   }
 
+  /// La entrada, el pulso y el trozo de cada acompañamiento.
+  final Map<String, ComoAcompanar> _acompanar = {};
+  ComoAcompanar? acompanar(String audio) => _acompanar[claveArchivo(audio)];
+  void ponerAcompanar(String audio, ComoAcompanar c) {
+    _acompanar[claveArchivo(audio)] = c;
+    _cambio();
+  }
+
+  /// Lo que se oye el acompañamiento mientras se graba, y lo que se oye uno mismo.
+  double _volumenOir = 1, _oirme = 0;
+  double get volumenOir => _volumenOir;
+  set volumenOir(double v) {
+    _volumenOir = v;
+    _cambio();
+  }
+
+  double get oirme => _oirme;
+  set oirme(double v) {
+    _oirme = v;
+    _cambio();
+  }
+
+  /// Lo que tarda el sonido en ir y volver con cada salida, en milésimas.
+  final Map<String, int> _retrasos = {};
+  int? retraso(String salida) => _retrasos[salida];
+  void ponerRetraso(String salida, int ms) {
+    _retrasos[salida] = ms;
+    _cambio();
+  }
+
   Ubicacion? _grabaciones;
   Ubicacion? get grabaciones => _grabaciones;
   set grabaciones(Ubicacion? u) {
@@ -762,6 +793,18 @@ class Ajustes extends ChangeNotifier {
     _bancoMidi = BancoSonidos.values.asNameMap()[j['bancoMidi']] ?? BancoSonidos.dentro;
     _salaMidi = j['salaMidi'] != false;
     _alFinal = AlFinal.values.asNameMap()[j['alFinal']] ?? AlFinal.parar;
+    if (j['acompanar'] case final Map<Object?, Object?> m) {
+      for (final MapEntry(:key, :value) in m.entries) {
+        if (ComoAcompanar.leer(value) case final c?) _acompanar['$key'] = c;
+      }
+    }
+    if (j['retrasos'] case final Map<Object?, Object?> m) {
+      for (final MapEntry(:key, :value) in m.entries) {
+        if (value is int) _retrasos['$key'] = value.clamp(0, TomaCon.maxRetraso);
+      }
+    }
+    if (j['volumenOir'] case final num v) _volumenOir = v.toDouble().clamp(0, 2);
+    if (j['oirme'] case final num v) _oirme = v.toDouble().clamp(0, 1);
     if (j['comoTocar'] case final Map<Object?, Object?> m) {
       for (final MapEntry(:key, :value) in m.entries) {
         if (ComoTocar.leer(value) case final c?) _comoTocar['$key'] = c;
@@ -950,6 +993,7 @@ class Ajustes extends ChangeNotifier {
       mover(_fichas);
       mover(_audios);
       mover(_comoTocar);
+      mover(_acompanar);
       mover(_escritos);
     }
     if (_deOrigen[a] == ahora.nombre) _deOrigen.remove(a);
@@ -1044,6 +1088,10 @@ class Ajustes extends ChangeNotifier {
       if (_escaneadas case final u?) 'escaneadas': u.json,
       'comoGrabar': _comoGrabar.json,
       'vistaGrabar': _vistaGrabar.name,
+      if (_acompanar.isNotEmpty) 'acompanar': {for (final MapEntry(:key, :value) in _acompanar.entries) key: value.json},
+      if (_retrasos.isNotEmpty) 'retrasos': _retrasos,
+      if (_volumenOir != 1) 'volumenOir': _volumenOir,
+      if (_oirme != 0) 'oirme': _oirme,
       'aspectoReproductor': _aspectoReproductor.name,
       'alFinal': _alFinal.name,
       'bancoMidi': _bancoMidi.name,

@@ -45,6 +45,7 @@ class Audio(private val actividad: Activity, private val canal: MethodChannel) {
         try {
             when (llamada.method) {
                 "microfonos" -> resultado.success(microfonos())
+                "salida" -> resultado.success(salida())
                 "libre" -> resultado.success(StatFs(llamada.argument<String>("ruta")!!).availableBytes)
                 "segundoPlano" -> {
                     segundoPlano(llamada.argument<Boolean>("si") == true)
@@ -76,6 +77,24 @@ class Audio(private val actividad: Activity, private val canal: MethodChannel) {
             // Los móviles tienen varios (abajo, detrás…), y el sistema ya usa el que toca.
             if (vistos.add(n)) mapOf("id" to d.id, "nombre" to n) else null
         }
+    }
+
+    /** Por dónde suena ahora la música. Si hay varias, Android manda lo inalámbrico por delante. */
+    private fun salida(): Map<String, String> {
+        if (Build.VERSION.SDK_INT < 23) {
+            @Suppress("DEPRECATION")
+            val tipo = if (sonido.isBluetoothA2dpOn) "bluetooth" else if (sonido.isWiredHeadsetOn) "cable" else "altavoz"
+            return mapOf("tipo" to tipo, "nombre" to "")
+        }
+        val l = sonido.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        fun uno(vararg tipos: Int) = l.firstOrNull { it.type in tipos }
+        // 23 y 26: auriculares para oír mejor y Bluetooth de bajo consumo.
+        uno(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, 23, 26)?.let { return mapOf("tipo" to "bluetooth", "nombre" to it.productName.toString()) }
+        uno(AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_ACCESSORY)?.let {
+            return mapOf("tipo" to "usb", "nombre" to it.productName.toString())
+        }
+        val cable = uno(AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_LINE_ANALOG)
+        return mapOf("tipo" to if (cable != null) "cable" else "altavoz", "nombre" to "")
     }
 
     private fun pausar() {

@@ -202,7 +202,7 @@ class _PantallaMusicaState extends State<PantallaMusica> {
       Util.decibelios => _Decibelios(a, key: clave, entera: _entera),
       Util.audio => _audio == VistaAudio.grabadora
           ? PanelGrabadora(widget.abridor, key: clave, entera: _entera, alGuardar: () => setState(() => _audio = VistaAudio.reproductor))
-          : PanelReproductor(widget.abridor, oir: _oir, solo: _solo, quitarSolo: () => setState(() => _solo = null)),
+          : PanelReproductor(widget.abridor, oir: _oir, solo: _solo, quitarSolo: () => setState(() => _solo = null), alGrabar: () => setState(() => _audio = VistaAudio.grabadora)),
     };
     if (_entera) {
       final tumbada = MediaQuery.orientationOf(context) == Orientation.landscape;
