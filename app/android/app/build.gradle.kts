@@ -8,7 +8,8 @@ plugins {
 
 android {
     namespace = "es.k4rnyx.totalatril"
-    compileSdk = flutter.compileSdkVersion
+    // Lo pide libVLC 3.7.8. No cambia en qué Android se puede instalar.
+    compileSdk = 36
     // NDK r28: bibliotecas alineadas a 16 KB (móviles nuevos) y sigue admitiendo Android 5.
     ndkVersion = "28.2.13676358"
 
