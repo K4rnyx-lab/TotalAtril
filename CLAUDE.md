@@ -167,7 +167,8 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
 - `app/paquetes/pdfrx_engine`: la 0.1.13 con dos letras cambiadas para que se compile también con la 3.50.4 (ver su LEEME.md). No subir de
   versión: las nuevas cierran la aplicación al llamar a PDFium desde otro hilo.
 - **Android 5 y 6 tienen su propio `libpdfium.so`** y dan ese aunque se pida el nuestro con la ruta entera: se copia con otro nombre
-  (`pdfium` en `Archivos.kt`) y se le dice a pdfrx en `main`, antes de nada. Comprobado con el 5.1.1 de Google emulado.
+  (`pdfium` en `Archivos.kt`) y se le dice a pdfrx en `main`, antes de nada. Comprobado con el 5.1.1 de Google emulado. `libpdfrx.so` no carga
+  ahí: nada debe usarla (ver el LEEME.md de `pdfrx_engine`).
 - PDFium llamado directamente va siempre por `_enCola` (`notas_pdf.dart`): si pdfrx no ha abierto aún ningún documento, se cierra la aplicación.
 - **Cambiar nombres** (`renombrar.dart`): uno suelto o los de una colección, numerados. Cambia solo el nombre; `Ajustes.renombrado` e
   `Indice.renombrado` lo ponen al día en todo lo apuntado. Una lista nueva que guarde direcciones de archivos debe añadirse ahí.

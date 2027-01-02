@@ -4,6 +4,7 @@
 
 // Anotaciones en el PDF, con PDFium de verdad (PDFIUM_LIB).
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -326,5 +327,15 @@ void main() {
   testWidgets('un PDF dañado da un aviso claro', (t) => t.runAsync(() async {
         File('${d.path}/x.pdf').writeAsStringSync('%PDF-1.4 nada /TotalAtril');
         await expectLater(leerNotas('${d.path}/x.pdf', '${d.path}/y.pdf'), throwsA(isA<FormatException>()));
+      }));
+
+  // Aquí tampoco está libpdfrx.so: si la pidiera, como antes a partir de 1 MB, fallaría igual que en Android 5.
+  testWidgets('uno grande que ya está en memoria se abre sin libpdfrx', (t) => t.runAsync(() async {
+        final cabeza = '%PDF-1.4\n1 0 obj\n<</Type/Catalog/Pages 2 0 R>>\nendobj\n2 0 obj\n<</Type/Pages/Count 1/Kids[3 0 R]>>\nendobj\n'
+            '3 0 obj\n<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 300]>>\nendobj\n';
+        final datos = Uint8List.fromList('$cabeza%${'a' * (2 << 20)}\ntrailer\n<</Root 1 0 R>>\n%%EOF\n'.codeUnits);
+        final x = await DocumentoPdf.deDatos('x', datos);
+        expect(x.paginas, 1);
+        x.cerrar();
       }));
 }

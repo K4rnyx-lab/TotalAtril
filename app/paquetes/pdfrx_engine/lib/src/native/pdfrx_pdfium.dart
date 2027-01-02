@@ -167,7 +167,8 @@ class PdfrxEntryFunctionsImpl implements PdfrxEntryFunctions {
       passwordProvider: passwordProvider,
       firstAttemptByEmptyPassword: firstAttemptByEmptyPassword,
       useProgressiveLoading: useProgressiveLoading,
-      maxSizeToCacheOnMemory: maxSizeToCacheOnMemory,
+      // TotalAtril: ya están en memoria. Por trozos haría falta libpdfrx.so, que no carga en Android 5 y 6.
+      maxSizeToCacheOnMemory: maxSizeToCacheOnMemory ?? data.length,
       onDispose: onDispose,
     );
   }

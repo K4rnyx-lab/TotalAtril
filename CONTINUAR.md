@@ -7,11 +7,21 @@ Para empezar un chat nuevo: leer esto, `CLAUDE.md` y `herramientas/listas/prueba
 - Entregada la prueba 17 (0.15.0, código 17), compilada desde el commit `e7a3014`, con `herramientas/listas/prueba-17.json`:
   lista única con lo nuevo y todo lo que quedaba de la 16. Respondidos los bloques 1 a 7; faltan del 8 al 15 y las preguntas finales, que el
   usuario prueba con `prueba-17-resto.json` (Word enviado el 2/1/2027).
-- Corregido en la rama todo lo de esos bloques, salvo dos cosas: 7.7, el PDF que Adobe no abre (no se reproduce; pedido otra vez en el bloque 16 de
-  la lista nueva), y 7.9, explicarlo en la ayuda. También lo del 2/1/2027 por la tarde (P605, Drive, márgenes, barras…). El Kotlin pasa el compilador,
-  pero no se ha probado en aparatos ni hecho ninguna aplicación: el usuario pidió no compilar hasta tener bastantes cosas.
-- En la rama `claude/prueba-minima` ya está la primera parte de la 18 (0.16.0, código 18): el reproductor, con volumen de más del 100 %,
-  tono por semitonos y velocidad sin cambiar la afinación. No se entrega hasta tener las respuestas de la 17.
+- Corregido todo lo de esos bloques, salvo dos cosas: 7.7, el PDF que Adobe no abre (no se reproduce; pedido otra vez en el bloque 5 de la lista
+  nueva), y 7.9, explicarlo en la ayuda.
+- **Entregada la prueba 18** (0.16.0, código 18) el 2/1/2027, con la identificación de Google dentro y `herramientas/listas/prueba-18.json`: lista
+  única con lo nuevo, los arreglos de la 17 y lo que faltaba de ella. Nada de lo nuevo se había probado antes en aparatos. Faltan las respuestas.
+- Enviado también el Word de las afinaciones (`herramientas/listas/afinaciones.js`): el usuario lo devuelve corregido. Lo que ha pedido para esa
+  revisión está en `CLAUDE.md`, en «Instrumentos».
+- Comprobado con el Android 5.1.1 de Google emulado (32 bits): cargan el motor de sonido, PDFium, Flutter y libVLC; un MIDI se abre con los dos
+  bancos, más despacio con el de MuseScore.
+
+## Para compilar
+
+- Llave de firma (abajo) y `--dart-define-from-file` con GOOGLE_ID y GOOGLE_CLAVE, del `client_secret_….json` que mandó el usuario.
+- `compileSdk` es 36 porque lo pide libVLC. Si Maven Central responde 429 (demasiadas peticiones), vale la copia de Google,
+  `https://maven-central.storage-download.googleapis.com/maven2/`, con un script en `~/.gradle/init.d`. Si falla con «Already watching path»,
+  `org.gradle.vfs.watch=false` en `~/.gradle/gradle.properties`.
 
 ## Falta para la 18
 
