@@ -178,3 +178,8 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+
+# La misma versión de siempre, con un arreglo para que se compile también con Flutter 3.50.4. Ver su LEEME.md.
+dependency_overrides:
+  pdfrx_engine:
+    path: paquetes/pdfrx_engine

@@ -150,6 +150,8 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
   es el recuadro y la ayuda para conectar (misma red, Wi-Fi Direct, IP, complementos de Android). `Redes.kt` habla por la wifi aunque no
   tenga internet. `red.dart` es lo común con los escáneres. Probado con `ippeveprinter` de CUPS y una de mentira (`impresora_test.dart`);
   con impresoras de verdad, sin confirmar. Bluetooth y USB, solo con el complemento de la marca. NFC, sin hacer: la Brother no lo tiene.
+- `app/paquetes/pdfrx_engine`: la 0.1.13 con dos letras cambiadas para que se compile también con la 3.50.4 (ver su LEEME.md). No subir de
+  versión: las nuevas cierran la aplicación al llamar a PDFium desde otro hilo.
 - PDFium llamado directamente va siempre por `_enCola` (`notas_pdf.dart`): si pdfrx no ha abierto aún ningún documento, se cierra la aplicación.
 - **Cambiar nombres** (`renombrar.dart`): uno suelto o los de una colección, numerados. Cambia solo el nombre; `Ajustes.renombrado` e
   `Indice.renombrado` lo ponen al día en todo lo apuntado. Una lista nueva que guarde direcciones de archivos debe añadirse ahí.
