@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+import 'barra.dart';
 import 'abridor.dart' show motivo;
 import 'ajustes.dart';
 import 'aparatos.dart';
@@ -340,7 +341,7 @@ class OpcionesMetronomo extends StatelessWidget {
               height: 42,
               child: Row(children: [
                 Tooltip(message: 'Volumen', child: Icon(m.volumen == 0 ? Icons.volume_off : Icons.volume_up, size: 20)),
-                Expanded(child: Slider(value: m.volumen, onChanged: (v) => m.volumen = v)),
+                Expanded(child: Barra(nombre: 'Volumen', texto: (v) => '${(v * 100).round()} %', valor: m.volumen, paso: 0.05, alCambiar: (v) => m.volumen = v)),
                 TextButton.icon(
                   onPressed: () => dialogo<void>(context: context, builder: (_) => _Subir(m)),
                   icon: const Icon(Icons.trending_up, size: 20),
@@ -498,11 +499,14 @@ class TempoMetronomo extends StatelessWidget {
           height: 34,
           child: ListenableBuilder(
             listenable: metronomo,
-            builder: (context, _) => Slider(
-              value: metronomo.pulso.bpm.toDouble(),
+            builder: (context, _) => Barra(
+              nombre: 'Pulso',
+              texto: (v) => '${v.round()}',
+              valor: metronomo.pulso.bpm.toDouble(),
               min: Pulso.minimo.toDouble(),
               max: Pulso.maximo.toDouble(),
-              onChanged: (v) => metronomo.pulso = metronomo.pulso.con(bpm: v.round()),
+              paso: 1,
+              alCambiar: (v) => metronomo.pulso = metronomo.pulso.con(bpm: v.round()),
             ),
           ),
         ),

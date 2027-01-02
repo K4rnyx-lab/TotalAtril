@@ -364,7 +364,7 @@ enum RelojConcierto {
 }
 
 class OpcionesConcierto {
-  const OpcionesConcierto({this.lado = 0.3, this.salir = 900, this.arrastrar = true, this.ampliar = false, this.vibrar = false, this.ensenar = true, this.reloj = RelojConcierto.no});
+  const OpcionesConcierto({this.lado = 0.3, this.salir = 900, this.arrastrar = true, this.ampliar = false, this.mover = true, this.audio = false, this.vibrar = false, this.ensenar = true, this.reloj = RelojConcierto.no});
 
   /// El ancho de cada lado, de 0 a 1.
   final double lado;
@@ -377,6 +377,12 @@ class OpcionesConcierto {
 
   /// Con dos dedos.
   final bool ampliar;
+
+  /// La hoja se mueve con el dedo cuando no se ve entera.
+  final bool mover;
+
+  /// La barrita del audio que suena se puede usar y mover.
+  final bool audio;
   final bool vibrar;
 
   /// Al poner el bloqueo se ve un momento lo que hace cada parte.
@@ -387,11 +393,13 @@ class OpcionesConcierto {
 
   static const anchos = [(0.2, 'Estrechos'), (0.3, 'Normales'), (0.4, 'Anchos')], esperas = [(900, '1 segundo'), (2000, '2 segundos'), (3000, '3 segundos')];
 
-  OpcionesConcierto con({double? lado, int? salir, bool? arrastrar, bool? ampliar, bool? vibrar, bool? ensenar, RelojConcierto? reloj}) => OpcionesConcierto(
+  OpcionesConcierto con({double? lado, int? salir, bool? arrastrar, bool? ampliar, bool? mover, bool? audio, bool? vibrar, bool? ensenar, RelojConcierto? reloj}) => OpcionesConcierto(
       lado: lado ?? this.lado,
       salir: salir ?? this.salir,
       arrastrar: arrastrar ?? this.arrastrar,
       ampliar: ampliar ?? this.ampliar,
+      mover: mover ?? this.mover,
+      audio: audio ?? this.audio,
       vibrar: vibrar ?? this.vibrar,
       ensenar: ensenar ?? this.ensenar,
       reloj: reloj ?? this.reloj);
@@ -403,11 +411,13 @@ class OpcionesConcierto {
           salir: esperas.any((x) => x.$1 == j['salir']) ? j['salir'] as int : 900,
           arrastrar: j['arrastrar'] != false,
           ampliar: j['ampliar'] == true,
+          mover: j['mover'] != false,
+          audio: j['audio'] == true,
           vibrar: j['vibrar'] == true,
           ensenar: j['ensenar'] != false,
           reloj: RelojConcierto.values.asNameMap()[j['reloj']] ?? RelojConcierto.no);
   Map<String, Object?> get json => {
-        'lado': lado, 'salir': salir, 'arrastrar': arrastrar, 'ampliar': ampliar, 'vibrar': vibrar, 'ensenar': ensenar, 'reloj': reloj.name, //
+        'lado': lado, 'salir': salir, 'arrastrar': arrastrar, 'ampliar': ampliar, 'mover': mover, 'audio': audio, 'vibrar': vibrar, 'ensenar': ensenar, 'reloj': reloj.name, //
       };
 }
 
@@ -605,15 +615,18 @@ Future<void> configurarZonas(BuildContext context, Ajustes ajustes) {
                         ], [
                           for (final (n, d, si, f) in [
                             ('Pasar la hoja también arrastrando', 'Si no, solo con los toques y el pedal.', op.arrastrar, (bool v) => op.con(arrastrar: v)),
+                            ('Mover la hoja con el dedo', 'Cuando no se ve entera. Si no, se queda quieta.', op.mover, (bool v) => op.con(mover: v)),
                             ('Ampliar con dos dedos', 'Si no, la hoja se queda siempre ajustada.', op.ampliar, (bool v) => op.con(ampliar: v)),
+                            ('Usar la barrita del audio', 'Sus botones, y moverla por la pantalla.', op.audio, (bool v) => op.con(audio: v)),
                             ('Vibrar al tocar', 'Para saber que ha hecho caso.', op.vibrar, (bool v) => op.con(vibrar: v)),
                             ('Recordar las partes al empezar', 'Se ven un momento encima de la hoja.', op.ensenar, (bool v) => op.con(ensenar: v)),
                           ])
                             SwitchListTile(
                                 dense: true,
+                                visualDensity: bajo ? const VisualDensity(vertical: -4) : null,
                                 contentPadding: EdgeInsets.zero,
                                 title: Text(n, style: t.bodyLarge),
-                                subtitle: Text(d),
+                                subtitle: bajo && (n.startsWith('Ampliar') || n.startsWith('Vibrar') || n.startsWith('Recordar')) ? null : Text(d),
                                 value: si,
                                 onChanged: (v) => cambia(f(v))),
                         ]),

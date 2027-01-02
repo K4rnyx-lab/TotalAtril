@@ -87,6 +87,9 @@ enum Caras {
   bool porElCorto(Size hoja) => this == corto || this == automatica && hoja.width > hoja.height;
 }
 
+/// En milímetros.
+typedef Margenes4 = ({int izquierda, int arriba, int derecha, int abajo});
+
 /// Cómo se imprime. Es lo último que se eligió, sea cual sea la partitura.
 class Impresion {
   const Impresion({
@@ -101,6 +104,7 @@ class Impresion {
     this.notas = true,
     this.aPdf = false,
     this.numerar = Numerar.no,
+    this.margenes = sinMargenes,
   });
   final TipoPapel papel, papelPdf;
   final Tamano tamano;
@@ -111,11 +115,19 @@ class Impresion {
   final bool color, notas, aPdf;
   final Numerar numerar;
 
+  /// Lo que se deja en blanco, en milímetros.
+  final Margenes4 margenes;
+  static const sinMargenes = (izquierda: 0, arriba: 0, derecha: 0, abajo: 0), mayorMargen = 50;
+
+  /// A su tamaño real, o con el papel de la partitura, no hay nada que apartar.
+  bool get admiteMargenes =>
+      !(elPapel == TipoPapel.original && porCara == PorCara.una) && (porCara != PorCara.una || tamano != Tamano.real && tamano != Tamano.medida);
+
   static const menor = 25, mayor = 400;
 
   TipoPapel get elPapel => aPdf ? papelPdf : papel;
 
-  Impresion con({TipoPapel? papel, Tamano? tamano, int? ciento, Sentido? sentido, PorCara? porCara, Caras? caras, bool? color, bool? notas, bool? aPdf, Numerar? numerar}) {
+  Impresion con({TipoPapel? papel, Tamano? tamano, int? ciento, Sentido? sentido, PorCara? porCara, Caras? caras, bool? color, bool? notas, bool? aPdf, Numerar? numerar, Margenes4? margenes}) {
     final pdf = aPdf ?? this.aPdf;
     return Impresion(
       papel: pdf ? this.papel : papel ?? this.papel,
@@ -129,6 +141,7 @@ class Impresion {
       notas: notas ?? this.notas,
       aPdf: pdf,
       numerar: numerar ?? this.numerar,
+      margenes: margenes ?? this.margenes,
     );
   }
 
@@ -148,6 +161,10 @@ class Impresion {
       notas: j['notas'] != false,
       aPdf: j['aPdf'] == true,
       numerar: de(Numerar.values, 'numerar', Numerar.no),
+      margenes: switch (j['margenes']) {
+        [final int a, final int b, final int c, final int d] when [a, b, c, d].every((x) => x >= 0 && x <= mayorMargen) => (izquierda: a, arriba: b, derecha: c, abajo: d),
+        _ => sinMargenes,
+      },
     );
   }
 
@@ -163,6 +180,7 @@ class Impresion {
         'notas': notas,
         'aPdf': aPdf,
         'numerar': numerar.name,
+        'margenes': [margenes.izquierda, margenes.arriba, margenes.derecha, margenes.abajo],
       };
 }
 
@@ -284,7 +302,7 @@ List<Cara> _repartir(List<Size> tamanos, List<int> paginas, Impresion o, bool fo
   }
 
   Puesta poner(int p, Rect dentro, [Rect? entera]) {
-    final en = o.tamano == Tamano.rellenar ? entera ?? Offset.zero & hoja : dentro;
+    final en = conMargenes(o.tamano == Tamano.rellenar ? entera ?? Offset.zero & hoja : dentro, entera ?? Offset.zero & hoja, o);
     final s = tamanos[p];
     // Solo si no se ha pedido un sentido: entonces manda lo pedido.
     final girar = !doble && o.sentido == Sentido.auto && s.width != s.height && tumbada(s) != tumbada(en.size);
@@ -333,6 +351,22 @@ List<Cara> _repartir(List<Size> tamanos, List<int> paginas, Impresion o, bool fo
   int? la(int i) => i < paginas.length ? paginas[i] : null;
   return [
     for (var h = 0; h < n ~/ 4; h++) ...[cara(la(n - 1 - 2 * h), la(2 * h)), cara(la(2 * h + 1), la(n - 2 - 2 * h))],
+  ];
+}
+
+/// [dentro], sin llegar a los márgenes de [hoja], que es la hoja o la mitad en la que va.
+Rect conMargenes(Rect dentro, Rect hoja, Impresion o) {
+  if (!o.admiteMargenes) return dentro;
+  const mm = 72 / 25.4;
+  final m = o.margenes;
+  return dentro.intersect(Rect.fromLTRB(hoja.left + m.izquierda * mm, hoja.top + m.arriba * mm, hoja.right - m.derecha * mm, hoja.bottom - m.abajo * mm));
+}
+
+/// Los recuadros que dejan los márgenes en [hoja], para enseñarlos. Ninguno si no se han puesto.
+List<Rect> recuadros(Size hoja, Impresion o) {
+  if (!o.admiteMargenes || o.margenes == Impresion.sinMargenes) return const [];
+  return [
+    for (final r in o.porCara == PorCara.una ? [Offset.zero & hoja] : [_mitad(hoja, true), _mitad(hoja, false)]) conMargenes(r, r, o),
   ];
 }
 

@@ -840,7 +840,7 @@ class PastillaOir extends StatefulWidget {
 
 class _PastillaOirState extends State<PastillaOir> {
   Offset? _p;
-  static const _alto = 46.0;
+  static const _fila = 46.0;
 
   /// Se cierra la aplicación entera, o vuelve a empezar tras recuperar una copia.
   @override
@@ -854,22 +854,32 @@ class _PastillaOirState extends State<PastillaOir> {
   Widget build(BuildContext context) {
     final a = widget.abridor, o = a.oidor;
     return ListenableBuilder(
-      listenable: Listenable.merge([o, a.concierto]),
+      listenable: Listenable.merge([o, a.concierto, a.ajustes]),
       builder: (context, _) {
         final e = o.elemento;
         if (e == null || o.seMira) return const SizedBox.shrink();
-        final m = MediaQuery.of(context), z = m.size, ancho = math.min(300.0, z.width - 8);
-        final p = _p ?? Offset((z.width - ancho) / 2, z.height - m.padding.bottom - 84 - _alto);
-        final sitio = Offset(p.dx.clamp(4, math.max(4, z.width - ancho - 4)), p.dy.clamp(m.padding.top + 4, math.max(m.padding.top + 4, z.height - _alto - 4)));
-        Widget boton(IconData i, String x, VoidCallback f) => Semantics(
-            button: true, label: x, child: InkResponse(onTap: f, radius: 22, child: SizedBox(width: 40, height: _alto, child: Icon(i, color: Colors.white, size: 25))));
+        final m = MediaQuery.of(context), z = m.size, ancho = math.min(340.0, z.width - 8), entera = a.ajustes.oirEntera, alto = entera ? _fila * 2 : _fila;
+        final k = o.como;
+        void como(ComoTocar n) {
+          o.cambiar(n);
+          if (o.id case final id?) a.ajustes.ponerComoTocar(id, o.como);
+        }
+
+        final p = _p ?? Offset((z.width - ancho) / 2, z.height - m.padding.bottom - 84 - alto);
+        final sitio = Offset(p.dx.clamp(4, math.max(4, z.width - ancho - 4)), p.dy.clamp(m.padding.top + 4, math.max(m.padding.top + 4, z.height - alto - 4)));
+        Widget boton(IconData i, String x, VoidCallback? f, {double w = 40, bool si = false}) => Semantics(
+            button: true,
+            enabled: f != null,
+            label: x,
+            child: InkResponse(
+                onTap: f, radius: 22, child: SizedBox(width: w, height: _fila, child: Icon(i, color: si ? const Color(0xffffb300) : Colors.white.withValues(alpha: f == null ? 0.35 : 1), size: 25))));
         return Stack(children: [
           Positioned(
             left: sitio.dx,
             top: sitio.dy,
-            // Con el bloqueo de concierto, ningún toque hace nada.
+            // Con el bloqueo de concierto, ningún toque hace nada, salvo que se elija lo contrario.
             child: IgnorePointer(
-              ignoring: a.concierto.value,
+              ignoring: a.concierto.value && !a.ajustes.concierto.audio,
               child: GestureDetector(
                 onPanUpdate: (d) => setState(() => _p = sitio + d.delta),
                 child: Material(
@@ -879,7 +889,7 @@ class _PastillaOirState extends State<PastillaOir> {
                   clipBehavior: Clip.antiAlias,
                   child: SizedBox(
                     width: ancho,
-                    height: _alto,
+                    height: alto,
                     child: Stack(children: [
                       // Por dónde va, en una raya al pie.
                       Positioned(
@@ -888,10 +898,11 @@ class _PastillaOirState extends State<PastillaOir> {
                           width: ancho * (o.dura > Duration.zero ? (o.va.inMilliseconds / o.dura.inMilliseconds).clamp(0.0, 1.0) : 0),
                           height: 3,
                           child: const ColoredBox(color: Color(0xffffb300))),
-                      Row(children: [
+                      Column(children: [SizedBox(height: _fila, child: Row(children: [
                         const SizedBox(width: 4),
+                        if (!entera) boton(Icons.skip_previous, 'Anterior', () => a.oirVecino(-1), w: 36),
                         boton(o.suena ? Icons.pause : Icons.play_arrow, o.suena ? 'Pausa' : 'Seguir escuchando', () => unawaited(o.pausa(o.suena))),
-                        boton(Icons.replay_10, '10 segundos atrás', () => unawaited(o.ir(o.va - const Duration(seconds: 10)))),
+                        if (!entera) boton(Icons.skip_next, 'Siguiente', a.vecino(1) == null ? null : () => a.oirVecino(1), w: 36) else const SizedBox(width: 4),
                         Expanded(
                           child: Semantics(
                             button: true,
@@ -909,8 +920,53 @@ class _PastillaOirState extends State<PastillaOir> {
                             ),
                           ),
                         ),
-                        boton(Icons.close, 'Dejar de escuchar', () => unawaited(callarOidor(a))),
+                        boton(entera ? Icons.expand_less : Icons.expand_more, entera ? 'Menos mandos' : 'Más mandos', () => a.ajustes.oirEntera = !entera, w: 38),
+                        boton(Icons.close, 'Dejar de escuchar', () => unawaited(callarOidor(a)), w: 38),
                         const SizedBox(width: 6),
+                      ])),
+                      if (entera)
+                        SizedBox(
+                          height: _fila,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                              boton(Icons.skip_previous, 'Anterior', () => a.oirVecino(-1), w: 38),
+                              boton(Icons.replay_10, '10 segundos atrás', () => unawaited(o.ir(o.va - const Duration(seconds: 10))), w: 38),
+                              boton(Icons.forward_10, '10 segundos adelante', () => unawaited(o.ir(o.va + const Duration(seconds: 10))), w: 38),
+                              boton(Icons.skip_next, 'Siguiente', a.vecino(1) == null ? null : () => a.oirVecino(1), w: 38),
+                              boton(
+                                  Icons.repeat,
+                                  k.b != null
+                                      ? 'Quitar el trozo que se repite'
+                                      : k.a != null
+                                          ? 'Marcar el final del trozo'
+                                          : 'Repetir un trozo: marcar el principio', () {
+                                o.marcar();
+                                como(o.como);
+                              }, w: 38, si: k.a != null),
+                              const SizedBox(width: 4),
+                              boton(Icons.remove, 'Más lento', k.velocidad <= 0.25 ? null : () => como(k.con(velocidad: ((k.velocidad * 100).round() - 5) / 100)), w: 34),
+                              Semantics(
+                                button: true,
+                                label: 'Velocidad normal',
+                                child: InkResponse(
+                                  onTap: k.velocidad == 1 ? null : () => como(k.con(velocidad: 1)),
+                                  child: SizedBox(
+                                    width: 50,
+                                    height: _fila,
+                                    child: Center(
+                                      child: Text('${(k.velocidad * 100).round()} %',
+                                          maxLines: 1,
+                                          textScaler: TextScaler.noScaling,
+                                          style: TextStyle(color: k.velocidad == 1 ? Colors.white : const Color(0xffffb300), fontSize: 14, fontWeight: FontWeight.w700)),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              boton(Icons.add, 'Más rápido', k.velocidad >= 2 ? null : () => como(k.con(velocidad: ((k.velocidad * 100).round() + 5) / 100)), w: 34),
+                            ]),
+                          ),
+                        ),
                       ]),
                     ]),
                   ),

@@ -383,9 +383,15 @@ void main() {
     await t.pump();
     await t.tap(find.text('Marco'));
     await t.pump();
-    await t.tap(find.byTooltip('Marco grueso'));
+    await t.tap(find.byTooltip('Marco: óvalo'));
     await t.pump();
-    expect((v.utiles.marco, v.utiles.grosorMarco), (true, 2.4));
+    final mas = find.descendant(of: find.byKey(const ValueKey('marco')), matching: find.byIcon(Icons.add)), antes = v.utiles.grosorMarco;
+    for (var i = 0; i < 4; i++) {
+      await t.tap(mas);
+      await t.pump();
+    }
+    expect((v.utiles.marco, v.utiles.marcoOval), (true, true));
+    expect(v.utiles.grosorMarco, closeTo(antes + 0.8, 0.001));
     await foto(t, 'h-texto-panel');
     await t.tapAt(const Offset(100, 1150));
     await t.pump();

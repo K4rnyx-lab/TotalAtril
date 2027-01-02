@@ -391,7 +391,7 @@ class _Pdfium {
         }
         if (_tinta(nota, puntos, q.length) < 0) _bien(0, 'trazo');
       }
-      if (marco.isNotEmpty) _recuadro(nota, marco, t.marco!.$1.toARGB32(), t.marco!.$2 * ux.distance);
+      if (marco.isNotEmpty) _marcar(nota, t.lineaMarco!.pasar(aPdf), t.marco!.$1.toARGB32(), t.marco!.$2 * ux.distance);
       if (t.texto != null) {
         for (final (s, f, x, y) in texto) {
           final o = _objetoTexto(doc, letras[f]!, t.grosor);
@@ -476,10 +476,10 @@ class _Pdfium {
     _bien(_anadir(nota, c), 'marcador');
   }
 
-  void _recuadro(_P nota, List<Offset> q, int c, double gordo) {
-    final o = _camino(q.first.dx, q.first.dy);
-    for (final p in q.skip(1)) {
-      _linea(o, p.dx, p.dy);
+  void _marcar(_P nota, Camino m, int c, double gordo) {
+    final o = _camino(m.inicio.dx, m.inicio.dy);
+    for (final x in m.tramos) {
+      x.length == 1 ? _linea(o, x[0].dx, x[0].dy) : _curva(o, x[0].dx, x[0].dy, x[1].dx, x[1].dy, x[2].dx, x[2].dy);
     }
     _juntar(o);
     _modo(o, 0, 1);

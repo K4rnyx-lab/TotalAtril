@@ -30,6 +30,23 @@ class Falsos extends Archivos {
   List<Elemento>? elegidos;
   final faltan = <String>{}, soltados = <String>[];
   final encendida = <bool>[];
+  List<Elemento> llegan = [];
+  void Function()? avisa;
+  int drives = 0;
+
+  @override
+  Future<List<Elemento>> recibidos() async {
+    final l = llegan;
+    llegan = [];
+    return l;
+  }
+
+  @override
+  set alLlegar(void Function()? f) => avisa = f;
+  @override
+  Future<bool> tieneDrive() async => true;
+  @override
+  Future<bool> abrirDrive() async => ++drives > 0;
 
   @override
   bool get tieneUnidades => true;
@@ -296,6 +313,52 @@ void main() {
     await t.tap(find.text('Quitar'));
     await esperar(t);
     expect(find.text('Tarjeta o USB › Partituras'), findsOneWidget);
+  });
+
+  for (final (n, z) in const [('movil', Size(360, 780)), ('tumbado', Size(780, 360)), ('tableta', Size(1280, 752))]) {
+    testWidgets('Drive: se explica cómo llegar a Ordenadores: $n', (t) async {
+      enNegrita(t);
+      final f = Falsos();
+      await poner(t, f, Ajustes(), z);
+      if (find.byTooltip('Tus sitios').evaluate().isNotEmpty) await t.tap(find.byTooltip('Tus sitios'));
+      await t.pumpAndSettle();
+      final fila = find.text('Abrir de Google Drive…');
+      if (fila.hitTestable().evaluate().isEmpty) await t.drag(find.textContaining('Tus carpetas'), const Offset(0, -500));
+      await t.pumpAndSettle();
+      await foto(t, 'drive-fila-$n');
+      await t.tap(fila);
+      await t.pumpAndSettle();
+      expect(malCortados(t), isEmpty);
+      await foto(t, 'drive-$n');
+      await t.tap(find.text('Ir a Drive'));
+      await t.pumpAndSettle();
+      expect(f.drives, 1);
+    });
+  }
+
+  testWidgets('lo que llega de otra aplicación se abre, al arrancar y después', skip: lib == null, (t) async {
+    const id = 'content://es.k4rnyx.totalatril.recibidas/Vals.pdf';
+    expect((esNube(id), lugarDe(id)), (false, 'Recibidas de otras aplicaciones'));
+    final f = Falsos()..llegan = const [Elemento(id, 'Vals.pdf')], a = Ajustes();
+    final de = Abridor(f, a, Directory('${Directory.systemTemp.path}/atril-pruebas-nada-$pid'));
+    t.view.physicalSize = const Size(800, 1232);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(TotalAtril(abridor: de));
+    de.recibirSiempre();
+    await hastaVer(t, find.byTooltip('Anotar'));
+    expect([a.recientes.single.ids.single, a.ubicaciones], [id, isEmpty]);
+    // Con una ya abierta.
+    f.llegan = const [Elemento('content://es.k4rnyx.totalatril.recibidas/Jota.docx', 'Jota.xls')];
+    f.avisa!();
+    await esperar(t);
+    expect(find.textContaining('No se puede abrir «Jota.xls»'), findsOneWidget);
+    await esperar(t);
+    f.llegan = const [Elemento('content://es.k4rnyx.totalatril.recibidas/Jota.pdf', 'Jota.pdf')];
+    f.avisa!();
+    await esperar(t);
+    await hastaVer(t, find.byTooltip('Anotar'));
+    expect(a.recientes.first.nombre, 'Jota.pdf');
   });
 
   testWidgets('Seguir tocando: apagado sin recientes y, si no, la última en su página', skip: lib == null, (t) async {

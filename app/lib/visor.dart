@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+import 'barra.dart';
 import 'analisis.dart';
 import 'area.dart';
 import 'documento.dart';
@@ -242,6 +243,8 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
   ValueNotifier<bool> get _concierto => widget.concierto ?? _conciertoSuelto;
   bool get enConcierto => _concierto.value;
   Timer? _sostenido;
+  /// Con el bloqueo de concierto, la hoja no se mueve con el dedo si así se ha elegido.
+  bool get _quieta => enConcierto && !_opConcierto.mover;
   OpcionesConcierto get _opConcierto => widget.ajustes?.concierto ?? const OpcionesConcierto();
 
   /// Donde se mantiene el dedo para quitar el bloqueo: entre los dos lados.
@@ -1285,7 +1288,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       _borrar(e.localPosition);
     } else if (herramienta == Herramienta.sellos) {
       final u = utiles, r = sellos[u.sello]!.en(_enHoja(e.localPosition), u.tamanoSello * _unidad);
-      trazoVivo = Trazo(pagina: pagina, color: u.colorSello, grosor: u.tamanoSello * _unidad, forma: Forma.sello, sello: u.sello, marco: _marcoNuevo)
+      trazoVivo = Trazo(pagina: pagina, color: u.colorSello, grosor: u.tamanoSello * _unidad, forma: Forma.sello, sello: u.sello, marco: _marcoNuevo, marcoOval: u.marcoOval)
         ..anadir(r.topLeft, 0.5)
         ..anadir(r.bottomRight, 0.5);
       _vivo.value++;
@@ -1301,6 +1304,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
         forma: figura ? u.forma : null,
         relleno: figura && u.forma.cerrada ? Utiles.conRelleno(u.figura, u.relleno) : null,
         marco: figura ? _marcoNuevo : null,
+        marcoOval: figura && u.marcoOval,
       )..anadir(p, _presion(e));
       _aDosPuntos = figura || marca && u.recto;
       if (_aDosPuntos) t.anadir(p, 0.5);
@@ -1396,17 +1400,18 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       final antes = (c.pos - otro).distance, ahora = (e.localPosition - otro).distance;
       final medio0 = (c.pos + otro) / 2, medio1 = (e.localPosition + otro) / 2;
       c.pos = e.localPosition;
-      _mover(medio1 - medio0);
+      if (!_quieta) _mover(medio1 - medio0);
       if (antes > 10 && ahora > 10) _zoom(ahora / antes, medio1);
       return;
     }
     final d = e.localPosition - c.pos;
     c.pos = e.localPosition;
     if (_contactos.length != 1) return;
-    if (lienzo.zoom.z > 1.01 && !_aTodoAncho) return _mover(d);
+    if (lienzo.zoom.z > 1.01 && !_aTodoAncho) return _quieta ? null : _mover(d);
     final v = e.localPosition - c.inicio;
     final va = _recorrido(v);
     if (_aLoLargo && !_siguiendo && (_haciaArriba || va == 0)) {
+      if (_quieta) return;
       _mover(Offset(0, d.dy));
       if (!_haciaArriba || lienzo.zoom.d != _alApoyar) return;
     }
@@ -1487,7 +1492,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
     }
     if (d.distance < 18 && rapido) {
       _tocar(e.localPosition);
-    } else if ((!enConcierto || _opConcierto.arrastrar) && (lienzo.zoom.z <= 1.01 || _aTodoAncho) && _recorrido(d).abs() > 60 && (!_aLoLargo || !_haciaArriba || lienzo.zoom.d == _alApoyar)) {
+    } else if ((!enConcierto || _opConcierto.arrastrar) && !(_quieta && _aLoLargo && _haciaArriba) && (lienzo.zoom.z <= 1.01 || _aTodoAncho) && _recorrido(d).abs() > 60 && (!_aLoLargo || !_haciaArriba || lienzo.zoom.d == _alApoyar)) {
       final s = _recorrido(d) < 0 ? 1 : -1;
       if (s < 0 && _aLoLargo && _haciaArriba && _paso(-1) != null) _alFinal = true;
       _pasarPagina(s);
@@ -1886,6 +1891,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       cursiva: u.cursiva,
       ancho: math.min(240 * m, o.right - x),
       marco: _marcoNuevo,
+      marcoOval: utiles.marcoOval,
     )..anadir(Offset(x, p.dy - u.tamano * m * interlineado / 2), 0.5);
     _abrirTexto(_Edicion(null, t));
   }
@@ -3046,12 +3052,14 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
       },
       colorMarco: (x ?? grupo.where((t) => t.marco != null).firstOrNull)?.marco?.$1 ?? u.colorMarco,
       grosorMarco: switch ((x ?? grupo.where((t) => t.marco != null).firstOrNull)?.marco) { final m? => m.$2 / cuanto, _ => u.grosorMarco },
-      alMarco: (si, c, g) => poner(
+      marcoOval: (x ?? grupo.where((t) => t.marco != null).firstOrNull)?.marcoOval ?? u.marcoOval,
+      alMarco: (si, c, g, oval) => poner(
           () => u
             ..marco = si
+            ..marcoOval = oval
             ..colorMarco = c
             ..grosorMarco = g,
-          (t) => !t.admiteMarco ? t : t.copia(marco: (c, g * cuanto), sinMarco: !si)),
+          (t) => !t.admiteMarco ? t : t.copia(marco: (c, g * cuanto), marcoOval: oval, sinMarco: !si)),
       alSalto: tipo == TipoPanel.sello && x == null ? _crearSalto : null,
       forma: tipo == TipoPanel.figura && x?.destino == null ? x?.forma ?? u.forma : null,
       alForma: (f) => poner(
@@ -3453,9 +3461,7 @@ class VisorState extends State<Visor> with TickerProviderStateMixin {
             Text('Estirar ${enMitades ? 'las mitades' : 'la hoja'} para llenar: ${si ? '${(v * 100).round()} %' : 'no'}'),
             SizedBox(
               height: 36,
-              child: Slider(
-                  value: v,
-                  onChanged: si ? (v) => _estirarA((v * 100).round() / 100) : null),
+              child: Barra(nombre: 'Estirar', texto: (v) => '${(v * 100).round()} %', valor: v, paso: 0.01, alCambiar: si ? _estirarA : null),
             ),
             Row(children: [
               Expanded(

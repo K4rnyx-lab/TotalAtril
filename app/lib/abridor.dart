@@ -86,14 +86,29 @@ class Abridor {
   /// Suena un audio de la carpeta, como se dejó la última vez.
   Future<void> oir(Elemento e) async => oidor.tocar(e.id, await archivos.preparar(e.id), como: ajustes.comoTocar(e.id), elemento: e);
 
+  /// El anterior o el siguiente de la lista que suena. null si no hay más.
+  Elemento? vecino(int s) {
+    final l = oidor.lista, i = l.indexWhere((x) => x.id == oidor.id), j = i + s;
+    return i >= 0 && j >= 0 && j < l.length ? l[j] : null;
+  }
+
+  /// Como en todos: si ya ha empezado, «anterior» vuelve primero al principio.
+  void oirVecino(int s) {
+    final e = vecino(s);
+    if (s < 0 && (e == null || oidor.va > const Duration(seconds: 3))) return unawaited(oidor.ir(Duration.zero));
+    if (e != null) _oirSinPantalla(e);
+  }
+
+  void _oirSinPantalla(Elemento e) => unawaited(oir(e).catchError((Object x) async {
+        await oidor.callar();
+        if (navegador.currentState case final n?) avisar(n, 'No se puede escuchar «${e.nombre}»', x);
+      }));
+
   bool _alAcabarDeOir() {
     final ya = oidor.elemento, l = oidor.lista;
     if (ya == null || ajustes.alFinal == AlFinal.parar) return false;
     final e = ajustes.alFinal == AlFinal.uno || l.isEmpty ? ya : l[(l.indexWhere((x) => x.id == ya.id) + 1) % l.length];
-    unawaited(oir(e).catchError((Object x) async {
-      await oidor.callar();
-      if (navegador.currentState case final n?) avisar(n, 'No se puede escuchar «${e.nombre}»', x);
-    }));
+    _oirSinPantalla(e);
     return true;
   }
 
@@ -243,6 +258,27 @@ class Abridor {
       await abrir(nav, Reciente([for (final e in l) e.id], nombre), cambiar: cambiar);
     } catch (e) {
       _aviso(nav, 'No se ha podido elegir la partitura', e);
+    }
+  }
+
+  /// Lo que se manda aquí desde Drive, WhatsApp, el correo…, también si la aplicación ya estaba abierta.
+  void recibirSiempre() {
+    archivos.alLlegar = () => unawaited(recibir());
+    WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(recibir()));
+  }
+
+  Future<void> recibir() async {
+    final nav = navegador.currentState;
+    if (nav == null) return;
+    try {
+      final l = await archivos.recibidos();
+      if (l.isEmpty || !nav.mounted) return;
+      final si = [for (final e in l) if (esPartitura(e.nombre)) e];
+      if (si.isEmpty) return avisar(nav, 'No se puede abrir «${l.first.nombre}»', 'Aquí se abren PDF, fotos, Word, texto y ChordPro.');
+      si.sort((a, b) => compararNombres(a.nombre, b.nombre));
+      await abrir(nav, Reciente([for (final e in si) e.id], si.length == 1 ? si.first.nombre : '${si.first.nombre} y ${si.length - 1} más'));
+    } catch (e) {
+      _aviso(nav, 'No se ha podido abrir lo que ha llegado', e);
     }
   }
 
@@ -592,7 +628,7 @@ class Abridor {
       if (s == null) return;
       final (queda, fuera) = ajustes.anotar(r);
       final lugar = lugarDe(r.ids.first);
-      final sobran = lugar.isEmpty
+      final sobran = lugar.isEmpty || lugar.startsWith('Recibidas')
           ? const <Ubicacion>[]
           : ajustes.anotarUbicacion(r.ids.first.startsWith('content:')
               ? Ubicacion(r.ids.first, lugar, carpeta: false)

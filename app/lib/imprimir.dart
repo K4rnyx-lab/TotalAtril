@@ -7,8 +7,10 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'barra.dart';
 import 'abridor.dart';
 import 'ajustes.dart';
 import 'archivos.dart';
@@ -383,6 +385,67 @@ class PantallaImprimirState extends State<PantallaImprimir> {
     if (n != null) _poner(_o.con(tamano: t, ciento: n));
   }
 
+  static int? _iguales(Margenes4 m) => m.izquierda == m.arriba && m.arriba == m.derecha && m.derecha == m.abajo ? m.arriba : null;
+  static String _dicho(Margenes4 m) => switch (_iguales(m)) { 0 => 'Sin margen', final n? => '$n mm', _ => '${m.arriba} · ${m.derecha} · ${m.abajo} · ${m.izquierda} mm' };
+
+  Future<void> _elegirMargenes(int n) async {
+    if (n >= 0) return _poner(_o.con(margenes: (izquierda: n, arriba: n, derecha: n, abajo: n)));
+    final antes = _o, caras = _caras(_doc!), cual = _cara.clamp(0, caras.length - 1);
+    final si = await dialogo<bool>(
+      context: context,
+      builder: (d) => StatefulBuilder(builder: (d, pon) {
+        final m = _o.margenes, caras = _caras(_doc!), cara = caras[cual.clamp(0, caras.length - 1)];
+        void a(Margenes4 x) {
+          _poner(_o.con(margenes: x));
+          pon(() {});
+        }
+
+        final previa = _Previa(cara, _foto, _conNotas, gris: !_o.color, borde: _o.aPdf ? 0 : bordeImpresora, margenes: recuadros(cara.hoja, _o), grande: false);
+        final barras = Column(mainAxisSize: MainAxisSize.min, children: [
+          for (final (t, v, f) in [
+            ('Todos', _iguales(m), (int x) => (izquierda: x, arriba: x, derecha: x, abajo: x)),
+            ('Arriba', m.arriba, (int x) => (izquierda: m.izquierda, arriba: x, derecha: m.derecha, abajo: m.abajo)),
+            ('Abajo', m.abajo, (int x) => (izquierda: m.izquierda, arriba: m.arriba, derecha: m.derecha, abajo: x)),
+            ('Izquierda', m.izquierda, (int x) => (izquierda: x, arriba: m.arriba, derecha: m.derecha, abajo: m.abajo)),
+            ('Derecha', m.derecha, (int x) => (izquierda: m.izquierda, arriba: m.arriba, derecha: x, abajo: m.abajo)),
+          ])
+            Row(children: [
+              SizedBox(width: 66, child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(t))),
+              Expanded(
+                child: Barra(
+                  nombre: t,
+                  texto: (x) => '${x.round()} mm',
+                  valor: (v ?? [m.arriba, m.abajo, m.izquierda, m.derecha].reduce(math.min)).toDouble(),
+                  max: Impresion.mayorMargen.toDouble(),
+                  paso: 1,
+                  alCambiar: (x) => a(f(x.round())),
+                ),
+              ),
+              SizedBox(width: 46, child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: Text(v == null ? '–' : '$v mm'))),
+            ]),
+        ]);
+        final z = MediaQuery.sizeOf(d), baja = z.height < 480;
+        return AlertDialog(
+          title: const Text('Márgenes'),
+          titlePadding: EdgeInsets.fromLTRB(20, baja ? 8 : 20, 20, 0),
+          contentPadding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+          insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          content: SizedBox(
+            width: baja ? 640 : 440,
+            child: baja
+                ? Row(children: [SizedBox(width: 150, height: 190, child: previa), const SizedBox(width: 12), Expanded(child: barras)])
+                : Column(mainAxisSize: MainAxisSize.min, children: [SizedBox(height: (z.height - 400).clamp(130, 420), child: previa), const SizedBox(height: 12), barras]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancelar')),
+            FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Aceptar')),
+          ],
+        );
+      }),
+    );
+    if (si != true && mounted) _poner(_o.con(margenes: antes.margenes));
+  }
+
   // ---- La pantalla ----------------------------------------------------------
 
   Widget _campo<T>(String titulo, String valor, List<(T, String, String)> l, T actual, ValueChanged<T>? alElegir) =>
@@ -467,12 +530,13 @@ class PantallaImprimirState extends State<PantallaImprimir> {
         _campo('Mis anotaciones', !_que.hayNotas ? 'No hay' : o.notas ? 'Con ellas' : 'Sin ellas',
             const [(true, 'Con mis anotaciones', ''), (false, 'Solo la partitura', '')], o.notas, _que.hayNotas ? (bool x) => _poner(_o.con(notas: x)) : null),
       ),
-      Padding(
-        padding: const EdgeInsets.only(top: 6),
-        child: Row(children: [
-          _campo('Número en cada página', o.numerar.nombre, [for (final x in Numerar.values) (x, x.nombre, x.ayuda)], o.numerar,
-              (x) => _poner(_o.con(numerar: x))),
-        ]),
+      fila(
+        _campo<int>('Márgenes', !o.admiteMargenes ? 'No hacen falta' : _dicho(o.margenes), [
+          for (final n in const [0, 5, 10, 15, 20]) (n, n == 0 ? 'Sin margen' : '$n mm por cada lado', n == 0 && !o.aPdf ? 'La impresora deja unos milímetros.' : ''),
+          (-1, 'Elegir cada lado…', ''),
+        ], _iguales(o.margenes) ?? -1, o.admiteMargenes ? _elegirMargenes : null),
+        _campo('Número en cada página', o.numerar.nombre, [for (final x in Numerar.values) (x, x.nombre, x.ayuda)], o.numerar,
+            (x) => _poner(_o.con(numerar: x))),
       ),
       const SizedBox(height: 8),
       Row(children: [
@@ -541,7 +605,7 @@ class PantallaImprimirState extends State<PantallaImprimir> {
             alAmpliar: (si) => si == _ampliada ? null : setState(() => _ampliada = si),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
-              child: _Previa(caras[n], _foto, _conNotas, gris: !_o.color, borde: _o.aPdf ? 0 : bordeImpresora, grande: _ampliada && n == _cara),
+              child: _Previa(caras[n], _foto, _conNotas, gris: !_o.color, borde: _o.aPdf ? 0 : bordeImpresora, margenes: recuadros(caras[n].hoja, _o), grande: _ampliada && n == _cara),
             ),
           ),
         ),
@@ -606,11 +670,14 @@ class PantallaImprimirState extends State<PantallaImprimir> {
 
 /// Una cara como va a salir. La raya de puntos es hasta donde llega la impresora.
 class _Previa extends StatelessWidget {
-  const _Previa(this.cara, this.foto, this.notas, {required this.gris, required this.borde, required this.grande});
+  const _Previa(this.cara, this.foto, this.notas, {required this.gris, required this.borde, required this.margenes, required this.grande});
   final Cara cara;
   final Future<ui.Image> Function(int pagina, {bool grande}) foto;
   final bool notas, gris, grande;
   final double borde;
+
+  /// Lo que dejan dentro los márgenes elegidos.
+  final List<Rect> margenes;
 
   static const _gris = ColorFilter.matrix([0.3, 0.59, 0.11, 0, 0, 0.3, 0.59, 0.11, 0, 0, 0.3, 0.59, 0.11, 0, 0, 0, 0, 0, 1, 0]);
 
@@ -647,7 +714,7 @@ class _Previa extends StatelessWidget {
             return DecoratedBox(
               decoration: const BoxDecoration(color: Colors.white, boxShadow: [BoxShadow(blurRadius: 6, color: Colors.black38)]),
               child: ClipRect(
-                child: CustomPaint(foregroundPainter: borde == 0 ? null : _Borde(borde * k), child: paginas),
+                child: CustomPaint(foregroundPainter: _Borde([if (borde > 0) (Offset.zero & z.biggest).deflate(borde * k)], [for (final r in margenes) Rect.fromLTRB(r.left * k, r.top * k, r.right * k, r.bottom * k)]), child: paginas),
               ),
             );
           }),
@@ -676,26 +743,35 @@ class _Numeros extends CustomPainter {
 }
 
 class _Borde extends CustomPainter {
-  _Borde(this.b);
-  final double b;
+  _Borde(this.borde, this.margenes);
+  final List<Rect> borde, margenes;
 
   @override
   void paint(Canvas c, Size z) {
-    final p = Paint()
-      ..color = const Color(0x662196f3)
-      ..strokeWidth = 1;
-    for (var x = b; x < z.width - b; x += 6) {
-      for (final y in [b, z.height - b]) {
-        c.drawLine(Offset(x, y), Offset(math.min(x + 3, z.width - b), y), p);
+    void raya(Rect r, Color color, double largo) {
+      final p = Paint()
+        ..color = color
+        ..strokeWidth = 1;
+      for (var x = r.left; x < r.right; x += largo * 2) {
+        for (final y in [r.top, r.bottom]) {
+          c.drawLine(Offset(x, y), Offset(math.min(x + largo, r.right), y), p);
+        }
+      }
+      for (var y = r.top; y < r.bottom; y += largo * 2) {
+        for (final x in [r.left, r.right]) {
+          c.drawLine(Offset(x, y), Offset(x, math.min(y + largo, r.bottom)), p);
+        }
       }
     }
-    for (var y = b; y < z.height - b; y += 6) {
-      for (final x in [b, z.width - b]) {
-        c.drawLine(Offset(x, y), Offset(x, math.min(y + 3, z.height - b)), p);
-      }
+
+    for (final r in borde) {
+      raya(r, const Color(0x662196f3), 3);
+    }
+    for (final r in margenes) {
+      raya(r, const Color(0xccef6c00), 5);
     }
   }
 
   @override
-  bool shouldRepaint(_Borde o) => o.b != b;
+  bool shouldRepaint(_Borde o) => !listEquals(o.borde, borde) || !listEquals(o.margenes, margenes);
 }

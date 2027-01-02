@@ -121,6 +121,41 @@ void main() {
         doc.cerrar();
       }));
 
+  testWidgets('el marco en óvalo rodea el texto entero, se ve en cualquier programa y se recuerda', (t) => t.runAsync(() async {
+        await cargarFuentes();
+        final doc = await Documento.abrir(['assets/ejemplo.pdf']);
+        final tam = [for (var i = 0; i < doc.paginas; i++) doc.tamano(i)];
+        doc.cerrar();
+        const marco = (Color(0xff1565c0), 3.0);
+        final l = [
+          for (final (s, x, ancho, giro) in [('Ojo', 60.0, 60.0, 0.0), ('Más despacio, hasta el final', 300.0, 200.0, 0.0), ('Sí', 180.0, 30.0, 0.6)])
+            medir(Trazo(pagina: 0, color: const Color(0xffd32f2f), grosor: 14, texto: s, ancho: ancho, marco: marco, marcoOval: true, giro: giro)..anadir(Offset(x, 30), 0.5)),
+        ];
+        for (final x in l) {
+          // Las cuatro esquinas de lo escrito, dentro del óvalo.
+          final e = x.enmarcado, c = (e[0] + e[2]) / 2, u = (e[1] - e[0]) / 2, v = (e[3] - e[0]) / 2;
+          for (final p in x.esquinas) {
+            final d = p - c, a = (d.dx * u.dx + d.dy * u.dy) / u.distanceSquared, b = (d.dx * v.dx + d.dy * v.dy) / v.distanceSquared;
+            expect(a * a + b * b, lessThan(1), reason: x.texto);
+          }
+        }
+        await escribirNotas('assets/ejemplo.pdf', '${d.path}/o.pdf', l, tam);
+        final copia = await Documento.abrir(['${d.path}/o.pdf']);
+        for (final x in l) {
+          for (final p in x.lineaMarco!.puntos.where((p) => p.dy > 4).take(3)) {
+            final q = await pixel(copia, 0, p);
+            expect(q.b - q.r, greaterThan(0.4), reason: '${x.texto}');
+          }
+          // En la esquina del recuadro no hay nada.
+          final q = await pixel(copia, 0, x.enmarcado[2]);
+          expect(q.b - q.r, lessThan(0.1), reason: '${x.texto}');
+        }
+        copia.cerrar();
+        final r = (await leerNotas('${d.path}/o.pdf', '${d.path}/limpio.pdf'))!;
+        expect([for (final x in r) (x.marco, x.marcoOval)], List.filled(3, (marco, true)));
+        expect(r.first.copia(marcoOval: false).lineaMarco!.tramos.every((x) => x.length == 1), isTrue);
+      }));
+
   testWidgets('figuras y textos: se ven, llevan su fuente y se pueden volver a cambiar', (t) => t.runAsync(() async {
         await cargarFuentes();
         final doc = await Documento.abrir(['assets/ejemplo.pdf']);

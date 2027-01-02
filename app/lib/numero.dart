@@ -6,6 +6,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'barra.dart';
 import 'ajustes.dart';
 import 'encima.dart';
 import 'movible.dart';
@@ -184,8 +185,8 @@ Future<void> configurarNumero(BuildContext context, Ajustes ajustes, VoidCallbac
           Text('Tamaño: ${e.tamano.round()}'),
           SizedBox(
             height: 36,
-            child: Slider(
-                value: e.tamano, min: EstiloNumero.menor, max: EstiloNumero.mayor, onChanged: (v) => cambia(e.con(tamano: v.roundToDouble()))),
+            child: Barra(
+                nombre: 'Tamaño', texto: (v) => '${v.round()}', valor: e.tamano, min: EstiloNumero.menor, max: EstiloNumero.mayor, paso: 1, alCambiar: (v) => cambia(e.con(tamano: v))),
           ),
         ]);
         final color = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

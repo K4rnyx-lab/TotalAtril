@@ -85,6 +85,29 @@ void main() {
     expect(repartir([pie], [0], o, papel: const Size(420, 595)).single.hoja, const Size(420, 595));
   });
 
+  test('los márgenes se respetan y se guardan', () {
+    const mm = 72 / 25.4, m = (izquierda: 20, arriba: 5, derecha: 10, abajo: 15);
+    const o = Impresion(tamano: Tamano.rellenar, margenes: m);
+    final a4 = TipoPapel.a4.puntos;
+    for (final x in [o, o.con(tamano: Tamano.ajustar), o.con(aPdf: true, papel: TipoPapel.a4), o.con(porCara: PorCara.dos), o.con(porCara: PorCara.cuadernillo)]) {
+      for (final c in repartir([pie, pie], [0, 1], x)) {
+        final caben = recuadros(c.hoja, x);
+        expect(caben, hasLength(x.porCara == PorCara.una ? 1 : 2));
+        for (final p in c.puestas) {
+          expect(caben.any((r) => r.inflate(0.01).contains(p.sitio.topLeft) && r.inflate(0.01).contains(p.sitio.bottomRight)), isTrue, reason: '$x');
+        }
+      }
+    }
+    final p = repartir([pie], [0], o).single.puestas.single.sitio;
+    expect([p.left, p.width], [closeTo(20 * mm, 0.01), closeTo(a4.width - 30 * mm, 0.01)]);
+    // Con el papel de la partitura o a su tamaño, no hay nada que apartar.
+    for (final x in [o.con(tamano: Tamano.real), o.con(aPdf: true, papel: TipoPapel.original)]) {
+      expect([x.admiteMargenes, recuadros(a4, x)], [false, isEmpty]);
+    }
+    expect(Impresion.leer(o.json).margenes, m);
+    expect(Impresion.leer({'margenes': [1, 2, 3, 900]}).margenes, Impresion.sinMargenes);
+  });
+
   test('rellenar la hoja no recorta ni deforma demasiado', () {
     const o = Impresion(tamano: Tamano.rellenar);
     final a4 = TipoPapel.a4.puntos;
@@ -269,6 +292,30 @@ void main() {
 
         await elegir('Número en cada página', 'por fuera');
         await elegir('Tamaño', 'Rellenar');
+        await elegir('Márgenes', '10 mm');
+        expect(a.impresion.margenes, (izquierda: 10, arriba: 10, derecha: 10, abajo: 10));
+        await pasa(t);
+        await foto(t, 'pi_${n}_rellenar');
+        await elegir('Márgenes', 'Elegir cada lado');
+        for (var i = 0; i < 8; i++) {
+          await t.tap(find.byIcon(Icons.add).at(3));
+          await t.pump();
+        }
+        await t.tap(find.byIcon(Icons.remove).at(1));
+        await pasa(t);
+        expect([malCortados(t), escondido(t)], [isEmpty, 0]);
+        await foto(t, 'pi_${n}_margenes');
+        // Cancelar lo deja como estaba.
+        for (final (b, m) in [('Cancelar', (izquierda: 10, arriba: 10, derecha: 10, abajo: 10)), ('Aceptar', (izquierda: 11, arriba: 10, derecha: 10, abajo: 10))]) {
+          if (b == 'Aceptar') {
+            await elegir('Márgenes', 'Elegir cada lado');
+            await t.tap(find.byIcon(Icons.add).at(3));
+            await t.pump();
+          }
+          await t.tap(find.text(b));
+          await t.pumpAndSettle();
+          expect(a.impresion.margenes, m);
+        }
         // Con dos toques se amplía, y se vuelve.
         for (final si in [true, false]) {
           final c = t.getCenter(find.byType(PageView));

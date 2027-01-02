@@ -29,3 +29,12 @@ Por corregir o añadir:
 
 Sin probar (lo mandará): bloques 8 a 15 (grabadora, escanear, escanear desde la impresora, copia de seguridad, imprimir, letras, kit musical y
 pedal) y las tres preguntas finales.
+
+## Más respuestas del 02/01/2027, con una grabación
+
+- **P605 (Android 5.1.1): no abre ninguna partitura**, ni PDF ni Word: «Failed to lookup symbol 'FPDF_InitLibraryWithConfig'». En el A55, todo bien.
+  Causa: Android 5 y 6 tienen su propio `libpdfium.so`. Reproducido y arreglado con el sistema 5.1.1 de Google emulado; falta verlo en la tableta.
+- **Drive**: en el A55 llega a «Mi unidad», pero no a «Ordenadores» (tampoco con TotalTeca); en la P605, a nada. Google no enseña «Ordenadores» a otras
+  aplicaciones. Hecho: recibir de Drive con «Abrir con» o «Compartir», y «Abrir de Google Drive…» en Tus sitios.
+- Pide, y está hecho en la rama: márgenes al rellenar la hoja, con vista previa; más mandos en la barrita de lo que suena; en el bloqueo de concierto, poner
+  y quitar que se mueva la hoja y que se pueda usar la barrita; marcos ovalados; − y + en los extremos de todas las barras.

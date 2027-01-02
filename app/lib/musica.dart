@@ -10,6 +10,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'barra.dart';
 import 'abridor.dart';
 import 'archivos.dart' show Elemento;
 import 'afinacion.dart';
@@ -159,7 +160,7 @@ class _PantallaMusicaState extends State<PantallaMusica> {
                     const Text('Cada micrófono oye distinto y guarda su corrección. Si tienes un sonómetro, iguálalo aquí.', textAlign: TextAlign.center),
                     const SizedBox(height: 8),
                     Text('Corrección: ${c > 0 ? '+' : c < 0 ? '−' : ''}${c.abs().round()} dB', style: Theme.of(context).textTheme.titleMedium),
-                    Slider(value: c, min: -30, max: 30, divisions: 60, onChanged: (v) => cambio(() => m.correcciones[n] = v)),
+                    Barra(nombre: 'Corrección', texto: (v) => '${v.round()} dB', valor: c, min: -30, max: 30, paso: 1, alCambiar: (v) => cambio(() => m.correcciones[n] = v)),
                   ]);
                 },
               ),
@@ -512,7 +513,7 @@ class ElegirEntrada extends StatelessWidget {
             if (subida != null)
               Row(children: [
                 SizedBox(width: 92, child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text('Subir ${db.round()} dB'))),
-                Expanded(child: Slider(value: db, max: 40, divisions: 20, label: '${db.round()} dB', onChanged: (v) => alSubir!(n, v))),
+                Expanded(child: Barra(nombre: 'Subir', texto: (v) => '${v.round()} dB', valor: db, max: 40, paso: 1, alCambiar: (v) => alSubir!(n, v))),
               ]),
           ]);
         },
@@ -1015,10 +1016,10 @@ class _NotasState extends State<_Notas> {
             ]),
             mandos: Column(mainAxisSize: MainAxisSize.min, children: [
               Row(children: [
-                _Referencia(a),
+                ConstrainedBox(constraints: const BoxConstraints(maxWidth: 156), child: FittedBox(fit: BoxFit.scaleDown, child: _Referencia(a))),
                 const SizedBox(width: 6),
                 const Icon(Icons.volume_up, size: 20),
-                Expanded(child: Slider(value: m.volumenNota, onChanged: (v) => _cambio(() => m.volumenNota = v))),
+                Expanded(child: Barra(nombre: 'Volumen', texto: (v) => '${(v * 100).round()} %', valor: m.volumenNota, paso: 0.05, alCambiar: (v) => _cambio(() => m.volumenNota = v))),
               ]),
               const SizedBox(height: 4),
               _Cuerdas(a,

@@ -371,6 +371,14 @@ class Ajustes extends ChangeNotifier {
   }
 
   OpcionesConcierto _concierto = const OpcionesConcierto();
+  /// La barrita de lo que suena, con todos sus mandos.
+  bool get oirEntera => _oirEntera;
+  bool _oirEntera = true;
+  set oirEntera(bool v) {
+    _oirEntera = v;
+    _cambio();
+  }
+
   OpcionesConcierto get concierto => _concierto;
   set concierto(OpcionesConcierto v) {
     _concierto = v;
@@ -740,6 +748,7 @@ class Ajustes extends ChangeNotifier {
     _pedales = Pedales.leer(j['pedales']);
     _zonas = Zonas.leer(j['zonas']);
     _concierto = OpcionesConcierto.leer(j['concierto']);
+    _oirEntera = j['oirEntera'] != false;
     _impresion = Impresion.leer(j['impresion']);
     _escaner = Escaner.leer(j['escaner']);
     _impresora = Impresora.leer(j['impresora']);
@@ -1025,6 +1034,7 @@ class Ajustes extends ChangeNotifier {
       'pedales': _pedales.json,
       'zonas': _zonas.json,
       'concierto': _concierto.json,
+      if (!_oirEntera) 'oirEntera': false,
       'impresion': _impresion.json,
       if (_escaner case final e?) 'escaner': e.json,
       if (_impresora case final e?) 'impresora': e.json,

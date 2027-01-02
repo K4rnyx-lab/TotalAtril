@@ -8,7 +8,8 @@ Para empezar un chat nuevo: leer esto, `CLAUDE.md` y `herramientas/listas/prueba
   lista única con lo nuevo y todo lo que quedaba de la 16. Respondidos los bloques 1 a 7; faltan del 8 al 15 y las preguntas finales, que el
   usuario prueba con `prueba-17-resto.json` (Word enviado el 2/1/2027).
 - Corregido en la rama todo lo de esos bloques, salvo dos cosas: 7.7, el PDF que Adobe no abre (no se reproduce; pedido otra vez en el bloque 16 de
-  la lista nueva), y 7.9, explicarlo en la ayuda. El Kotlin está sin compilar: el usuario pidió no compilar hasta tener bastantes cosas.
+  la lista nueva), y 7.9, explicarlo en la ayuda. También lo del 2/1/2027 por la tarde (P605, Drive, márgenes, barras…). El Kotlin pasa el compilador,
+  pero no se ha probado en aparatos ni hecho ninguna aplicación: el usuario pidió no compilar hasta tener bastantes cosas.
 - En la rama `claude/prueba-minima` ya está la primera parte de la 18 (0.16.0, código 18): el reproductor, con volumen de más del 100 %,
   tono por semitonos y velocidad sin cambiar la afinación. No se entrega hasta tener las respuestas de la 17.
 

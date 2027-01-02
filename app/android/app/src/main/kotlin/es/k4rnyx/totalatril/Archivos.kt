@@ -30,6 +30,7 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.Executors
+import java.util.zip.ZipFile
 
 /**
  * Archivos y carpetas elegidos con el selector del sistema (memoria, tarjetas, pendrives, Drive…). Se conserva el
@@ -154,6 +155,23 @@ class Archivos(private val actividad: Activity) {
             } catch (e: Exception) {
                 resultado.error("sin_programa", "No hay ninguna aplicación que abra este archivo, como Word o Google Docs.", null)
             }
+            "pdfium" -> enSegundoPlano(resultado) { pdfium() }
+            "recibidos" -> {
+                val l = llegados
+                llegados = emptyList()
+                enSegundoPlano(resultado) { l.map { recibir(it) } }
+            }
+            "tieneDrive" -> resultado.success(actividad.packageManager.getLaunchIntentForPackage(DRIVE) != null)
+            "abrirDrive" -> resultado.success(
+                actividad.packageManager.getLaunchIntentForPackage(DRIVE)?.let {
+                    try {
+                        actividad.startActivity(it)
+                        true
+                    } catch (_: Exception) {
+                        false
+                    }
+                } ?: false,
+            )
             "existe" -> enSegundoPlano(resultado) { existe(Uri.parse(id)) }
             "soltar" -> resultado.success(soltar(Uri.parse(id)))
             "unidades" -> enSegundoPlano(resultado) { unidades() }
@@ -171,6 +189,110 @@ class Archivos(private val actividad: Activity) {
     }
 
     fun cerrar() = hilos.shutdown()
+
+    // ---- PDFium ---------------------------------------------------------------
+
+    /**
+     * Android 5 y 6 traen su propio libpdfium.so, ya cargado y sin lo que hace falta: pidiendo el nuestro por su nombre, aunque sea
+     * con la ruta entera, dan el suyo. Con otro nombre no hay confusión. null: desde Android 7 cada aplicación ve solo las suyas.
+     */
+    private fun pdfium(): String? {
+        if (Build.VERSION.SDK_INT >= 24) return null
+        val info = actividad.applicationInfo
+        val suya = File(info.nativeLibraryDir, "libpdfium.so")
+        val carpeta = File(actividad.filesDir, "nativo").apply { mkdirs() }
+        // La fecha de la instalación, en el nombre: con una versión nueva de la aplicación se copia otra vez.
+        val cuando = actividad.packageManager.getPackageInfo(actividad.packageName, 0).lastUpdateTime
+        val destino = File(carpeta, "libpdfium_atril_$cuando.so")
+        if (!destino.isFile) {
+            val parcial = File(carpeta, "parcial")
+            if (suya.isFile) {
+                suya.copyTo(parcial, overwrite = true)
+            } else {
+                ZipFile(info.sourceDir).use { z ->
+                    val e = Build.SUPPORTED_ABIS.firstNotNullOf { z.getEntry("lib/$it/libpdfium.so") }
+                    z.getInputStream(e).use { de -> parcial.outputStream().use { de.copyTo(it) } }
+                }
+            }
+            if (!parcial.renameTo(destino)) throw IllegalStateException("No se puede preparar el lector de PDF.")
+            // Las nuestras de versiones anteriores.
+            carpeta.listFiles { f -> f.name.startsWith("libpdfium_atril_") && f != destino }?.forEach { it.delete() }
+        }
+        return destino.path
+    }
+
+    // ---- Lo que llega de otras aplicaciones -----------------------------------
+
+    private var llegados = emptyList<Uri>()
+    var avisar: (() -> Unit)? = null
+
+    fun llega(i: Intent) {
+        if (i.action != Recibir.ACCION) return
+        llegados = i.clipData?.let { c -> List(c.itemCount) { c.getItemAt(it).uri } }.orEmpty().filterNotNull()
+        if (llegados.isNotEmpty()) avisar?.invoke()
+    }
+
+    private val recibidas get() = File(actividad.filesDir, "recibidas")
+
+    /** El permiso es solo para ahora: se guarda una copia, para poder volver a ella desde los recientes. */
+    private fun recibir(uri: Uri): Map<String, String> {
+        val nombre = (resolver.query(uri, null, null, null, null)?.use { c ->
+            val i = c.getColumnIndex(Document.COLUMN_DISPLAY_NAME)
+            if (i >= 0 && c.moveToFirst()) c.getString(i) else null
+        } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "Partitura").replace(Regex("[/\\\\:*?\"<>|]"), "_")
+        // Algunas no dicen la extensión.
+        val extension = if (nombre.substringAfterLast('.', "").length in 2..6) "" else when (resolver.getType(uri)) {
+            PDF -> ".pdf"
+            DOCX -> ".docx"
+            "application/msword" -> ".doc"
+            "text/plain" -> ".txt"
+            "image/png" -> ".png"
+            "image/webp" -> ".webp"
+            "image/jpeg" -> ".jpg"
+            else -> ""
+        }
+        recibidas.mkdirs()
+        val parcial = File(recibidas, ".parcial-${System.nanoTime()}")
+        try {
+            (resolver.openInputStream(uri) ?: throw IllegalStateException("No se puede leer $nombre."))
+                .use { e -> parcial.outputStream().use { s -> e.copyTo(s, 1 shl 18) } }
+            if (parcial.length() == 0L) throw IllegalStateException("«$nombre» ha llegado vacía.")
+            val base = (nombre + extension).substringBeforeLast('.')
+            val fin = (nombre + extension).substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" }
+            var n = 1
+            while (true) {
+                val f = File(recibidas, if (n == 1) "$base$fin" else "$base ($n)$fin")
+                // La misma otra vez: vale la que hay, con sus anotaciones.
+                val ya = f.isFile && f.length() == parcial.length() && iguales(f, parcial)
+                if (!ya && f.exists()) {
+                    n++
+                    continue
+                }
+                if (!ya && !parcial.renameTo(f)) throw IllegalStateException("No se puede guardar $nombre.")
+                return mapOf("id" to direccion(f).toString(), "nombre" to f.name)
+            }
+        } finally {
+            parcial.delete()
+        }
+    }
+
+    private fun iguales(a: File, b: File): Boolean = a.inputStream().buffered(1 shl 16).use { x ->
+        b.inputStream().buffered(1 shl 16).use { y ->
+            var igual = true
+            while (igual) {
+                val n = x.read()
+                igual = n == y.read()
+                if (n < 0) break
+            }
+            igual
+        }
+    }
+
+    private fun direccion(f: File): Uri = Uri.Builder().scheme("content").authority(RECIBIDAS).appendPath(f.name).build()
+
+    /** El archivo, si es una de las recibidas. */
+    private fun propio(u: Uri): File? =
+        if (u.authority == RECIBIDAS) File(recibidas, File(u.lastPathSegment ?: "").name) else null
 
     // ---- Selector del sistema -------------------------------------------------
 
@@ -271,6 +393,10 @@ class Archivos(private val actividad: Activity) {
         if (esSoloArbol(u)) DocumentsContract.buildDocumentUriUsingTree(u, DocumentsContract.getTreeDocumentId(u)) else u
 
     private fun datosDe(uri: Uri): Datos {
+        propio(uri)?.let {
+            if (!it.isFile) throw IllegalStateException("No se encuentra.")
+            return Datos(it.name, it.length(), it.lastModified())
+        }
         val columnas = arrayOf(Document.COLUMN_DISPLAY_NAME, Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED)
         resolver.query(documentoDe(uri), columnas, null, null, null)?.use { c ->
             if (c.moveToFirst()) {
@@ -339,7 +465,7 @@ class Archivos(private val actividad: Activity) {
         carpeta.mkdirs()
         val parcial = File(carpeta, "parcial-${System.nanoTime()}")
         try {
-            (resolver.openInputStream(documentoDe(uri)) ?: throw IllegalStateException("No se puede leer ${d.nombre}."))
+            (propio(uri)?.inputStream() ?: resolver.openInputStream(documentoDe(uri)) ?: throw IllegalStateException("No se puede leer ${d.nombre}."))
                 .use { e -> parcial.outputStream().use { s -> e.copyTo(s, 1 shl 18) } }
             if (!parcial.renameTo(destino)) throw IllegalStateException("No se puede preparar ${d.nombre}.")
         } finally {
@@ -430,7 +556,7 @@ class Archivos(private val actividad: Activity) {
 
     /** Abre el original en su programa. Quien lo cambia es esa aplicación, no esta. false si solo se le puede dejar leer. */
     private fun editar(uri: Uri): Boolean {
-        val doc = documentoDe(uri)
+        val doc = propio(uri)?.let { FileProvider.getUriForFile(actividad, "${actividad.packageName}.compartir", it) } ?: documentoDe(uri)
         val nombre = datosDe(uri).nombre.lowercase()
         val tipo = when {
             nombre.endsWith(".docx") -> DOCX
@@ -467,6 +593,12 @@ class Archivos(private val actividad: Activity) {
     /** Solo el nombre. Android le pondría un número si ya hay otro igual: entonces se deja como estaba y se avisa. */
     private fun renombrar(uri: Uri, nombre: String): Map<String, String> {
         val antes = datosDe(uri).nombre
+        propio(uri)?.let { f ->
+            val otro = File(f.parentFile, nombre)
+            if (otro.exists() && !antes.equals(nombre, ignoreCase = true)) throw IllegalStateException("Ya hay otra recibida que se llama «$nombre».")
+            if (!f.renameTo(otro)) throw IllegalStateException("Android no ha podido cambiarle el nombre.")
+            return mapOf("id" to direccion(otro).toString(), "nombre" to otro.name)
+        }
         val puede = resolver.query(uri, arrayOf(Document.COLUMN_FLAGS), null, null, null)?.use {
             it.moveToFirst() && it.getInt(0) and Document.FLAG_SUPPORTS_RENAME != 0
         } ?: false
@@ -645,6 +777,9 @@ class Archivos(private val actividad: Activity) {
     }
 
     private companion object {
+        /** Las recibidas de otras aplicaciones. No es un proveedor de verdad: solo la dirección con la que las apuntamos. */
+        const val RECIBIDAS = "es.k4rnyx.totalatril.recibidas"
+        const val DRIVE = "com.google.android.apps.docs"
         const val PEDIR_ARCHIVOS = 4101
         const val PEDIR_CARPETA = 4102
         const val PEDIR_DESTINO = 4103

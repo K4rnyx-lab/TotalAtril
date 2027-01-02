@@ -2,4 +2,5 @@
 <paths>
     <cache-path name="partituras" path="abiertos/" />
     <cache-path name="camara" path="camara/" />
+    <files-path name="recibidas" path="recibidas/" />
 </paths>

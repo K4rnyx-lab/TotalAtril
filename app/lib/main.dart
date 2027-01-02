@@ -21,6 +21,8 @@ import 'inicio.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // En Android 5 y 6, el sistema tiene otro PDFium con el mismo nombre.
+  if (await Archivos().pdfium() case final r?) Pdfrx.pdfiumModulePath = r;
   pdfrxFlutterInitialize();
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks(
@@ -55,6 +57,7 @@ Future<Abridor> arrancar(Directory carpeta) async {
   final a = Abridor(Archivos(), ajustes, Directory('${carpeta.path}${Platform.pathSeparator}recuperacion'), datos: carpeta)
     ..volverAEmpezar = () => arrancar(carpeta);
   runApp(TotalAtril(key: UniqueKey(), abridor: a));
+  a.recibirSiempre();
   return a;
 }
 

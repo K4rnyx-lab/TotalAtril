@@ -266,6 +266,27 @@ void main() {
     await t.pump(const Duration(seconds: 3));
   });
 
+  testWidgets('en concierto, la hoja ampliada se queda quieta si se elige', (t) async {
+    final a = Ajustes()..utiles.paso = Paso.sin;
+    final v = await abrir(t, const Size(384, 780), a);
+    await t.tap(find.byTooltip('Más'));
+    await esperar(t);
+    await t.tap(find.text('Bloqueo de concierto'));
+    await esperar(t, 3);
+    for (final mover in [true, false]) {
+      a.concierto = OpcionesConcierto(mover: mover, arrastrar: false);
+      v.lienzo.zoom
+        ..z = 2
+        ..d = const Offset(-150, -300);
+      final antes = v.lienzo.zoom.d;
+      await arrastrar(t, const Offset(200, 500), const Offset(140, 420));
+      await esperar(t, 3);
+      expect((v.lienzo.zoom.d - antes).distance, mover ? greaterThan(20) : 0);
+      expect(v.pagina, 0);
+    }
+    await t.pump(const Duration(seconds: 3));
+  });
+
   testWidgets('los menús del lector se cierran con Atrás, tocando su icono y tocando fuera', (t) async {
     final a = Ajustes()..utiles.paso = Paso.sin;
     await abrir(t, const Size(384, 780), a);

@@ -47,6 +47,7 @@ class _InicioState extends State<Inicio> {
   Archivos get _archivos => widget.abridor.archivos;
   Ajustes get _ajustes => widget.abridor.ajustes;
   List<Unidad> _unidades = const [];
+  bool _drive = false;
 
   /// Lo que no se encuentra ahora mismo, por ejemplo en un pendrive desconectado.
   Set<String> _faltan = {};
@@ -116,7 +117,8 @@ class _InicioState extends State<Inicio> {
     _mirando = true;
     try {
       if (todo) unawaited(_mirarAudios());
-      final u = await _archivos.unidades();
+      final u = await _archivos.unidades(), drive = await _archivos.tieneDrive();
+      if (mounted && drive != _drive) setState(() => _drive = drive);
       final cambian = _huella(u) != _huella(_unidades);
       if (!todo && !cambian) return;
       if (mounted && cambian) setState(() => _unidades = u);
@@ -861,7 +863,7 @@ class _InicioState extends State<Inicio> {
           opciones: () => _deTuya(u),
         ),
     ];
-    List<Widget> apartado(String clave, String titulo, int cuantas, String vacio, Widget Function() lista) {
+    List<Widget> apartado(String clave, String titulo, int cuantas, String vacio, Widget Function() lista, {Widget? fija}) {
       final plegado = _ajustes.plegados.contains(clave);
       return [
         SliverToBoxAdapter(
@@ -883,6 +885,7 @@ class _InicioState extends State<Inicio> {
             ),
           ),
         ),
+        if (!plegado && fija != null) SliverToBoxAdapter(child: fija),
         if (!plegado)
           cuantas == 0 ? SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 8), child: Text(vacio, style: t.bodySmall))) : lista(),
       ];
@@ -918,6 +921,18 @@ class _InicioState extends State<Inicio> {
           'En la nube',
           nubes.length,
           'Al abrir una partitura de Drive, Dropbox u otra nube, quedará aquí para volver.',
+          fija: _drive
+              ? ListTile(
+                  dense: true,
+                  visualDensity: VisualDensity.compact,
+                  minVerticalPadding: 2,
+                  contentPadding: const EdgeInsets.only(left: 16, right: 12),
+                  leading: const Dibujo('nube'),
+                  title: Text('Abrir de Google Drive…', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.bodyLarge),
+                  subtitle: const Text('También Ordenadores y Compartido', maxLines: 1, overflow: TextOverflow.ellipsis),
+                  onTap: () => unawaited(_deDrive()),
+                )
+              : null,
           () => SliverList.list(children: [
             for (final u in nubes)
               _fila(
@@ -934,6 +949,39 @@ class _InicioState extends State<Inicio> {
         ),
       ],
     );
+  }
+
+  /// Google solo enseña «Mi unidad» en el selector de Android. Lo demás, desde su aplicación.
+  Future<void> _deDrive() async {
+    final r = await dialogo<bool>(
+      context: context,
+      builder: (d) {
+        final t = Theme.of(d).textTheme, baja = MediaQuery.sizeOf(d).height < 480;
+        Widget parte(String titulo, String texto, String boton, IconData i, bool v) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text(titulo, style: t.titleSmall),
+              const SizedBox(height: 2),
+              Text(texto, style: t.bodyMedium),
+              const SizedBox(height: 8),
+              FilledButton.tonalIcon(onPressed: () => Navigator.pop(d, v), icon: Icon(i, size: 20), label: Text(boton)),
+            ]);
+        return AlertDialog(
+          title: const Text('Abrir de Google Drive'),
+          content: SizedBox(
+            width: baja ? 640 : 440,
+            child: Flex(direction: baja ? Axis.horizontal : Axis.vertical, mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              for (final w in [parte('Ordenadores y Compartido', 'Google solo los enseña en su aplicación. Busca allí la partitura, toca sus tres puntos, «Abrir con» y TotalAtril.', 'Ir a Drive',
+                  Icons.open_in_new, true),
+              const SizedBox(width: 20, height: 16),
+              parte('Mi unidad', 'Está en el selector de Android, en su menú de la izquierda.', 'Elegir archivo', Icons.folder_open, false)]) if (baja && w is! SizedBox) Expanded(child: w) else w,
+            ]),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancelar'))],
+        );
+      },
+    );
+    if (r == null || !mounted) return;
+    if (!r) return widget.abridor.elegir(Navigator.of(context));
+    if (!await _archivos.abrirDrive() && mounted) avisar(Navigator.of(context), 'No se puede abrir Drive', 'Ábrelo desde la pantalla de tu aparato.');
   }
 
   List<Widget> _conectadas() => [

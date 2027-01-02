@@ -18,8 +18,11 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         archivos = Archivos(this)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "totalatril/archivos")
-            .setMethodCallHandler { llamada, resultado -> archivos.manejar(llamada, resultado) }
+        val canalArchivos = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "totalatril/archivos")
+        canalArchivos.setMethodCallHandler { llamada, resultado -> archivos.manejar(llamada, resultado) }
+        archivos.avisar = { canalArchivos.invokeMethod("llega", null) }
+        // Al volver a abrirse desde los recientes de Android, el intento es el de la otra vez: ya se atendió.
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) archivos.llega(intent)
         val canalAudio = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "totalatril/audio")
         audio = Audio(this, canalAudio)
         canalAudio.setMethodCallHandler { llamada, resultado -> audio.manejar(llamada, resultado) }
@@ -36,6 +39,11 @@ class MainActivity : FlutterActivity() {
         archivos.cerrar()
         audio.cerrar()
         redes.cerrar()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        archivos.llega(intent)
     }
 
     @Deprecated("Deprecated in Java")

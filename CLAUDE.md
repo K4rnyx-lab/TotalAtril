@@ -36,6 +36,8 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
 - `numero.dart`: el número que pone la aplicación (sitio, tamaño, color…). En medias hojas cada mitad cuenta como una.
 - `area.dart`: elegir con el dedo lo que se ve de la hoja (`Margenes.area`, `VistaPartitura.areas`).
 - Los menús y los avisos son fijos (`dialogo`, `desplegar`); solo se arrastra la barrita de lo seleccionado. El menú Vista va en pestañas.
+- Para elegir un valor, siempre `Barra` (`barra.dart`), nunca `Slider`: lleva − y + en los extremos, de uno en uno (lo pidió el usuario).
+- `Trazo.marcoOval`: el marco en óvalo (tercer valor de `"q"`). `Trazo.lineaMarco` lo da ya dibujado, para la pantalla y el PDF.
 - `Trazo.marco`: recuadro de color y grosor alrededor de figuras, signos y textos (`"q"` en el JSON). En el PDF va dentro de la misma anotación.
 - Los menús del visor se cierran tocando fuera (capa «fuera»), tocando su icono, con Escape o con Atrás.
 - `Trazo.giro`: figuras, signos y textos giran alrededor de su centro (`limites` va sin girar; `esquinas` y `ocupa`, girado). Lo escrito a
@@ -66,6 +68,13 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
 ## Compartir
 
 - Se comparte con el menú de Android (`enviar` en `Archivos.kt`) una copia de la caché, por `FileProvider`: nunca la dirección del original. En Windows aún no está.
+
+## Lo que llega de otras aplicaciones
+
+- `Recibir.kt` atiende «Abrir con» y «Compartir» y se lo pasa a `MainActivity`, para que no haya dos TotalAtril a la vez. El permiso es de un rato: se copia en
+  `files/recibidas` (si ya hay una igual, vale esa) y su dirección es `content://es.k4rnyx.totalatril.recibidas/…`, que solo entiende `Archivos.kt` (`propio`).
+- El selector de Android solo enseña «Mi unidad» de Drive: «Ordenadores» no, tampoco a TotalTeca. Se llega con «Abrir con» desde Drive, o con la API
+  de Google y una cuenta, sin hacer (sería parte de «Nube y compartir»).
 
 ## Sonido (metrónomo, afinador, notas, decibelios)
 
@@ -143,6 +152,7 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
 - **Imprimir** (`imprimir.dart`): `hojas.dart` reparte las páginas en las caras, `hojas_pdf.dart` compone el PDF con PDFium (sin
   pasarlo a imagen) y `Impresora.kt` lo da a Android, que elige impresora y copias. Siempre con los márgenes originales: los ajustados
   son solo para la pantalla.
+  `Impresion.margenes`, en milímetros y por cada lado; con dos páginas por cara, en cada mitad. La raya naranja de la vista previa.
   «Rellenar la hoja» no recorta nunca: estira hasta un 20 %. `Cara.numeros`: el número de cada página impresa, en el orden en que se lee (también en el
   cuadernillo). La vista previa se amplía (`Ampliable`).
   Derecho a la impresora, sin la ventana de Android y para cualquier marca: `ipp.dart` la busca (mDNS, por su UUID aunque cambie de IP), le
@@ -152,6 +162,8 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
   con impresoras de verdad, sin confirmar. Bluetooth y USB, solo con el complemento de la marca. NFC, sin hacer: la Brother no lo tiene.
 - `app/paquetes/pdfrx_engine`: la 0.1.13 con dos letras cambiadas para que se compile también con la 3.50.4 (ver su LEEME.md). No subir de
   versión: las nuevas cierran la aplicación al llamar a PDFium desde otro hilo.
+- **Android 5 y 6 tienen su propio `libpdfium.so`** y dan ese aunque se pida el nuestro con la ruta entera: se copia con otro nombre
+  (`pdfium` en `Archivos.kt`) y se le dice a pdfrx en `main`, antes de nada. Comprobado con el 5.1.1 de Google emulado.
 - PDFium llamado directamente va siempre por `_enCola` (`notas_pdf.dart`): si pdfrx no ha abierto aún ningún documento, se cierra la aplicación.
 - **Cambiar nombres** (`renombrar.dart`): uno suelto o los de una colección, numerados. Cambia solo el nombre; `Ajustes.renombrado` e
   `Indice.renombrado` lo ponen al día en todo lo apuntado. Una lista nueva que guarde direcciones de archivos debe añadirse ahí.

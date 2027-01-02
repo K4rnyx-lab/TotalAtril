@@ -11,6 +11,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'barra.dart';
 import 'apuntes.dart';
 import 'dibujo.dart';
 import 'fotos_nota.dart' show FotosVistas, pintarFoto;
@@ -352,7 +353,23 @@ class PantallaTintaState extends State<PantallaTinta> {
         PopupMenuItem(height: 44, enabled: !_l.vacia, value: () => unawaited(_limpiar()), child: fila(const Icon(Icons.delete_sweep_outlined), 'Borrar todo…', false)),
       ] else
         for (final (g, x) in grosores) PopupMenuItem(height: 44, value: () => p.grosor = g, child: fila(_Punto(p.color, 4 + g * 2.4), x, p.grosor == g)),
+      if (u != _Util.goma)
+        PopupMenuItem(
+          enabled: false,
+          height: 44,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: SizedBox(
+            width: 250,
+            child: StatefulBuilder(builder: (c, pon) => Row(children: [
+                  Expanded(
+                    child: Barra(nombre: 'Grosor', texto: (v) => v.toStringAsFixed(1).replaceAll('.', ','), valor: p.grosor, min: 0.4, max: 12, paso: 0.2, alCambiar: (v) => pon(() => p.grosor = v), alSoltar: (_) => _n.plumaCambiada()),
+                  ),
+                  SizedBox(width: 34, child: Text(p.grosor.toStringAsFixed(1).replaceAll('.', ','), textAlign: TextAlign.end, style: TextStyle(color: Theme.of(c).colorScheme.onSurface))),
+                ])),
+          ),
+        ),
     ]);
+    if (mounted) setState(() {});
     if (f == null || !mounted) return;
     f();
     _n.plumaCambiada();

@@ -6,6 +6,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'barra.dart';
 import 'dibujo.dart';
 import 'figuras.dart';
 import 'letra.dart';
@@ -57,6 +58,7 @@ class PanelUtiles extends StatelessWidget {
     this.colorMarco = const Color(0xff1565c0),
     this.grosorMarco = 1.2,
     this.alMarco,
+    this.marcoOval = false,
   });
 
   final String titulo;
@@ -90,7 +92,8 @@ class PanelUtiles extends StatelessWidget {
   final bool? conMarco;
   final Color colorMarco;
   final double grosorMarco;
-  final void Function(bool si, Color color, double grosor)? alMarco;
+  final bool marcoOval;
+  final void Function(bool si, Color color, double grosor, bool oval)? alMarco;
 
   /// Quitar todo lo anotado, preguntando qué. null si no hay nada que quitar.
   final VoidCallback? limpiar;
@@ -273,15 +276,15 @@ class PanelUtiles extends StatelessWidget {
                     visualDensity: VisualDensity.compact,
                     showCheckmark: false,
                     selected: si,
-                    onSelected: (v) => alMarco!(v, colorMarco, grosorMarco)),
+                    onSelected: (v) => alMarco!(v, colorMarco, grosorMarco, marcoOval)),
                 const SizedBox(width: 10),
-                for (final (g, n) in Utiles.grosoresMarco)
+                for (final (oval, n) in const [(false, 'Recuadro'), (true, 'Óvalo')])
                   Expanded(
                     child: Tooltip(
-                      message: 'Marco ${n.toLowerCase()}',
+                      message: 'Marco: ${n.toLowerCase()}',
                       child: InkWell(
                         borderRadius: BorderRadius.circular(8),
-                        onTap: () => alMarco!(true, colorMarco, g),
+                        onTap: () => alMarco!(true, colorMarco, grosorMarco, oval),
                         child: Container(
                           height: 34,
                           margin: const EdgeInsets.symmetric(horizontal: 3),
@@ -289,22 +292,32 @@ class PanelUtiles extends StatelessWidget {
                           decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(8),
                               border: Border.all(
-                                  width: 1.5, color: si && (g - grosorMarco).abs() < 0.3 ? tema.colorScheme.primary : tema.colorScheme.outlineVariant)),
-                          child: DecoratedBox(
-                              decoration: BoxDecoration(border: Border.all(color: si ? colorMarco : tema.colorScheme.outline, width: g * 1.6))),
+                                  width: 1.5, color: si && oval == marcoOval ? tema.colorScheme.primary : tema.colorScheme.outlineVariant)),
+                          child: CustomPaint(painter: IconoForma(oval ? Forma.elipse : Forma.rectangulo, si ? colorMarco : tema.colorScheme.outline)),
                         ),
                       ),
                     ),
                   ),
               ]),
-              const SizedBox(height: 4),
+              _Deslizador(
+                key: const ValueKey('marco'),
+                titulo: 'Grosor del marco',
+                valor: grosorMarco.clamp(0.4, 6),
+                min: 0.4,
+                max: 6,
+                color: colorMarco,
+                letra: false,
+                sello: null,
+                seguido: true,
+                alSoltar: (g) => alMarco!(true, colorMarco, g, marcoOval),
+              ),
               Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                 for (final c in [for (final i in const [0, 1, 3, 6, 7, 9, 12, 13, 15]) coloresEscritura[i]])
                   Tooltip(
                     message: 'Color del marco',
                     child: InkResponse(
                       radius: 18,
-                      onTap: () => alMarco!(true, c, grosorMarco),
+                      onTap: () => alMarco!(true, c, grosorMarco, marcoOval),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 4),
                         child: Container(
@@ -434,6 +447,7 @@ class _Deslizador extends StatefulWidget {
     required this.letra,
     this.sello,
     required this.alSoltar,
+    this.seguido = false,
   });
   final String titulo;
   final double valor, min, max;
@@ -441,6 +455,9 @@ class _Deslizador extends StatefulWidget {
   final bool letra;
   final String? sello;
   final ValueChanged<double> alSoltar;
+
+  /// En una sola fila.
+  final bool seguido;
 
   @override
   State<_Deslizador> createState() => _DeslizadorState();
@@ -455,11 +472,10 @@ class _DeslizadorState extends State<_Deslizador> {
     if (o.valor != widget.valor) _v = widget.valor;
   }
 
-  /// De medio en medio, o de uno en uno las letras.
-  double _justo(double v) => (widget.letra || v > 12 ? v.round() : (v * 5).round() / 5).toDouble();
-
   @override
-  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+  Widget build(BuildContext context) => widget.seguido
+      ? Row(children: [Tooltip(message: widget.titulo, child: SizedBox(width: 34, child: Text(_v.toStringAsFixed(1).replaceAll('.', ',')))), Expanded(child: _barra())])
+      : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Text('${widget.titulo}: ${widget.letra || _v > 12 ? _v.round() : _v.toStringAsFixed(1).replaceAll('.', ',')}'),
           const SizedBox(width: 12),
@@ -480,14 +496,20 @@ class _DeslizadorState extends State<_Deslizador> {
             ),
           ),
         ]),
-        Slider(
-          value: _v,
+        _barra(),
+      ]);
+
+  Widget _barra() => Barra(
+          nombre: widget.titulo,
+          texto: (v) => v.toStringAsFixed(1).replaceAll('.', ','),
+          valor: _v,
           min: widget.min,
           max: widget.max,
-          onChanged: (v) => setState(() => _v = _justo(v).clamp(widget.min, widget.max)),
-          onChangeEnd: (_) => widget.alSoltar(_v),
-        ),
-      ]);
+          // Lo fino, de dos en dos décimas; lo grande, de uno en uno.
+          paso: widget.letra || widget.max > 12 ? 1 : 0.2,
+          alCambiar: (v) => setState(() => _v = v),
+          alSoltar: widget.alSoltar,
+      );
 }
 
 /// Los signos por familias, con los últimos usados delante.
@@ -610,15 +632,21 @@ Future<Color?> elegirColor(BuildContext context, Color inicial) {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(t),
-              Stack(alignment: Alignment.center, children: [
-                Container(
-                    height: 12,
-                    margin: const EdgeInsets.symmetric(horizontal: 22),
-                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), gradient: LinearGradient(colors: l))),
-                Slider(
-                    value: v, max: max, activeColor: Colors.transparent, inactiveColor: Colors.transparent,
-                    thumbColor: h.toColor(), onChanged: (x) => pon(() => f(x))),
-              ]),
+              Barra(
+                nombre: t,
+                valor: v,
+                max: max,
+                paso: max / (max > 1 ? 360 : 100),
+                alCambiar: (x) => pon(() => f(x)),
+                entre: (b) => Stack(alignment: Alignment.center, children: [
+                  Container(
+                      height: 12,
+                      margin: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), gradient: LinearGradient(colors: l))),
+                  SliderTheme(
+                      data: SliderThemeData(activeTrackColor: Colors.transparent, inactiveTrackColor: Colors.transparent, thumbColor: h.toColor()), child: b),
+                ]),
+              ),
             ],
           );
       return AlertDialog(

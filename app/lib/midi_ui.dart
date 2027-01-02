@@ -7,6 +7,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'barra.dart';
 import 'abridor.dart';
 import 'archivos.dart';
 import 'grabacion.dart' show Dejado, esMidi;
@@ -89,14 +90,15 @@ class _MezclaState extends State<_Mezcla> {
         ),
         SizedBox(
           height: 32,
-          child: Row(children: [Expanded(child: Slider(
-            value: v.clamp(0, 2),
+          child: Row(children: [Expanded(child: Barra(
+            valor: v.clamp(0, 2),
             max: 2,
-            divisions: 40,
-            semanticFormatterCallback: (x) => '${p.titulo}, ${(x * 100).round()} %',
-            onChanged: (x) => _poner({...o.como.partes, i: x}, guardar: false),
-            onChangeEnd: (_) => widget.alSoltar(),
-          )), SizedBox(width: 56, child: FittedBox(fit: BoxFit.scaleDown, child: Text('${(v * 100).round()} %', style: t.textTheme.labelLarge)))]),
+            paso: 0.01,
+            nombre: p.titulo,
+            texto: (x) => '${(x * 100).round()} %',
+            alCambiar: (x) => _poner({...o.como.partes, i: x}, guardar: false),
+            alSoltar: (_) => widget.alSoltar(),
+          )), SizedBox(width: 52, child: FittedBox(fit: BoxFit.scaleDown, child: Text('${(v * 100).round()} %', style: t.textTheme.labelLarge)))]),
         ),
       ]),
     );

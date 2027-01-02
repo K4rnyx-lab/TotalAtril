@@ -34,6 +34,7 @@ class Trazo {
     this.alto = 0,
     this.giro = 0,
     this.marco,
+    this.marcoOval = false,
     String? id,
   })
       : id = id ?? '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}${_azar.nextInt(1 << 20).toRadixString(36)}';
@@ -72,6 +73,9 @@ class Trazo {
   final double giro;
   /// Un recuadro alrededor de una figura, un signo o un texto: su color y su grosor. null: sin él.
   final (Color, double)? marco;
+
+  /// El marco, en óvalo en lugar de recuadro.
+  final bool marcoOval;
   bool get admiteMarco => (texto != null || forma != null) && destino == null;
   final List<Offset> puntos = [];
 
@@ -94,6 +98,7 @@ class Trazo {
     double? alto,
     double? giro,
     (Color, double)? marco,
+    bool? marcoOval,
     bool sinMarco = false,
     Offset Function(Offset)? mover,
     int? pagina,
@@ -116,6 +121,7 @@ class Trazo {
       alto: alto ?? this.alto,
       giro: giro ?? this.giro,
       marco: sinMarco ? null : marco ?? this.marco,
+      marcoOval: marcoOval ?? this.marcoOval,
       id: id,
     );
     for (var i = 0; i < puntos.length; i++) {
@@ -151,8 +157,24 @@ class Trazo {
   List<Offset> get enmarcado {
     final m = marco;
     if (m == null || !admiteMarco) return const [];
-    final l = limites, r = l.inflate(grosor * (texto != null ? 0.25 : sello != null ? 0.4 : 1.5) + m.$2);
+    final l = limites;
+    var r = l.inflate(grosor * (texto != null ? 0.25 : sello != null ? 0.4 : 1.5) + m.$2);
+    if (marcoOval) {
+      // El óvalo que pasa por las esquinas. A lo largo crece poco: un texto largo no acaba con medio renglón vacío a cada lado.
+      final largo = r.longestSide, corto = math.max(r.shortestSide, 0.1), a = largo / 2 + math.min((math.sqrt2 - 1) / 2 * largo, corto * 0.7);
+      final k = largo / 2 / a, b = corto / 2 / math.sqrt(1 - k * k), tumbado = r.width >= r.height;
+      r = Rect.fromCenter(center: r.center, width: 2 * (tumbado ? a : b), height: 2 * (tumbado ? b : a));
+    }
     return [for (final p in [r.topLeft, r.topRight, r.bottomRight, r.bottomLeft]) girar(p, l.center, giro)];
+  }
+
+  /// El marco como se dibuja. null si no lo lleva.
+  Camino? get lineaMarco {
+    final e = enmarcado;
+    if (e.isEmpty) return null;
+    if (!marcoOval) return Camino(e.first, cerrado: true)..recta(e[1])..recta(e[2])..recta(e[3]);
+    final u = e[1] - e[0], v = e[3] - e[0];
+    return contorno(Forma.elipse, Offset.zero, const Offset(1, 1), 1).first.pasar((p) => e[0] + u * p.dx + v * p.dy);
   }
 
   /// El recuadro derecho en el que cabe, girado y todo.
@@ -232,7 +254,7 @@ class Trazo {
         'w': r(ancho * escala),
         'h': r(alto * escala),
       },
-      if (marco case final m?) 'q': [m.$1.toARGB32(), (m.$2 * escala * 1000).round() / 1000],
+      if (marco case final m?) 'q': [m.$1.toARGB32(), (m.$2 * escala * 1000).round() / 1000, if (marcoOval) 1],
       if (giro != 0) 'a': (giro * 10000).round() / 10000,
       'p': [
         for (var i = 0; i < puntos.length; i++) ...[r(puntos[i].dx * escala), r(puntos[i].dy * escala), r(presiones[i])],
@@ -272,7 +294,8 @@ class Trazo {
         ancho: num0(j['w']),
         alto: num0(j['h']),
         giro: num0(j['a']),
-        marco: switch (j['q']) { [final int c, final num g] => (Color(c), g.toDouble()), _ => null },
+        marco: switch (j['q']) { [final int c, final num g, ...] => (Color(c), g.toDouble()), _ => null },
+        marcoOval: switch (j['q']) { [_, _, 1, ...] => true, _ => false },
         id: i,
       );
       double v(int k) => (p[k] as num).toDouble();

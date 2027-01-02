@@ -84,9 +84,11 @@ class PintorTrazos extends CustomPainter {
 
   static void pintar(Canvas c, Trazo t, Encaje e, double escala) {
     if (t.puntos.isEmpty) return;
-    if (t.enmarcado case final m when m.isNotEmpty) {
+    if (t.lineaMarco case final m?) {
+      final r = Path();
+      m.pasar(e.aBase).enPath(r);
       c.drawPath(
-          Path()..addPolygon([for (final p in m) e.aBase(p)], true),
+          r,
           Paint()
             ..color = t.marco!.$1
             ..style = PaintingStyle.stroke

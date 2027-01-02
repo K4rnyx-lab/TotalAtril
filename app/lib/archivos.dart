@@ -115,6 +115,17 @@ abstract class Archivos {
   Future<void> pantallaEncendida(bool si) async {}
 
   bool get tieneUnidades => false;
+
+  /// Dónde está PDFium, si no vale el de siempre.
+  Future<String?> pdfium() async => null;
+
+  /// Lo que otra aplicación (Drive, WhatsApp, el correo…) ha mandado aquí, ya copiado. [alLlegar] avisa de que hay algo.
+  Future<List<Elemento>> recibidos() async => const [];
+  set alLlegar(void Function()? f) {}
+
+  /// La aplicación de Drive, para abrir desde ella lo que no sale en el selector de Android.
+  Future<bool> tieneDrive() async => false;
+  Future<bool> abrirDrive() async => false;
 }
 
 class ArchivosAndroid extends Archivos {
@@ -128,6 +139,17 @@ class ArchivosAndroid extends Archivos {
         tamano: m['tamano'] as int? ?? 0,
         fecha: switch (m['fecha']) { final int f when f > 0 => DateTime.fromMillisecondsSinceEpoch(f), _ => null },
       );
+
+  @override
+  Future<String?> pdfium() => _canal.invokeMethod<String>('pdfium');
+  @override
+  Future<List<Elemento>> recibidos() async => await _elegir('recibidos', {}) ?? const [];
+  @override
+  set alLlegar(void Function()? f) => _canal.setMethodCallHandler(f == null ? null : (l) async => l.method == 'llega' ? f() : throw MissingPluginException());
+  @override
+  Future<bool> tieneDrive() async => await _canal.invokeMethod<bool>('tieneDrive') ?? false;
+  @override
+  Future<bool> abrirDrive() async => await _canal.invokeMethod<bool>('abrirDrive') ?? false;
 
   Future<List<Elemento>?> _elegir(String metodo, Map<String, Object?> a) async =>
       (await _canal.invokeListMethod<Map<Object?, Object?>>(metodo, a))?.map(_elemento).toList();
@@ -380,8 +402,11 @@ class ArchivosDisco extends Archivos {
   Future<bool> existe(String id) async => await FileSystemEntity.type(id) != FileSystemEntityType.notFound;
 }
 
+/// Las que han mandado otras aplicaciones: una copia en la memoria de la nuestra.
+const _recibidas = 'es.k4rnyx.totalatril.recibidas';
+
 /// Si [id] viene de Drive, Dropbox u otra nube, y no de la memoria del aparato.
-bool esNube(String id) => id.startsWith('content:') && !Uri.parse(id).authority.startsWith('com.android.') && Uri.parse(id).authority != 'media';
+bool esNube(String id) => id.startsWith('content:') && !Uri.parse(id).authority.startsWith('com.android.') && !const ['media', _recibidas].contains(Uri.parse(id).authority);
 
 /// Dónde está, para leerlo una persona: «Memoria interna › Música», «Google Drive»…
 String lugarDe(String id) {
@@ -411,6 +436,7 @@ String lugarDe(String id) {
   if (a.startsWith('com.microsoft.skydrive')) return 'OneDrive';
   if (a == 'com.android.providers.downloads.documents') return 'Descargas';
   if (a == 'com.android.providers.media.documents') return 'Imágenes del aparato';
+  if (a == _recibidas) return 'Recibidas de otras aplicaciones';
   return 'Otra aplicación';
 }
 

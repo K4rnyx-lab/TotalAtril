@@ -295,6 +295,26 @@ void main() {
       await t.tap(find.bySemanticsLabel('10 segundos atrás'));
       await un(t, 100);
       expect(m.va.inSeconds, 91);
+      await t.tap(find.bySemanticsLabel('10 segundos adelante'));
+      await un(t, 100);
+      expect(m.va.inSeconds, 101);
+      for (var i = 0; i < 2; i++) {
+        await t.tap(find.bySemanticsLabel('Más lento'));
+        await un(t, 100);
+      }
+      expect((find.text('90 %').evaluate().length, a.comoTocar(f.hay.first.id).velocidad), (1, 0.9));
+      await foto(t, 'oir-lento-$n');
+      await t.tap(find.bySemanticsLabel(RegExp('^Velocidad normal')));
+      await un(t, 100);
+      expect(a.comoTocar(f.hay.first.id).velocidad, 1);
+      // Recogida, lo justo; y se recuerda.
+      await t.tap(find.bySemanticsLabel('Menos mandos'));
+      await un(t, 100);
+      expect((a.oirEntera, find.bySemanticsLabel('Más lento').evaluate().length, find.bySemanticsLabel('Siguiente').evaluate().length), (false, 0, 1));
+      expect(malCortados(t), isEmpty);
+      await foto(t, 'oir-poco-$n');
+      await t.tap(find.bySemanticsLabel('Más mandos'));
+      await un(t, 100);
       await t.tap(find.bySemanticsLabel('Pausa'));
       await un(t, 100);
       expect((m.suena, m.fuera), (false, null));

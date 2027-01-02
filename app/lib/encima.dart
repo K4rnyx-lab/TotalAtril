@@ -162,6 +162,8 @@ class _BarraPaginasState extends State<BarraPaginas> {
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme, n = widget.doc.paginas, v = _va ?? widget.pagina;
+    // En el móvil de pie, el sitio hace falta para la barra: a los extremos se llega arrastrando.
+    final ancha = MediaQuery.sizeOf(context).width >= 480;
     final foto = _va != null && _foto != null && _fotoDe == _va ? _foto : null;
     return Column(children: [
       Expanded(
@@ -207,7 +209,8 @@ class _BarraPaginasState extends State<BarraPaginas> {
         child: SizedBox(
           height: BarraPaginas.alto,
           child: Row(children: [
-            IconButton(tooltip: 'La primera', onPressed: v == 0 ? null : () => widget.alIr(0), icon: const Icon(Icons.first_page)),
+            if (ancha) IconButton(tooltip: 'La primera', onPressed: v == 0 ? null : () => widget.alIr(0), icon: const Icon(Icons.first_page)),
+            IconButton(tooltip: 'Una menos', onPressed: v == 0 ? null : () => widget.alIr(v - 1), icon: const Icon(Icons.remove)),
             Expanded(
               child: Slider(
                 value: v.toDouble(),
@@ -223,7 +226,8 @@ class _BarraPaginasState extends State<BarraPaginas> {
               ),
             ),
             SizedBox(width: 72, child: FittedBox(fit: BoxFit.scaleDown, child: Text('${v + 1} / $n', style: Theme.of(context).textTheme.titleMedium))),
-            IconButton(tooltip: 'La última', onPressed: v == n - 1 ? null : () => widget.alIr(n - 1), icon: const Icon(Icons.last_page)),
+            IconButton(tooltip: 'Una más', onPressed: v == n - 1 ? null : () => widget.alIr(v + 1), icon: const Icon(Icons.add)),
+            if (ancha) IconButton(tooltip: 'La última', onPressed: v == n - 1 ? null : () => widget.alIr(n - 1), icon: const Icon(Icons.last_page)),
           ]),
         ),
       ),
