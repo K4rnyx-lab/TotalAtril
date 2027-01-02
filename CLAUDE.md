@@ -108,6 +108,10 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
 
 - `instrumentos.dart`: los de fábrica. `porComprobar` marca los que no tienen una afinación publicada fiable; los corrige el usuario tocándolos (`instrumentos_ui.dart`) y los suyos mandan sobre los de fábrica con el mismo nombre.
 - Mientras suena una nota de referencia no se escucha: el micrófono la oiría.
+- **Pendiente, pedido el 02/01/2027, para la revisión del afinador** (el usuario devuelve un Word con las afinaciones corregidas):
+  - Cuerdas y agujeros, sin filas a medias: si son pocos, en una sola fila; si son más, el mismo número en cada una. No cambian de tamaño ni de sitio al tocarlos.
+  - Orden: las cuerdas, de aguda a grave; el viento, de grave a agudo.
+  - Las afinaciones de fábrica se pueden modificar y, antes de guardar, se ofrece crear una copia de ese instrumento en vez de cambiarlo.
 - `aparatos.dart` dibuja las herramientas como aparatos: metrónomo de péndulo o de luces, carcasas, LCD, reloj y columna de decibelios. Las luces y el péndulo siguen los golpes del motor de sonido, no un reloj propio.
 - **Las herramientas no se desplazan ni se mueven** (pedido por el usuario): `Mesa` (mesa.dart) reparte la pantalla entre el aparato y los mandos, y encoge lo que no quepa. Lo que se elige una vez va en «Opciones»; para listas, `Elegir`, que enseña todo junto. `musica_test.dart` lo comprueba desde 320×568 y con la letra grande.
 - Todas tienen pantalla completa (`_entera` en `PantallaMusica`). Sin estroboscopio: el usuario no lo quiere.
