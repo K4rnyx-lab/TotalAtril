@@ -20,6 +20,7 @@ import 'fotos_nota.dart';
 import 'grabacion.dart' show esAudio;
 import 'movible.dart';
 import 'sesion.dart' show nombreObra;
+import 'sincro_ui.dart';
 import 'tinta.dart';
 
 Color? papelDe(BuildContext context, ColorNota c) => Theme.of(context).brightness == Brightness.dark ? c.oscuro : c.claro;
@@ -308,16 +309,28 @@ Future<void> abrirSuya(NavigatorState nav, Abridor ab, Apunte a) async {
   await ab.abrir(nav, Reciente([...r.ids], r.nombre, sub: r.sub), seguir: true);
 }
 
+/// La nota viene de otro aparato y aquí no se sabe dónde está su partitura: se busca o se pregunta.
+Future<void> unirLejos(NavigatorState nav, Abridor ab, Apunte a) async {
+  final n = a.partituraLejos!;
+  if (ab.conocida(n) case final r?) {
+    ab.ajustes.apuntes.cambiar(a, () => a.partitura = r);
+    return abrirSuya(nav, ab, a);
+  }
+  if (await confirmar(nav.context, '¿Dónde está «${nombreObra(n)}»?', 'La nota se unió a esa partitura en otro aparato. Elígela aquí para poder abrirla.', 'Elegir…') && nav.mounted) {
+    await unirPartitura(nav, ab, a);
+  }
+}
+
 const _enApunte = RouteSettings(name: 'apunte');
 
 /// La que solo está escrita a mano se abre por su hoja.
 Future<void> abrirApunte(NavigatorState nav, Abridor ab, Apunte a) => a.sinTexto && a.tinta.isNotEmpty
     ? escribirAMano(nav, ab, a)
-    : nav.push(MaterialPageRoute<void>(settings: _enApunte, builder: (_) => PantallaApunte(abridor: ab, apunte: a)));
+    : nav.push(MaterialPageRoute<void>(settings: _enApunte, builder: (_) => NotaAbierta(abridor: ab, apunte: a, child: PantallaApunte(abridor: ab, apunte: a))));
 
 Future<void> escribirAMano(NavigatorState nav, Abridor ab, Apunte a, {bool desdeNota = false}) => nav.push(MaterialPageRoute<void>(
     settings: _enApunte,
-    builder: (_) => PantallaTinta(
+    builder: (_) => NotaAbierta(abridor: ab, apunte: a, child: PantallaTinta(
           apuntes: ab.ajustes.apuntes,
           apunte: a,
           alFoto: (b, hoja) async {
@@ -330,8 +343,8 @@ Future<void> escribirAMano(NavigatorState nav, Abridor ab, Apunte a, {bool desde
           alColocar: (hoja) => colocarFotos(nav, ab, a, aMano: hoja),
           imprimir: () => unawaited(ab.imprimirNota(nav, a)),
           compartir: ab.archivos.puedeCompartir ? () => unawaited(_compartir(nav, ab, a)) : null,
-          conTexto: desdeNota ? null : () => nav.pushReplacement(MaterialPageRoute<void>(settings: _enApunte, builder: (_) => PantallaApunte(abridor: ab, apunte: a, enfocar: false))),
-        )));
+          conTexto: desdeNota ? null : () => nav.pushReplacement(MaterialPageRoute<void>(settings: _enApunte, builder: (_) => NotaAbierta(abridor: ab, apunte: a, child: PantallaApunte(abridor: ab, apunte: a, enfocar: false)))),
+        ))));
 
 Future<void> colocarFotos(NavigatorState nav, Abridor ab, Apunte a, {List<String> fotos = const [], int? aMano}) =>
     nav.push(MaterialPageRoute<void>(settings: _enApunte, builder: (_) => PantallaColocar(abridor: ab, apunte: a, fotos: fotos, aMano: aMano)));
@@ -476,7 +489,9 @@ class _PantallaApuntesState extends State<PantallaApuntes> {
               Expanded(
                 child: Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
                   if (a.partitura case final r?)
-                    _Sello(Icons.music_note, nombreObra(r.nombre), a.tirado != null ? null : () => unawaited(abrirSuya(Navigator.of(context), _ab, a))),
+                    _Sello(Icons.music_note, nombreObra(r.nombre), a.tirado != null ? null : () => unawaited(abrirSuya(Navigator.of(context), _ab, a)))
+                  else if (a.partituraLejos case final n?)
+                    _Sello(Icons.music_off_outlined, nombreObra(n), a.tirado != null ? null : () => unawaited(unirLejos(Navigator.of(context), _ab, a))),
                   for (final e in a.etiquetas) _Sello(Icons.label_outline, e),
                   Text(cuandoFue(a.tirado ?? a.cambiado), style: t.textTheme.bodySmall),
                 ]),
@@ -550,6 +565,7 @@ class _PantallaApuntesState extends State<PantallaApuntes> {
                     ),
                   ),
                   actions: [
+                    BotonNube(_ab),
                     IconButton(
                         tooltip: _n.tarjetas ? 'Ver una debajo de otra' : 'Ver en tarjetas',
                         icon: Icon(_n.tarjetas ? Icons.view_agenda_outlined : Icons.grid_view),
@@ -1053,12 +1069,15 @@ class _PantallaApunteState extends State<PantallaApunte> {
                     child: Tooltip(message: 'Seguir escribiendo a mano', child: GestureDetector(onTap: _aMano, child: VistaTinta(_a, alto: double.infinity))),
                   ),
                 ),
-              if (_a.partitura != null || _a.etiquetas.isNotEmpty)
+              if (_a.partitura != null || _a.partituraLejos != null || _a.etiquetas.isNotEmpty)
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
                   sliver: SliverToBoxAdapter(
                     child: Wrap(spacing: 8, runSpacing: 8, children: [
-                      if (_a.partitura case final r?) _Sello(Icons.music_note, nombreObra(r.nombre), () => unawaited(abrirSuya(nav, widget.abridor, _a))),
+                      if (_a.partitura case final r?)
+                        _Sello(Icons.music_note, nombreObra(r.nombre), () => unawaited(abrirSuya(nav, widget.abridor, _a)))
+                      else if (_a.partituraLejos case final n?)
+                        _Sello(Icons.music_off_outlined, nombreObra(n), () => unawaited(unirLejos(nav, widget.abridor, _a))),
                       for (final e in _a.etiquetas) _Sello(Icons.label_outline, e, () => unawaited(elegirEtiquetas(context, _n, _a))),
                     ]),
                   ),

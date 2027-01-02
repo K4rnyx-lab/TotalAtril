@@ -283,9 +283,16 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
   Las fotos se pueden colocar en la hoja, delante o detrás de lo escrito (`colocar_fotos.dart`, `Apunte.puestas`, en partes de la hoja); al PDF pasan con
   `componerHojas`. De la galería, con `Archivos.elegirFotos`.
   **imprimir, guardar en PDF y compartir en DIN A4** (`nota_pdf.dart`, con la pantalla de imprimir de siempre). Falta sincronizarlas (con «Nube y compartir»).
-- **Notas, consultado el 02/01/2027, sin decidir**: sincronizarlas entre aparatos con su cuenta de Google (en su Drive, con el permiso `drive.appdata`, que solo
-  ve lo de la aplicación), una aplicación de notas aparte que comparta el código y los datos, y traer las de Keep desde la exportación de Google Takeout.
-  Keep no tiene API para cuentas personales.
+- **Notas en todos los aparatos** (hecho el 02/01/2027, sin probar con Google de verdad): `nube.dart` (entrar con un código que se escribe en otro aparato, para
+  que valga en la P605 y la P600, y el espacio reservado de su Drive, `drive.appdata`), `sincro.dart` (qué sube y qué baja) y `sincro_ui.dart` (botón de la
+  nube en Notas y aviso en la nota abierta). Cada cambio es un archivo nuevo que dice a cuál sustituye: dos cambios sin verse dejan las dos versiones. No
+  se fía de los relojes. Solo se elimina lo que está en `Apuntes.borradas`. Todo cambio de una nota pasa por `Apuntes.cambiar` (sube `Apunte.vuelta`).
+  De la partitura solo va el nombre (`partituraLejos`). `raices_google.dart`: certificados que Android 5 no trae.
+  Identificación de Google: se pone al compilar (`--dart-define=GOOGLE_ID=… --dart-define=GOOGLE_CLAVE=…`) con el `client_secret_….json` que mandará el
+  usuario, o se elige en la app. **Nunca al repositorio.** Pasos para él: `herramientas/guia-google.md`.
+  Al dejar de sincronizar no se retira el permiso en Google: lo quitaría de todos los aparatos.
+- **Notas, decidido el 02/01/2027**: traer lo de Keep, no hace falta (era por saberlo); Drive para partituras se queda en «Abrir con». Después irá la
+  aplicación de notas aparte, con el mismo código y los mismos datos (mismo cliente de Google).
 - Girar páginas, capas, sellos propios.
 
 ## Por dónde seguir

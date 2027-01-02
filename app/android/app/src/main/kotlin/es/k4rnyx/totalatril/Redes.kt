@@ -10,6 +10,7 @@ import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import io.flutter.plugin.common.MethodCall
@@ -35,6 +36,10 @@ class Redes(private val actividad: Activity) {
                         Intent(if (llamada.arguments == "imprimir") Settings.ACTION_PRINT_SETTINGS else Settings.ACTION_WIFI_SETTINGS),
                     )
                     resultado.success(null)
+                }
+                "web" -> {
+                    actividad.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(llamada.arguments as String)))
+                    resultado.success(true)
                 }
                 else -> resultado.notImplemented()
             }

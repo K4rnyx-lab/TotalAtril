@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Parte de TotalAtril, creado por KnX & Claude (Anthropic): https://github.com/K4rnyx-lab/TotalAtril (condiciones de procedencia en AVISO.txt)
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -58,6 +59,7 @@ Future<Abridor> arrancar(Directory carpeta) async {
     ..volverAEmpezar = () => arrancar(carpeta);
   runApp(TotalAtril(key: UniqueKey(), abridor: a));
   a.recibirSiempre();
+  unawaited(a.sincro.empezar());
   return a;
 }
 

@@ -38,6 +38,9 @@ class RedPropia {
   /// Habla por la wifi aunque no tenga internet, como la que crea una impresora. Al acabar, con false.
   Future<void> porLaWifi(bool si) => _pedir<void>('porLaWifi', si);
 
+  /// Abre una página en el navegador. false si no hay con qué.
+  Future<bool> web(String u) async => Platform.isWindows ? (await Process.run('rundll32', ['url.dll,FileProtocolHandler', u])).exitCode == 0 : await _pedir<bool>('web', u) ?? false;
+
   Future<void> ajustesWifi() async => Platform.isWindows ? await Process.run('cmd', ['/c', 'start', 'ms-settings:network-wifi']) : await _pedir<void>('ajustes', 'wifi');
   Future<void> ajustesImprimir() async => Platform.isWindows ? await Process.run('cmd', ['/c', 'start', 'ms-settings:printers']) : await _pedir<void>('ajustes', 'imprimir');
 }

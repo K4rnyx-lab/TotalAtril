@@ -153,13 +153,37 @@ class FotoPuesta {
 /// Una nota escrita: un texto o una lista con casillas.
 class Apunte {
   Apunte({String? id, this.titulo = '', this.texto = '', this.lista, this.color = ColorNota.ninguno, this.fijado = false, this.archivado = false, this.tirado,
-      List<String>? etiquetas, this.partitura, DateTime? creado, DateTime? cambiado, this.tinta = const [], this.papel = const PapelMano(), this.rayado = false, List<String>? fotos, Map<String, FotoPuesta>? puestas})
+      List<String>? etiquetas, Reciente? partitura, this.partituraLejos, DateTime? creado, DateTime? cambiado, this.tinta = const [], this.papel = const PapelMano(), this.rayado = false, List<String>? fotos, Map<String, FotoPuesta>? puestas})
       : id = id ?? _nuevoId(),
+        _partitura = partitura,
         etiquetas = etiquetas ?? [],
         fotos = fotos ?? [],
         puestas = puestas ?? {},
         creado = creado ?? DateTime.now(),
         cambiado = cambiado ?? creado ?? DateTime.now();
+
+  /// Deja esta como [b], que es la misma nota llegada de otro aparato.
+  void como(Apunte b) {
+    titulo = b.titulo;
+    texto = b.texto;
+    lista = b.lista;
+    color = b.color;
+    tinta = b.tinta;
+    papel = b.papel;
+    rayado = b.rayado;
+    fotos.replaceRange(0, fotos.length, b.fotos);
+    puestas
+      ..clear()
+      ..addAll(b.puestas);
+    fijado = b.fijado;
+    archivado = b.archivado;
+    tirado = b.tirado;
+    etiquetas.replaceRange(0, etiquetas.length, b.etiquetas);
+    partitura = b.partitura;
+    partituraLejos = b.partituraLejos;
+    cambiado = b.cambiado;
+    vuelta++;
+  }
 
   static int _cuenta = 0;
   static String _nuevoId() => '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}${(_cuenta++).toRadixString(36)}';
@@ -188,7 +212,18 @@ class Apunte {
   /// Cuándo se llevó a la papelera. De ahí solo se borra si se pide.
   DateTime? tirado;
   final List<String> etiquetas;
-  Reciente? partitura;
+  Reciente? _partitura;
+  Reciente? get partitura => _partitura;
+  set partitura(Reciente? r) {
+    _partitura = r;
+    partituraLejos = null;
+  }
+
+  /// La partitura a la que se unió en otro aparato, si en este no se sabe cuál es.
+  String? partituraLejos;
+
+  /// Sube con cada cambio: así se sabe si hay algo nuevo sin mirarla entera.
+  int vuelta = 0;
   final DateTime creado;
   DateTime cambiado;
 
@@ -225,7 +260,7 @@ class Apunte {
 
   Apunte copia() => Apunte(
       titulo: titulo, texto: texto, lista: lista == null ? null : [for (final p in lista!) Punto(p.texto, p.hecho)], color: color, etiquetas: [...etiquetas], papel: papel, rayado: rayado, fotos: [...fotos], puestas: {...puestas}, tinta: [for (final t in tinta) t.copia()],
-      partitura: partitura == null ? null : Reciente([...partitura!.ids], partitura!.nombre, sub: partitura!.sub));
+      partitura: partitura == null ? null : Reciente([...partitura!.ids], partitura!.nombre, sub: partitura!.sub), partituraLejos: partituraLejos);
 
   static DateTime? _fecha(Object? x) => x is String ? DateTime.tryParse(x) : null;
 
@@ -243,6 +278,7 @@ class Apunte {
       tirado: _fecha(j['tirado']),
       etiquetas: j['etiquetas'] is List ? [...(j['etiquetas'] as List).whereType<String>()] : null,
       partitura: Reciente.leer(j['partitura']),
+      partituraLejos: j['partitura_de'] is String ? j['partitura_de'] as String : null,
       creado: _fecha(j['creado']),
       cambiado: _fecha(j['cambiado']),
       tinta: j['tinta'] is List ? [...(j['tinta'] as List).map((x) => Trazo.leer(x)).nonNulls] : const [],
@@ -272,7 +308,7 @@ class Apunte {
         if (archivado) 'archivado': true,
         if (tirado case final d?) 'tirado': d.toIso8601String(),
         if (etiquetas.isNotEmpty) 'etiquetas': etiquetas,
-        if (partitura case final r?) 'partitura': r.json,
+        if (partitura case final r?) 'partitura': r.json else if (partituraLejos case final n?) 'partitura_de': n,
         'creado': creado.toIso8601String(),
         'cambiado': cambiado.toIso8601String(),
       };
@@ -294,6 +330,12 @@ class Apuntes extends ChangeNotifier {
   /// null: no se guarda nada (pruebas).
   final File? _archivo;
   final List<Apunte> todos = [];
+
+  /// Las eliminadas para siempre, hasta que se sepa también en los otros aparatos.
+  final Set<String> borradas = {};
+
+  /// Las que se están viendo o escribiendo: no se cambian por debajo.
+  final Set<Apunte> enUso = {};
   OrdenNotas _orden = OrdenNotas.cambio;
   OrdenNotas get orden => _orden;
   set orden(OrdenNotas o) {
@@ -323,6 +365,7 @@ class Apuntes extends ChangeNotifier {
       final j = jsonDecode(await f.readAsString()) as Map;
       final vistos = <String>{};
       todos.addAll((j['notas'] as List).map(Apunte.leer).nonNulls.where((a) => vistos.add(a.id)));
+      if (j['borradas'] case final List<dynamic> l) borradas.addAll(l.whereType<String>());
       _orden = OrdenNotas.values.asNameMap()[j['orden']] ?? OrdenNotas.cambio;
       _tarjetas = j['tarjetas'] != false;
       pluma.leer(j['pluma']);
@@ -360,6 +403,7 @@ class Apuntes extends ChangeNotifier {
       'orden': _orden.name,
       'tarjetas': _tarjetas,
       'pluma': pluma.json,
+      if (borradas.isNotEmpty) 'borradas': [...borradas],
       'notas': [for (final a in todos) a.json],
     });
     return _escritura = _escritura.then((_) async {
@@ -378,17 +422,44 @@ class Apuntes extends ChangeNotifier {
   void cambiar(Apunte a, [void Function()? f, bool tocado = false]) {
     f?.call();
     if (tocado) a.cambiado = DateTime.now();
+    a.vuelta++;
     if (!todos.contains(a)) todos.add(a);
     _cambio();
   }
 
   void borrar(Iterable<Apunte> l) {
-    final fuera = l.toSet();
+    borradas.addAll([for (final a in l) a.id]);
+    _sacar(l.toSet());
+  }
+
+  void _sacar(Set<Apunte> fuera) {
     todos.removeWhere(fuera.contains);
     for (final a in fuera) {
       a.fotos.forEach(_tirarFoto);
     }
     _cambio();
+  }
+
+  /// Pone lo llegado de otro aparato, sin que cuente como un cambio de este.
+  void llega(Apunte b) {
+    final a = todos.where((x) => x.id == b.id).firstOrNull;
+    if (a == null) {
+      todos.add(b);
+    } else {
+      final antes = [...a.fotos];
+      a.como(b);
+      antes.forEach(_tirarFoto);
+    }
+    borradas.remove(b.id);
+    _cambio();
+  }
+
+  /// Se ha eliminado en otro aparato.
+  void seVa(Apunte a) => _sacar({a});
+
+  /// Ya se sabe en los demás aparatos.
+  void borradaEnTodos(String id) {
+    if (borradas.remove(id)) _cambio();
   }
 
   late final _fotos = Directory('${(_archivo?.parent ?? Directory.systemTemp).path}${Platform.pathSeparator}fotos_notas');
@@ -416,7 +487,9 @@ class Apuntes extends ChangeNotifier {
 
   void renombrado(String antes, Elemento ahora) {
     for (final a in todos) {
+      final n = a.partitura?.nombre;
       a.partitura?.renombrado(antes, ahora);
+      if (a.partitura?.nombre != n) a.vuelta++;
     }
     if (todos.any((a) => a.partitura != null)) _cambio();
   }

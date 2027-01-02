@@ -20,6 +20,9 @@ Para empezar un chat nuevo: leer esto, `CLAUDE.md` y `herramientas/listas/prueba
 2. Funciones de VLC (libVLC, LGPL) reunidas en «Más»: ecualizador, pista, retraso, canales, igualar volumen, aleatorio, marcadores, capítulos,
    apagar solo, datos, vídeo, subtítulos, ventanita, capturar, red y enviar a la tele. Sin discos protegidos.
 3. Seguir sonando al salir, barrita mientras se lee y unir un audio a una partitura: **hecho** (02/01/2027); falta compilar y probar el Kotlin.
+4. Notas en todos los aparatos: **hecho** (02/01/2027), probado solo con un Google de mentira. El usuario registra la aplicación con
+   `herramientas/guia-google.md` y manda el `client_secret_….json`, que se pone al compilar y nunca va al repositorio. Probarlo primero en la P605.
+5. Aplicación de notas aparte, cuando lo anterior esté probado. Lo siguiente ahora: grabar con acompañamiento.
 
 ## Después, ya aprobado
 

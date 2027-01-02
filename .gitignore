@@ -2,6 +2,7 @@
 *.pdf
 !app/assets/ejemplo.pdf
 /privado/
+client_secret*.json
 
 # Compilación de Android
 app/android/build/

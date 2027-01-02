@@ -30,6 +30,7 @@ import 'dibujo.dart';
 import 'documento.dart';
 import 'recuperacion.dart';
 import 'sesion.dart';
+import 'sincro.dart';
 import 'tiempos.dart';
 import 'metronomo.dart';
 import 'midi.dart';
@@ -79,6 +80,17 @@ class Abridor {
   /// Una para toda la app: sigue grabando aunque se cambie de pantalla.
   late final grabadora = Grabadora(datos);
   late final bancos = Bancos(ajustes, datos);
+  late Sincro sincro = Sincro(ajustes.apuntes, datos, conocida: conocida);
+
+  /// Una partitura de este aparato que se llama así, aunque esté en otra carpeta.
+  Reciente? conocida(String nombre) {
+    for (final r in [...ajustes.recientes, ...ajustes.favoritas, for (final c in ajustes.colecciones) for (final p in c.piezas) p.partitura]) {
+      if (r.nombre == nombre) return Reciente([...r.ids], r.nombre, sub: r.sub);
+    }
+    final h = indice.todo.where((h) => !h.e.carpeta && h.e.nombre == nombre).firstOrNull;
+    return h == null ? null : Reciente([h.e.id], nombre, sub: h.sub);
+  }
+
   late final oidor = Oidor()
     ..antesDeMidi = bancos.poner
     ..alAcabar = _alAcabarDeOir;

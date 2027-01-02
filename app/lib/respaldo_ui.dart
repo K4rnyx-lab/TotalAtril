@@ -150,6 +150,7 @@ Future<void> recuperarDeRespaldo(NavigatorState nav, Abridor ab) async {
         await hacerRespaldo(datos, antes.path);
         // Desde aquí, lo que hay en la memoria ya no se escribe.
         await ab.ajustes.cerrar();
+        await ab.sincro.cerrar(olvidar: true);
         try {
           await recuperarRespaldo(de.path, datos);
         } catch (_) {
