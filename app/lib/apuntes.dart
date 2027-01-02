@@ -93,7 +93,7 @@ class Pluma {
     if (j is! Map) return;
     if (j['color'] case final int c) color = Color(c);
     if (j['marcador'] case final int c) marcador = Color(c);
-    if (j['grosor'] case final num g) grosor = g.toDouble().clamp(0.5, 20);
+    if (j['grosor'] case final num g) grosor = g.toDouble().clamp(0.4, 20);
     gomaFina = j['gomaFina'] == true;
     papel = PapelMano.leer(j['papel']);
   }

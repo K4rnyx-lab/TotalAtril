@@ -283,6 +283,9 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
   Las fotos se pueden colocar en la hoja, delante o detrás de lo escrito (`colocar_fotos.dart`, `Apunte.puestas`, en partes de la hoja); al PDF pasan con
   `componerHojas`. De la galería, con `Archivos.elegirFotos`.
   **imprimir, guardar en PDF y compartir en DIN A4** (`nota_pdf.dart`, con la pantalla de imprimir de siempre). Falta sincronizarlas (con «Nube y compartir»).
+- **Notas, consultado el 02/01/2027, sin decidir**: sincronizarlas entre aparatos con su cuenta de Google (en su Drive, con el permiso `drive.appdata`, que solo
+  ve lo de la aplicación), una aplicación de notas aparte que comparta el código y los datos, y traer las de Keep desde la exportación de Google Takeout.
+  Keep no tiene API para cuentas personales.
 - Girar páginas, capas, sellos propios.
 
 ## Por dónde seguir
