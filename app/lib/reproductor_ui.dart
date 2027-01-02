@@ -353,7 +353,7 @@ class _PanelReproductorState extends State<PanelReproductor> {
           const SizedBox(width: 10),
           const Dibujo('open_file_folder', tamano: 24),
           const SizedBox(width: 8),
-          Expanded(child: Text(c.nombre, maxLines: 1, overflow: TextOverflow.ellipsis)),
+          Expanded(child: Text(c.nombre, maxLines: 2, overflow: TextOverflow.ellipsis)),
           IconButton(tooltip: 'Cambiar de carpeta', onPressed: _elegir, icon: const Icon(Icons.drive_file_move_outline)),
           IconButton(tooltip: 'Abrir de la red o de internet', onPressed: () => unawaited(abrirDeRed(Navigator.of(context), _ab)), icon: const Icon(Icons.lan_outlined)),
           IconButton(tooltip: 'Volver a mirar', onPressed: _leer, icon: const Icon(Icons.refresh)),

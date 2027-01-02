@@ -458,7 +458,7 @@ void main() {
       await t.tap(find.byTooltip('Volver'));
       await un(t, 900);
       await t.tap(find.byTooltip('Abrir de la red o de internet'));
-      await un(t);
+      await un(t, 900);
       await mira('red');
       await t.pumpWidget(const SizedBox());
     });
