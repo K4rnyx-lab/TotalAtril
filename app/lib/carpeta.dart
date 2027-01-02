@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'abridor.dart';
 import 'ajustes.dart';
 import 'apartados.dart';
+import 'apuntes_ui.dart';
 import 'archivos.dart';
 import 'coleccion.dart';
 import 'casillas.dart';
@@ -18,6 +19,8 @@ import 'colecciones.dart';
 import 'dibujo.dart';
 import 'ficha.dart';
 import 'ficha_ui.dart';
+import 'grabacion.dart';
+import 'grabadora_ui.dart';
 import 'movible.dart';
 import 'renombrar.dart';
 
@@ -84,7 +87,7 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
         final i = l.indexWhere((x) => x.id == _ultima), j = l.indexOf(e);
         if (HardwareKeyboard.instance.isShiftPressed && i >= 0) {
           for (var k = i < j ? i : j; k <= (i < j ? j : i); k++) {
-            if (!l[k].carpeta) _marcar(l[k], si);
+            if (!l[k].carpeta && !_suena(l[k])) _marcar(l[k], si);
           }
         } else {
           _marcar(e, si);
@@ -131,7 +134,7 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
     try {
       final l = [
         for (final e in await widget.abridor.archivos.listar(_camino.last.id))
-          if (!e.nombre.startsWith('.') && (e.carpeta || esPartitura(e.nombre))) e,
+          if (!e.nombre.startsWith('.') && (e.carpeta || esPartitura(e.nombre) || _suena(e) && widget.para == null)) e,
       ];
       if (mounted && turno == _turno) setState(() => _lista = l);
     } catch (e) {
@@ -145,16 +148,29 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
     _cargar();
   }
 
+  static String _cuantos(List<Elemento> l) {
+    final m = l.where(_suena).length, n = l.where((e) => !e.carpeta).length - m;
+    return [if (n > 0 || m == 0) cuantas(n), if (m > 0) '$m MIDI'].join(' · ');
+  }
+
   void _tocar(Elemento e) => e.carpeta
       ? _ir(() => _camino.add(e))
-      : widget.abridor.abrir(Navigator.of(context), _reciente(e));
+      : _suena(e)
+          ? unawaited(widget.abridor.audio(Navigator.of(context),
+              vista: VistaAudio.reproductor, oir: e, lista: [for (final x in _aLaVista ?? const <Elemento>[]) if (_suena(x)) x]))
+          : widget.abridor.abrir(Navigator.of(context), _reciente(e));
+
+  /// Un MIDI no es una partitura: se escucha, y no va a las colecciones.
+  static bool _suena(Elemento e) => !e.carpeta && esMidi(e.nombre);
+
+  List<Elemento>? get _aLaVista => _lista?.where((e) => coincide(e.nombre, _filtro.text) && (e.carpeta || _clase.vale(e.nombre))).toList()
+    ?..sort(_comparar);
 
   Reciente _reciente(Elemento e) => Reciente([e.id], e.nombre, sub: [...widget.sub, for (final c in _camino.skip(1)) c.nombre]);
 
   @override
   Widget build(BuildContext context) {
-    final l = _lista?.where((e) => coincide(e.nombre, _filtro.text) && (e.carpeta || _clase.vale(e.nombre))).toList()
-      ?..sort(_comparar);
+    final l = _aLaVista;
     final esquema = Theme.of(context).colorScheme;
     return PopScope(
       canPop: _camino.length == 1 && (_elegidas.isEmpty || widget.para != null),
@@ -196,7 +212,7 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
                 isDense: true,
                 border: const OutlineInputBorder(),
                 prefixIcon: const Padding(padding: EdgeInsets.all(10), child: Dibujo('magnifying_glass_tilted_left', tamano: 20)),
-                hintText: 'Buscar en esta carpeta',
+                hintText: 'Buscar aquí',
                 suffixIcon: _filtro.text.isEmpty
                     ? null
                     : IconButton(
@@ -211,8 +227,9 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(children: [
               Expanded(
-                child: Wrap(spacing: 6, runSpacing: 4, children: [
+                child: Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
                   for (final c in _Clase.values)
+                    if (c != _Clase.midi || _clase == c || (_lista?.any(_suena) ?? false))
                     ChoiceChip(
                       label: Text(c.nombre),
                       selected: _clase == c,
@@ -220,9 +237,9 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
                       visualDensity: VisualDensity.compact,
                       onSelected: (_) => setState(() => _clase = c),
                     ),
+                  if (l != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Text(_cuantos(l), style: Theme.of(context).textTheme.bodySmall)),
                 ]),
               ),
-              if (l != null) Text(cuantas(l.where((e) => !e.carpeta).length), style: Theme.of(context).textTheme.bodySmall),
               IconButton(
                   tooltip: 'Columnas',
                   visualDensity: VisualDensity.compact,
@@ -240,7 +257,7 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
                     ? const Center(child: CircularProgressIndicator())
                     : l.isEmpty
                         ? _mensaje(_lista!.isEmpty
-                            ? 'Aquí no hay partituras: ni PDF, ni imágenes, ni letras, ni otras carpetas.'
+                            ? 'Aquí no hay partituras: ni PDF, ni imágenes, ni letras, ni MIDI, ni otras carpetas.'
                             : 'Nada coincide con lo que buscas.')
                         : ListView.builder(
                             itemCount: l.length,
@@ -272,7 +289,7 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
 
   Widget _cabecera(List<Elemento> l, bool ancha, List<(Columna, double)> columnas) {
     final t = Theme.of(context);
-    final archivos = l.where((e) => !e.carpeta).toList();
+    final archivos = l.where((e) => !e.carpeta && !_suena(e)).toList();
     final marcados = archivos.where((e) => _elegidas.containsKey(e.id)).length;
     return Material(
       color: t.colorScheme.surfaceContainerHigh,
@@ -291,7 +308,7 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
                     }),
           ),
         ),
-        if (!ancha && columnas.fold(0.0, (n, c) => n + c.$2) > (MediaQuery.sizeOf(context).width - 144).clamp(0, 400)) ...[
+        if (!ancha && columnas.fold(0.0, (n, c) => n + MediaQuery.textScalerOf(context).scale(c.$2)) > (MediaQuery.sizeOf(context).width - 144).clamp(0, 400)) ...[
           const Spacer(),
           OrdenarPor(
               columnas: _ajustes.columnas('carpeta').orden,
@@ -315,16 +332,22 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
   }
 
   List<PopupMenuEntry<VoidCallback>> _menu(List<Elemento> l, Elemento e) {
-    final nav = Navigator.of(context), a = widget.abridor;
+    final nav = Navigator.of(context), a = widget.abridor, suena = _suena(e), con = suena ? _ajustes.partituraDe(e.id) : null;
     return [
       for (final (d, x, f) in [
-        if (e.carpeta) ('open_file_folder', 'Abrir', () => _tocar(e)) else ('open_book', 'Abrir', () => _tocar(e)),
+        if (e.carpeta) ('open_file_folder', 'Abrir', () => _tocar(e)) else if (suena) ('audio', 'Escuchar', () => _tocar(e)) else ('open_book', 'Abrir', () => _tocar(e)),
+        if (suena)
+          (
+            'musical_score',
+            con == null ? 'Unir a una partitura…' : 'Su partitura…',
+            () => unawaited(unirA(nav, a, con, esto: 'El audio', abrir: () => a.abrir(nav, Reciente([...con!.ids], con.nombre)), poner: (r) => _ajustes.unirAudio(e.id, r)))
+          ),
         if (!e.carpeta && a.archivos.puedeCompartir) ('outbox_tray', 'Compartir…', () => unawaited(a.compartir(nav, [_reciente(e)]))),
-        if (!e.carpeta) ('printer', 'Imprimir o guardar en PDF…', () => unawaited(a.imprimir(nav, _reciente(e)))),
-        if (!e.carpeta) ('clipboard', 'Ficha…', () => unawaited(pedirFicha(context, _ajustes, [(e.id, e.nombre)]))),
+        if (!e.carpeta && !suena) ('printer', 'Imprimir o guardar en PDF…', () => unawaited(a.imprimir(nav, _reciente(e)))),
+        if (!e.carpeta && !suena) ('clipboard', 'Ficha…', () => unawaited(pedirFicha(context, _ajustes, [(e.id, e.nombre)]))),
         if (!e.carpeta) ('pencil', 'Cambiar el nombre…', () => unawaited(_renombrar(e))),
         ('round_pushpin', 'Mostrar ubicación', () => unawaited(a.mostrarUbicacion(nav, _reciente(e)))),
-        if (!e.carpeta)
+        if (!e.carpeta && !suena)
           (
             'books',
             widget.para == null ? 'Añadir a una colección…' : 'Elegir o quitar',
@@ -366,14 +389,14 @@ class _PantallaCarpetaState extends State<PantallaCarpeta> {
               ? t.colorScheme.surfaceContainerLow
               : t.colorScheme.surface,
       child: InkWell(
-        onTap: () => !e.carpeta && (widget.para != null || _elegidas.isNotEmpty || HardwareKeyboard.instance.isControlPressed) ? _casilla(l, e) : _tocar(e),
+        onTap: () => !e.carpeta && !_suena(e) && (widget.para != null || _elegidas.isNotEmpty || HardwareKeyboard.instance.isControlPressed) ? _casilla(l, e) : _tocar(e),
         onSecondaryTapDown: (d) => _menuEn(d.globalPosition, l, e),
-        onLongPress: e.carpeta ? null : () => _casilla(l, e),
+        onLongPress: e.carpeta || _suena(e) ? null : () => _casilla(l, e),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 48),
           child: Row(children: [
             Casilla(e.carpeta ? 'file_folder' : dibujoDe(e.nombre),
-                siempre: _siempre, eligiendo: _elegidas.isNotEmpty, elegida: si, alTocar: e.carpeta ? null : () => _casilla(l, e)),
+                siempre: _siempre, eligiendo: _elegidas.isNotEmpty, elegida: si, alTocar: e.carpeta || _suena(e) ? null : () => _casilla(l, e)),
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
@@ -468,10 +491,11 @@ enum _Clase {
   todo('Todo'),
   pdf('PDF'),
   imagen('Imágenes'),
-  letra('Letras');
+  letra('Letras'),
+  midi('MIDI');
 
   const _Clase(this.nombre);
   final String nombre;
 
-  bool vale(String n) => this == todo || this == (n.toLowerCase().endsWith('.pdf') ? pdf : esLetra(n) ? letra : imagen);
+  bool vale(String n) => this == todo || this == (n.toLowerCase().endsWith('.pdf') ? pdf : esLetra(n) ? letra : esMidi(n) ? midi : imagen);
 }

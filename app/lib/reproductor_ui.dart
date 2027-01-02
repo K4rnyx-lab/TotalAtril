@@ -121,7 +121,7 @@ const _naranja = Color(0xffff8f1f), _ambar = Color(0xffffb300);
 // ---- La pantalla ------------------------------------------------------------
 
 class PanelReproductor extends StatefulWidget {
-  const PanelReproductor(this.abridor, {super.key, this.solo, required this.quitarSolo, this.oir, this.alGrabar});
+  const PanelReproductor(this.abridor, {super.key, this.solo, required this.quitarSolo, this.oir, this.lista = const [], this.alGrabar});
 
   /// Ya está puesto de acompañamiento: se pasa a la grabadora.
   final VoidCallback? alGrabar;
@@ -130,6 +130,9 @@ class PanelReproductor extends StatefulWidget {
 
   /// La que suena nada más abrir.
   final Elemento? oir;
+
+  /// Los de la carpeta de la que viene [oir], si no es la de las grabaciones.
+  final List<Elemento> lista;
 
   /// Solo las de esta partitura.
   final Reciente? solo;
@@ -194,6 +197,8 @@ class _PanelReproductorState extends State<PanelReproductor> {
           _l = l;
           _fallo = null;
         });
+        // Si ha empezado a sonar antes de saber qué hay en la carpeta.
+        if (o.id case final id?) o.lista = _listaDe(id);
       }
     } catch (e) {
       if (mounted) setState(() => _fallo = e);
@@ -220,7 +225,7 @@ class _PanelReproductorState extends State<PanelReproductor> {
         _cargando = e;
         _enLista = false;
       });
-      o.lista = _paraOir;
+      o.lista = _listaDe(e.id);
       await _ab.oir(e);
     } catch (x) {
       if (mounted && o.id != e.id) {
@@ -429,10 +434,13 @@ class _PanelReproductorState extends State<PanelReproductor> {
   /// Sin los vídeos: esos se ven, no se oyen uno detrás de otro.
   List<Elemento> get _paraOir => [for (final e in _visibles) if (!esVideo(e.nombre)) e];
 
+  /// Entre cuáles está: los de aquí o, si viene de otra carpeta, los de esa.
+  List<Elemento> _listaDe(String? id) => [_paraOir, widget.lista, o.lista].firstWhere((l) => l.any((e) => e.id == id), orElse: () => _paraOir);
+
   /// La anterior o la siguiente de la lista.
   Elemento? _vecina(int s, {bool vuelta = false}) {
     if (a.alAzar && o.lista.isNotEmpty) return _ab.vecino(s);
-    final l = _paraOir, i = l.indexWhere((e) => e.id == o.id);
+    final l = _listaDe(o.id), i = l.indexWhere((e) => e.id == o.id);
     if (l.isEmpty) return null;
     final j = i + s;
     return j >= 0 && j < l.length ? l[j] : vuelta ? l[j % l.length] : null;

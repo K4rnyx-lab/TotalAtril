@@ -48,7 +48,7 @@ enum Util {
 
 /// Metrónomo, afinador, notas de referencia y medidor de decibelios.
 class PantallaMusica extends StatefulWidget {
-  const PantallaMusica({super.key, required this.abridor, this.inicial = Util.metronomo, this.vistaAudio = VistaAudio.grabadora, this.solo, this.oir});
+  const PantallaMusica({super.key, required this.abridor, this.inicial = Util.metronomo, this.vistaAudio = VistaAudio.grabadora, this.solo, this.oir, this.lista = const []});
   final Abridor abridor;
   final VistaAudio vistaAudio;
 
@@ -57,6 +57,9 @@ class PantallaMusica extends StatefulWidget {
 
   /// La grabación con la que se abre el reproductor.
   final Elemento? oir;
+
+  /// Lo que va antes y después de [oir], si no viene de la carpeta de las grabaciones.
+  final List<Elemento> lista;
   final Util inicial;
 
   @override
@@ -202,7 +205,7 @@ class _PantallaMusicaState extends State<PantallaMusica> {
       Util.decibelios => _Decibelios(a, key: clave, entera: _entera),
       Util.audio => _audio == VistaAudio.grabadora
           ? PanelGrabadora(widget.abridor, key: clave, entera: _entera, alGuardar: () => setState(() => _audio = VistaAudio.reproductor))
-          : PanelReproductor(widget.abridor, oir: _oir, solo: _solo, quitarSolo: () => setState(() => _solo = null), alGrabar: () => setState(() => _audio = VistaAudio.grabadora)),
+          : PanelReproductor(widget.abridor, oir: _oir, lista: widget.lista, solo: _solo, quitarSolo: () => setState(() => _solo = null), alGrabar: () => setState(() => _audio = VistaAudio.grabadora)),
     };
     if (_entera) {
       final tumbada = MediaQuery.orientationOf(context) == Orientation.landscape;

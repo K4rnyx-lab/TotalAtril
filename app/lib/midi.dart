@@ -64,6 +64,8 @@ class ParteMidi {
 /// Los sonidos con que se tocan los MIDI.
 enum BancoSonidos {
   dentro('Normal', 'FluidR3 Mono. Viene con TotalAtril.', 'FluidR3Mono_GM.sf3', 23614353),
+  muse('MuseScore', 'MuseScore General, el de ese programa.', 'MuseScore_General.sf3', 39900972,
+      url: 'https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/MuseScore_General.sf3'),
   completo('Completo', 'FluidR3 GM, en estéreo.', 'FluidR3_GM.sf2', 148398306,
       url: 'https://github.com/pianobooster/fluid-soundfont/releases/download/v3.1/FluidR3_GM.sf2'),
   propio('Uno tuyo', 'Un archivo SF2 o SF3.', 'propio.sf', 0);

@@ -234,8 +234,11 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
   - **MIDI, hecho para la 18 (02/01/2027)**: `nativo/midi.cpp` lee el archivo (una parte por pista y canal, con su nombre y su volumen) y lo toca con
     TinySoundFont (`codec/tinysoundfont`, con un cambio nuestro: solo carga las muestras de los instrumentos que se usan). Tono y velocidad se cambian en
     las notas, sin Rubber Band. En Dart, `midi.dart` (`ParteMidi`, `Bancos`) y `midi_ui.dart` (mezclador «Partes» y «Sonidos de los MIDI»). El banco
-    FluidR3 Mono va en `assets/sonidos` y la primera vez se copia a la carpeta de datos; FluidR3 GM (142 MB) se descarga si se pide. La mezcla se guarda en
-    `ComoTocar.partes`. Falta: MuseScore General (hay que comprobar su dirección, ftp.osuosl.org), y abrir MIDI desde Carpeta. Sin probar en aparatos.
+    FluidR3 Mono va en `assets/sonidos` y la primera vez se copia a la carpeta de datos; MuseScore General (38 MB, de ftp.osuosl.org) y FluidR3 GM (142 MB) se descargan si se piden: si
+    cambian de tamaño en su servidor, la descarga se da por incompleta. El de MuseScore, ya abierto, ocupa mucha más memoria (unos 250 MB): mirarlo en la
+    P605. La mezcla se guarda en `ComoTocar.partes`. Sin probar en aparatos.
+    En Carpeta salen los MIDI (`_suena`): se escuchan, se unen a una partitura y se comparten, pero no se eligen ni van a las colecciones. En el
+    reproductor, el anterior y el siguiente son los de esa carpeta (`_listaDe`).
   - **Sigue sonando fuera del reproductor (18)**: `PastillaOir` (grabadora_ui.dart) sale si `Oidor.elemento` no es null y `seMira` es false. `Abridor.oir` y
     `_alAcabarDeOir` tocan y pasan al siguiente de `Oidor.lista`, aunque no se vea la pantalla. En pausa, al salir se cierra. Con la aplicación en segundo
     plano, el servicio `Sonando` (Audio.kt): aviso con pausa, llamadas, otra música y auriculares quitados. Se une a una partitura con `unirA`

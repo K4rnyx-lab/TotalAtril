@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Parte de TotalAtril, creado por KnX & Claude (Anthropic): https://github.com/K4rnyx-lab/TotalAtril (condiciones de procedencia en AVISO.txt)
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -9,9 +10,13 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:totalatril/abridor.dart';
 import 'package:totalatril/ajustes.dart';
 import 'package:totalatril/archivos.dart';
+import 'package:totalatril/carpeta.dart';
+import 'package:totalatril/coleccion.dart';
 import 'package:totalatril/grabacion.dart';
+import 'package:totalatril/main.dart';
 import 'package:totalatril/midi.dart';
 import 'package:totalatril/sonido.dart';
 import 'package:totalatril/tocar.dart';
@@ -19,9 +24,21 @@ import 'package:totalatril/tocar.dart';
 import 'cabe.dart';
 import 'fuentes_de_prueba.dart';
 import 'grabadora_test.dart' show Conmigo, MotorFalso;
-import 'inicio_test.dart' show esperar, foto, poner;
+import 'inicio_test.dart' show Falsos, esperar, foto, poner, usb;
 import 'musica_test.dart' show SonidoFalso;
 import 'reproductor_test.dart' show TocarFalso;
+
+class _ConMidis extends Falsos {
+  @override
+  Future<String> preparar(String id) async => '$id.mid';
+  @override
+  Future<List<Elemento>> listar(String carpeta) async => [
+        const Elemento('$usb/jota', 'Jota.mid', tamano: 30000),
+        const Elemento('$usb/pasodoble', 'Pasodoble de la banda.MIDI', tamano: 42000),
+        const Elemento('$usb/vals', 'Vals.pdf', tamano: 90000),
+        const Elemento('$usb/x', 'Ensayo.mp3', tamano: 90000),
+      ];
+}
 
 class MidiFalso extends TocarFalso {
   String? conBanco;
@@ -184,11 +201,63 @@ void main() {
     });
   }
 
+  for (final (n, s, letra) in const [('movil', Size(411, 850), 1.0), ('chico', Size(320, 568), 1.0), ('grande', Size(360, 780), 1.6), ('tableta', Size(1280, 752), 1.0), ('tabletapie', Size(800, 1232), 1.0)]) {
+    testWidgets('los MIDI, en su carpeta: se escuchan y no se mezclan con las partituras: $n', (t) async {
+      t.platformDispatcher.textScaleFactorTestValue = letra;
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      final a = Ajustes()..casillas = true;
+      // Ya sacado: aquí no hay que copiar los sonidos.
+      File('${(Directory('${datos.path}/bancos')..createSync()).path}/FluidR3Mono_GM.sf3').openSync(mode: FileMode.write)
+        ..truncateSync(BancoSonidos.dentro.tamano)
+        ..closeSync();
+      await poner(t, _ConMidis(), a, s, datos: datos);
+      final ab = t.widget<TotalAtril>(find.byType(TotalAtril)).abridor;
+      unawaited(ab.navegador.currentState!.push(MaterialPageRoute<void>(builder: (_) => PantallaCarpeta(abridor: ab, raiz: const Elemento(usb, 'Pendrive', carpeta: true)))));
+      await esperar(t);
+      await foto(t, 'carpeta-midi-$n');
+      expect(malCortados(t), isEmpty);
+      expect(find.text('1 partitura · 2 MIDI'), findsOneWidget);
+      // «Elegir todas» no los coge: no van a las colecciones.
+      await t.tap(find.byTooltip('Elegir todas'));
+      await t.pump();
+      expect(find.textContaining('1 elegida'), findsOneWidget);
+      await t.tap(find.byTooltip('Nada elegido'));
+      await t.pump();
+      await t.tap(find.byTooltip('Opciones de Jota.mid'));
+      await t.pumpAndSettle();
+      expect((find.text('Unir a una partitura…').evaluate().length, find.text('Imprimir o guardar en PDF…').evaluate().length, find.text('Añadir a una colección…').evaluate().length), (1, 0, 0));
+      await foto(t, 'carpeta-midi-$n-menu');
+      await t.tapAt(const Offset(2, 2));
+      await t.pumpAndSettle();
+      await t.tap(find.widgetWithText(ChoiceChip, 'MIDI'));
+      await t.pump();
+      expect((find.text('Vals.pdf').evaluate().length, find.text('2 MIDI').evaluate().length), (0, 1));
+      await t.tap(find.text('Jota.mid'));
+      await esperar(t);
+      expect((m.ruta, m.suena), ('$usb/jota.mid', true));
+      // El siguiente es el otro MIDI de esa carpeta.
+      await t.tap(find.byTooltip('Siguiente').first);
+      await esperar(t);
+      expect(m.ruta, '$usb/pasodoble.mid');
+      await t.tap(find.byTooltip('Pausa').first);
+      await esperar(t);
+      await t.pumpWidget(const SizedBox());
+    });
+  }
+
+  testWidgets('eligiendo para una colección no salen los MIDI', (t) async {
+    final a = Ajustes();
+    await t.pumpWidget(MaterialApp(home: PantallaCarpeta(abridor: Abridor(_ConMidis(), a, datos), raiz: const Elemento(usb, 'Pendrive', carpeta: true), para: Coleccion('Bolo'))));
+    await esperar(t);
+    expect((find.text('Vals.pdf').evaluate().length, find.text('Jota.mid').evaluate().length, find.text('MIDI').evaluate().length), (1, 0, 0));
+  });
+
   // Con el motor y el banco de verdad.
   test('de verdad: cambia el tono, calla una parte y se guarda', () async {
     final motor = MotorTocar.nativo(), de = File('${datos.path}/p.mid')..writeAsBytesSync(unMidi()), sale = '${datos.path}/sale.wav';
     await expectLater(motor.guardar(de.path, sale, const ComoTocar()), throwsA(isA<FormatException>().having((e) => e.message, 'mensaje', contains('sonidos'))));
-    motor.banco('assets/sonidos/FluidR3Mono_GM.sf3', false);
+    // BANCO: para probar otro.
+    motor.banco(Platform.environment['BANCO'] ?? 'assets/sonidos/FluidR3Mono_GM.sf3', false);
     (double, double) mide(double desde) {
       final d = File(sale).readAsBytesSync(), x = <double>[];
       for (var i = 44 + (desde * 44100).round() * 6; x.length < 22050 && i + 2 < d.length; i += 6) {
