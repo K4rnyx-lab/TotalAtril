@@ -85,6 +85,45 @@ void main() {
     expect(repartir([pie], [0], o, papel: const Size(420, 595)).single.hoja, const Size(420, 595));
   });
 
+  test('rellenar la hoja no recorta ni deforma demasiado', () {
+    const o = Impresion(tamano: Tamano.rellenar);
+    final a4 = TipoPapel.a4.puntos;
+    final p = repartir([const Size(612, 792)], [0], o).single.puestas.single;
+    expect((p.sitio.width - a4.width).abs() + (p.sitio.height - a4.height).abs(), lessThan(0.01));
+    expect(p.escalaAlto / p.escala, inInclusiveRange(1.0, 1.2));
+    final g = repartir([const Size(842, 595), pie, pie], [0, 1, 2], o).first.puestas.single;
+    expect((g.girada, g.sitio.height > 840), (true, true));
+    // Muy cuadrada: se deja hueco antes que estirarla más.
+    final c = repartir([const Size(500, 500)], [0], o).single.puestas.single;
+    expect(c.escalaAlto / c.escala, closeTo(1.2, 0.001));
+    expect(c.sitio.height, lessThan(a4.height));
+    for (final x in repartir([pie, pie], [0, 1], o.con(porCara: PorCara.dos)).single.puestas) {
+      expect(x.sitio.height, closeTo(a4.width, 0.1));
+    }
+  });
+
+  test('los números, en el orden en que se leen', () {
+    List<List<String>> n(List<Cara> l) => [for (final c in l) [for (final x in c.numeros) x.$1]];
+    final t = List.filled(9, pie);
+    const o = Impresion(numerar: Numerar.fuera);
+    expect(n(repartir(t, [4, 5], const Impresion())), [<String>[], <String>[]]);
+    final l = repartir(t, [4, 5, 6], o);
+    expect(n(l), [['1'], ['2'], ['3']]);
+    expect((l[0].numeros.single.$2.dx > 500, l[1].numeros.single.$2.dx < 50), (true, true));
+    expect(n(repartir(t, [0, 1, 2], o.con(porCara: PorCara.dos))), [['1', '2'], ['3']]);
+    expect(n(repartir(t, [for (var i = 0; i < 8; i++) i], o.con(porCara: PorCara.cuadernillo))), [['8', '1'], ['2', '7'], ['6', '3'], ['4', '5']]);
+    expect(n(repartir(t, [for (var i = 0; i < 5; i++) i], o.con(porCara: PorCara.cuadernillo))), [['1'], ['2'], ['3'], ['4', '5']]);
+    for (final x in Numerar.values.skip(1)) {
+      for (final c in PorCara.values) {
+        for (final k in repartir(t, [0, 1, 2], o.con(numerar: x, porCara: c))) {
+          for (final (_, p) in k.numeros) {
+            expect((Offset.zero & k.hoja).deflate(bordeImpresora).contains(p), isTrue);
+          }
+        }
+      }
+    }
+  });
+
   test('dos por cara, cuadernillo y las dos caras a mano', () {
     final t = List.filled(9, pie);
     final dos = repartir(t, [0, 1, 2], const Impresion(porCara: PorCara.dos));
@@ -102,7 +141,7 @@ void main() {
   });
 
   test('se guarda y se lee igual', () {
-    final o = const Impresion().con(papel: TipoPapel.a5, tamano: Tamano.medida, ciento: 999, caras: Caras.mano, color: false).con(aPdf: true, papel: TipoPapel.a3);
+    final o = const Impresion().con(papel: TipoPapel.a5, tamano: Tamano.medida, ciento: 999, caras: Caras.mano, color: false, numerar: Numerar.fuera).con(aPdf: true, papel: TipoPapel.a3);
     expect((o.papel, o.papelPdf, o.ciento), (TipoPapel.a5, TipoPapel.a3, 400));
     expect(Impresion.leer(jsonDecode(jsonEncode(o.json))).json, o.json);
     expect(Impresion.leer({'papel': 'original', 'ciento': 'x', 'caras': 3}).json, const Impresion().json);
@@ -146,11 +185,15 @@ void main() {
               ...repartir([tam], [0], const Impresion(tamano: Tamano.real)),
               ...repartir([tam], [0], const Impresion(), papel: tam.width > tam.height ? const Size(400, 600) : const Size(600, 400)),
               ...repartir([tam], [0, 0], const Impresion(porCara: PorCara.dos)),
+              ...repartir([tam], [0], const Impresion(tamano: Tamano.rellenar, numerar: Numerar.abajo)),
             ];
             expect(caras[2].puestas.single.girada, isTrue);
             await componerHojas(r, s, caras);
             for (final (n, c) in caras.indexed) {
               final v = await ver(s, n, foto: 'imp_${giro}_$n');
+              for (final (_, p) in c.numeros) {
+                expect([for (var x = 0.0; x < 6; x++) for (var y = 1.0; y < 7; y++) v(p.dx + x, p.dy - y).r].any((r) => r < 0.5), isTrue, reason: 'el número');
+              }
               for (final p in c.puestas) {
                 final q = p.sitio, k = 12 * p.escala;
                 final es = [q.topLeft + Offset(k, k), q.topRight + Offset(-k, k), q.bottomRight + Offset(-k, -k), q.bottomLeft + Offset(k, -k)];
@@ -158,7 +201,7 @@ void main() {
                 Color en(int i) => v(es[(i + g) % 4].dx, es[(i + g) % 4].dy);
                 expect([en(0), en(1), en(2), en(3)],
                     const [Color(0xffff0000), Color(0xff00ff00), Color(0xffffffff), Color(0xff0000ff)], reason: 'hoja $n');
-                expect(v(q.left - 3 < 0 ? 0 : q.left - 3, q.top + k), const Color(0xffffffff));
+                if (q.left > 3) expect(v(q.left - 3, q.top + k), const Color(0xffffffff));
               }
             }
           }));
@@ -224,6 +267,18 @@ void main() {
           await t.pumpAndSettle();
         }
 
+        await elegir('Número en cada página', 'por fuera');
+        await elegir('Tamaño', 'Rellenar');
+        // Con dos toques se amplía, y se vuelve.
+        for (final si in [true, false]) {
+          final c = t.getCenter(find.byType(PageView));
+          await t.tapAt(c);
+          await t.pump(const Duration(milliseconds: 60));
+          await t.tapAt(c);
+          await pasa(t);
+          expect(t.widget<PageView>(find.byType(PageView)).physics, si ? isNotNull : isNull);
+          if (si) await foto(t, 'pi_${n}_ampliada');
+        }
         await elegir('Hojas', 'a mano');
         await elegir('Color', 'Blanco y negro');
         await pasa(t);

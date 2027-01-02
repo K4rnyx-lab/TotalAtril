@@ -15,6 +15,7 @@ import 'archivos.dart';
 import 'campo.dart';
 import 'colecciones.dart' show pedirTexto;
 import 'dibujo.dart';
+import 'fotos_nota.dart' show Ampliable;
 import 'documento.dart';
 import 'hojas.dart';
 import 'ipp.dart';
@@ -69,7 +70,10 @@ class PantallaImprimirState extends State<PantallaImprimir> {
   int _cara = 0;
   Directory? _tmp;
   int _hechos = 0;
-  final _fotos = <(bool, int), Future<ui.Image>>{};
+  final _fotos = <(bool, int, bool), Future<ui.Image>>{};
+
+  /// La cara que se ve, ampliada: entonces se dibuja con más detalle y no se pasa de hoja al moverla.
+  bool _ampliada = false;
   late final _hojas = PageController();
   late final _impresora = LaImpresora(widget.ajustes, widget.buscador);
   int _copias = 1;
@@ -145,8 +149,8 @@ class PantallaImprimirState extends State<PantallaImprimir> {
     if (!o.aPdf) _impresora.empezar();
   }
 
-  Future<ui.Image> _foto(int p) => _fotos[(_conNotas, p)] ??= () {
-        final d = _doc!, t = d.tamano(p), w = math.min(900, (t.width * 1.6).round());
+  Future<ui.Image> _foto(int p, {bool grande = false}) => _fotos[(_conNotas, p, grande)] ??= () {
+        final d = _doc!, t = d.tamano(p), w = grande ? 2600 : math.min(900, (t.width * 1.6).round());
         // Solo las últimas: una colección puede tener cientos.
         if (_fotos.length > 12) {
           final k = _fotos.keys.first;
@@ -447,13 +451,13 @@ class PantallaImprimirState extends State<PantallaImprimir> {
       fila(
         _campo(
             'Tamaño',
-            comoOriginal || o.tamano == Tamano.medida ? '${comoOriginal ? 100 : o.ciento} %' : doble ? Tamano.ajustar.nombre : o.tamano.nombre,
+            comoOriginal || !doble && o.tamano == Tamano.medida ? '${comoOriginal ? 100 : o.ciento} %' : doble && o.tamano != Tamano.rellenar ? Tamano.ajustar.nombre : o.tamano.nombre,
             [
               for (final x in Tamano.values)
-                if (!_que.foto || x == Tamano.ajustar || x == Tamano.medida) (x, x == Tamano.medida ? '${x.nombre}…' : x.nombre, x.ayuda),
+                if (x == Tamano.ajustar || x == Tamano.rellenar || !doble && (!_que.foto || x == Tamano.medida)) (x, x == Tamano.medida ? '${x.nombre}…' : x.nombre, x.ayuda),
             ],
             o.tamano,
-            comoOriginal || doble ? null : _elegirTamano),
+            comoOriginal ? null : _elegirTamano),
         _campo('Color', o.color ? 'Color' : 'Blanco y negro', const [(true, 'Color', ''), (false, 'Blanco y negro', '')], o.color,
             (x) => _poner(_o.con(color: x))),
       ),
@@ -462,6 +466,13 @@ class PantallaImprimirState extends State<PantallaImprimir> {
             o.aPdf ? null : (Caras x) => _poner(_o.con(caras: x))),
         _campo('Mis anotaciones', !_que.hayNotas ? 'No hay' : o.notas ? 'Con ellas' : 'Sin ellas',
             const [(true, 'Con mis anotaciones', ''), (false, 'Solo la partitura', '')], o.notas, _que.hayNotas ? (bool x) => _poner(_o.con(notas: x)) : null),
+      ),
+      Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Row(children: [
+          _campo('Número en cada página', o.numerar.nombre, [for (final x in Numerar.values) (x, x.nombre, x.ayuda)], o.numerar,
+              (x) => _poner(_o.con(numerar: x))),
+        ]),
       ),
       const SizedBox(height: 8),
       Row(children: [
@@ -519,11 +530,19 @@ class PantallaImprimirState extends State<PantallaImprimir> {
       Expanded(
         child: PageView.builder(
           controller: _hojas,
+          physics: _ampliada ? const NeverScrollableScrollPhysics() : null,
           itemCount: caras.length,
-          onPageChanged: (x) => setState(() => _cara = x),
-          itemBuilder: (_, n) => Padding(
-            padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
-            child: _Previa(caras[n], _foto, _conNotas, gris: !_o.color, borde: _o.aPdf ? 0 : bordeImpresora),
+          onPageChanged: (x) => setState(() {
+            _cara = x;
+            _ampliada = false;
+          }),
+          itemBuilder: (_, n) => Ampliable(
+            key: ValueKey(n),
+            alAmpliar: (si) => si == _ampliada ? null : setState(() => _ampliada = si),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
+              child: _Previa(caras[n], _foto, _conNotas, gris: !_o.color, borde: _o.aPdf ? 0 : bordeImpresora, grande: _ampliada && n == _cara),
+            ),
           ),
         ),
       ),
@@ -587,10 +606,10 @@ class PantallaImprimirState extends State<PantallaImprimir> {
 
 /// Una cara como va a salir. La raya de puntos es hasta donde llega la impresora.
 class _Previa extends StatelessWidget {
-  const _Previa(this.cara, this.foto, this.notas, {required this.gris, required this.borde});
+  const _Previa(this.cara, this.foto, this.notas, {required this.gris, required this.borde, required this.grande});
   final Cara cara;
-  final Future<ui.Image> Function(int pagina) foto;
-  final bool notas, gris;
+  final Future<ui.Image> Function(int pagina, {bool grande}) foto;
+  final bool notas, gris, grande;
   final double borde;
 
   static const _gris = ColorFilter.matrix([0.3, 0.59, 0.11, 0, 0, 0.3, 0.59, 0.11, 0, 0, 0.3, 0.59, 0.11, 0, 0, 0, 0, 0, 1, 0]);
@@ -607,16 +626,23 @@ class _Previa extends StatelessWidget {
                   rect: Rect.fromLTRB(p.sitio.left * k, p.sitio.top * k, p.sitio.right * k, p.sitio.bottom * k),
                   child: RotatedBox(
                     quarterTurns: p.girada ? 1 : 0,
-                    child: FutureBuilder<ui.Image>(
-                      key: ValueKey((p.pagina, notas)),
-                      future: foto(p.pagina),
-                      builder: (_, s) => s.data == null
-                          ? const SizedBox.expand()
-                          : RawImage(image: s.data, fit: BoxFit.fill, filterQuality: FilterQuality.medium),
-                    ),
+                    child: Stack(fit: StackFit.expand, children: [
+                      // Debajo sigue la de siempre: la grande tarda un poco.
+                      for (final g in [false, if (grande) true])
+                        FutureBuilder<ui.Image>(
+                          key: ValueKey((p.pagina, notas, g)),
+                          future: foto(p.pagina, grande: g),
+                          builder: (_, s) => s.data == null
+                              ? const SizedBox.expand()
+                              : RawImage(image: s.data, fit: BoxFit.fill, filterQuality: FilterQuality.medium),
+                        ),
+                    ]),
                   ),
                 ),
             ]);
+            if (cara.numeros.isNotEmpty) {
+              paginas = Stack(fit: StackFit.expand, children: [paginas, CustomPaint(painter: _Numeros(cara, k))]);
+            }
             if (gris) paginas = ColorFiltered(colorFilter: _gris, child: paginas);
             return DecoratedBox(
               decoration: const BoxDecoration(color: Colors.white, boxShadow: [BoxShadow(blurRadius: 6, color: Colors.black38)]),
@@ -627,6 +653,26 @@ class _Previa extends StatelessWidget {
           }),
         ),
       );
+}
+
+class _Numeros extends CustomPainter {
+  _Numeros(this.cara, this.k);
+  final Cara cara;
+  final double k;
+
+  @override
+  void paint(Canvas c, Size z) {
+    for (final (s, p) in cara.numeros) {
+      final t = TextPainter(
+          text: TextSpan(text: s, style: TextStyle(fontFamily: 'Roboto', fontSize: Cara.letra * k, color: Colors.black)), textDirection: TextDirection.ltr)
+        ..layout();
+      t.paint(c, p * k - Offset(0, t.computeDistanceToActualBaseline(TextBaseline.alphabetic)));
+      t.dispose();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Numeros o) => o.cara != cara || o.k != k;
 }
 
 class _Borde extends CustomPainter {

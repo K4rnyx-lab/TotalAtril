@@ -31,6 +31,7 @@ enum TipoPapel {
 
 enum Tamano {
   ajustar('Ajustar a la hoja', 'Lo más grande que quepa entero'),
+  rellenar('Rellenar la hoja', 'Hasta el borde, aunque se estire un poco'),
   real('Tamaño real', 'Al 100 %, como es la hoja original'),
   reducir('Real, si cabe', 'Al 100 %, y solo se reduce si se sale'),
   medida('A medida', 'El tanto por ciento que elijas');
@@ -54,6 +55,18 @@ enum PorCara {
   cuadernillo('Cuadernillo', 'Para doblar por la mitad y leer como un libro');
 
   const PorCara(this.nombre, this.ayuda);
+  final String nombre, ayuda;
+}
+
+/// El número que se pone en cada página impresa. Cuenta desde la primera que se imprime.
+enum Numerar {
+  no('Sin numerar', ''),
+  abajo('Abajo, en el centro', ''),
+  derecha('Abajo, a la derecha', ''),
+  fuera('Abajo, por fuera', 'Como en un libro: a un lado y al otro'),
+  arriba('Arriba, a la derecha', '');
+
+  const Numerar(this.nombre, this.ayuda);
   final String nombre, ayuda;
 }
 
@@ -87,6 +100,7 @@ class Impresion {
     this.color = true,
     this.notas = true,
     this.aPdf = false,
+    this.numerar = Numerar.no,
   });
   final TipoPapel papel, papelPdf;
   final Tamano tamano;
@@ -95,12 +109,13 @@ class Impresion {
   final PorCara porCara;
   final Caras caras;
   final bool color, notas, aPdf;
+  final Numerar numerar;
 
   static const menor = 25, mayor = 400;
 
   TipoPapel get elPapel => aPdf ? papelPdf : papel;
 
-  Impresion con({TipoPapel? papel, Tamano? tamano, int? ciento, Sentido? sentido, PorCara? porCara, Caras? caras, bool? color, bool? notas, bool? aPdf}) {
+  Impresion con({TipoPapel? papel, Tamano? tamano, int? ciento, Sentido? sentido, PorCara? porCara, Caras? caras, bool? color, bool? notas, bool? aPdf, Numerar? numerar}) {
     final pdf = aPdf ?? this.aPdf;
     return Impresion(
       papel: pdf ? this.papel : papel ?? this.papel,
@@ -113,6 +128,7 @@ class Impresion {
       color: color ?? this.color,
       notas: notas ?? this.notas,
       aPdf: pdf,
+      numerar: numerar ?? this.numerar,
     );
   }
 
@@ -131,6 +147,7 @@ class Impresion {
       color: j['color'] != false,
       notas: j['notas'] != false,
       aPdf: j['aPdf'] == true,
+      numerar: de(Numerar.values, 'numerar', Numerar.no),
     );
   }
 
@@ -145,26 +162,39 @@ class Impresion {
         'color': color,
         'notas': notas,
         'aPdf': aPdf,
+        'numerar': numerar.name,
       };
 }
 
 /// Una página puesta en la hoja: su esquina de arriba a la izquierda va a [sitio], a [escala] y, si [girada], un cuarto de
 /// vuelta a la derecha.
 class Puesta {
-  const Puesta(this.pagina, this.sitio, this.escala, {this.girada = false});
+  const Puesta(this.pagina, this.sitio, this.escala, {this.girada = false, double? alto}) : escalaAlto = alto ?? escala;
   final int pagina;
 
   /// Donde queda, ya girada.
   final Rect sitio;
   final double escala;
+
+  /// La de arriba abajo de la página. Distinta solo al rellenar la hoja.
+  final double escalaAlto;
   final bool girada;
 }
 
 /// Una cara de una hoja. Sin puestas, en blanco.
 class Cara {
-  const Cara(this.hoja, this.puestas);
+  const Cara(this.hoja, this.puestas, [this.numeros = const []]);
   final Size hoja;
   final List<Puesta> puestas;
+
+  /// Cada número, con el punto de la hoja en el que se apoya su esquina de abajo a la izquierda.
+  final List<(String, Offset)> numeros;
+
+  /// En puntos.
+  static const letra = 10.0;
+
+  /// Lo que ocupa a lo ancho: todas las cifras de Arial miden lo mismo.
+  static double largo(String s) => s.length * letra * 0.556;
 }
 
 /// Lo que una láser no llega a imprimir en el borde del papel.
@@ -174,6 +204,52 @@ const bordeImpresora = 4.5 * puntosPorMm;
 /// [papel]: el que ha dicho la impresora, si no es el elegido; ya viene de pie o tumbado.
 List<Cara> repartir(List<Size> tamanos, List<int> paginas, Impresion o, {bool foto = false, Size? papel}) {
   if (paginas.isEmpty) return const [];
+  final l = _repartir(tamanos, paginas, o, foto, papel);
+  return o.numerar == Numerar.no ? l : _numeradas(l, o);
+}
+
+List<Cara> _numeradas(List<Cara> l, Impresion o) {
+  const b = bordeImpresora + 12;
+  Offset donde(Cara c, int i, int n) {
+    final z = c.hoja, s = c.puestas[i].sitio.center, lado = o.porCara != PorCara.una && z.width >= z.height;
+    // Su hoja, o la mitad en la que está.
+    final r = o.porCara == PorCara.una
+        ? Offset.zero & z
+        : lado
+            ? Rect.fromLTWH(s.dx < z.width / 2 ? 0 : z.width / 2, 0, z.width / 2, z.height)
+            : Rect.fromLTWH(0, s.dy < z.height / 2 ? 0 : z.height / 2, z.width, z.height / 2);
+    final w = Cara.largo('$n'), izquierda = r.left + b, derecha = r.right - b - w;
+    final abajo = r.bottom - b;
+    return switch (o.numerar) {
+      Numerar.derecha => Offset(derecha, abajo),
+      Numerar.arriba => Offset(derecha, r.top + b + Cara.letra * 0.72),
+      Numerar.fuera => Offset((lado ? r.left == 0 : n.isEven) ? izquierda : derecha, abajo),
+      _ => Offset(r.center.dx - w / 2, abajo),
+    };
+  }
+
+  // En el cuadernillo no van seguidas: manda el orden en el que se leen.
+  final total = l.fold(0, (s, c) => s + c.puestas.length);
+  int n(int cara, int i, int seguidas) {
+    if (o.porCara != PorCara.cuadernillo) return seguidas + i + 1;
+    final c = l[cara], h = cara ~/ 2, t = l.length * 2, z = c.hoja;
+    final s = c.puestas[i].sitio.center, primera = z.width >= z.height ? s.dx < z.width / 2 : s.dy < z.height / 2;
+    final x = cara.isEven ? (primera ? t - 1 - 2 * h : 2 * h) : (primera ? 2 * h + 1 : t - 2 - 2 * h);
+    return math.min(x, total - 1) + 1;
+  }
+
+  var van = 0;
+  return [
+    for (final (k, c) in l.indexed)
+      () {
+        final x = Cara(c.hoja, c.puestas, [for (var i = 0; i < c.puestas.length; i++) ('${n(k, i, van)}', donde(c, i, n(k, i, van)))]);
+        van += c.puestas.length;
+        return x;
+      }(),
+  ];
+}
+
+List<Cara> _repartir(List<Size> tamanos, List<int> paginas, Impresion o, bool foto, Size? papel) {
   bool tumbada(Size s) => s.width > s.height * 1.02;
   final doble = o.porCara != PorCara.una;
   final borde = o.aPdf ? 0.0 : bordeImpresora;
@@ -207,16 +283,23 @@ List<Cara> repartir(List<Size> tamanos, List<int> paginas, Impresion o, {bool fo
     hoja = horizontal ? Size(b, a) : Size(a, b);
   }
 
-  Puesta poner(int p, Rect en) {
+  Puesta poner(int p, Rect dentro, [Rect? entera]) {
+    final en = o.tamano == Tamano.rellenar ? entera ?? Offset.zero & hoja : dentro;
     final s = tamanos[p];
     // Solo si no se ha pedido un sentido: entonces manda lo pedido.
     final girar = !doble && o.sentido == Sentido.auto && s.width != s.height && tumbada(s) != tumbada(en.size);
     final (w, h) = girar ? (s.height, s.width) : (s.width, s.height);
     final cabe = math.min(en.width / w, en.height / h);
+    if (o.tamano == Tamano.rellenar) {
+      // Lo que falte por un lado se estira, sin recortar música; pero nunca tanto que se note mucho.
+      const mas = 1.2;
+      final a = math.min(en.width / w, cabe * mas), b = math.min(en.height / h, cabe * mas);
+      return Puesta(p, Rect.fromCenter(center: en.center, width: w * a, height: h * b), girar ? b : a, alto: girar ? a : b, girada: girar);
+    }
     final k = doble || foto && o.tamano != Tamano.medida
         ? cabe
         : switch (o.tamano) {
-            Tamano.ajustar => cabe,
+            Tamano.ajustar || Tamano.rellenar => cabe,
             Tamano.real => 1.0,
             Tamano.reducir => math.min(1.0, cabe),
             // El 100 % de una foto es lo que cabe.
@@ -238,7 +321,10 @@ List<Cara> repartir(List<Size> tamanos, List<int> paginas, Impresion o, {bool fo
           Rect.fromLTRB(borde, borde, hoja.width - borde, hoja.height / 2 - 4),
           Rect.fromLTRB(borde, hoja.height / 2 + 4, hoja.width - borde, hoja.height - borde)
         );
-  Cara cara(int? a, int? b) => Cara(hoja, [if (a != null) poner(a, una), if (b != null) poner(b, otra)]);
+  Cara cara(int? a, int? b) => Cara(hoja, [
+        if (a != null) poner(a, una, _mitad(hoja, true)),
+        if (b != null) poner(b, otra, _mitad(hoja, false)),
+      ]);
   if (o.porCara == PorCara.dos) {
     return [for (var i = 0; i < paginas.length; i += 2) cara(paginas[i], i + 1 < paginas.length ? paginas[i + 1] : null)];
   }
@@ -249,6 +335,10 @@ List<Cara> repartir(List<Size> tamanos, List<int> paginas, Impresion o, {bool fo
     for (var h = 0; h < n ~/ 4; h++) ...[cara(la(n - 1 - 2 * h), la(2 * h)), cara(la(2 * h + 1), la(n - 2 - 2 * h))],
   ];
 }
+
+Rect _mitad(Size z, bool primera) => z.width >= z.height
+    ? Rect.fromLTWH(primera ? 0 : z.width / 2, 0, z.width / 2, z.height)
+    : Rect.fromLTWH(0, primera ? 0 : z.height / 2, z.width, z.height / 2);
 
 /// Las dos tandas para imprimir por las dos caras a mano: los frentes y los dorsos. [alReves]: la segunda empieza por la última
 /// hoja, para las impresoras que las dejan en ese orden.

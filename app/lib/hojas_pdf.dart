@@ -7,11 +7,13 @@ part of 'notas_pdf.dart';
 /// Pone las páginas de [origen] en las hojas de [caras], con las anotaciones ya pegadas al papel. [origen] no se toca.
 Future<void> componerHojas(String origen, String salida, List<Cara> caras, {bool color = true}) async {
   final lib = Pdfrx.pdfiumModulePath;
-  await _enCola(() => Isolate.run(() => _Pdfium(lib).componer(origen, salida, caras, color)));
+  const f = 'arial-R';
+  final letra = {if (caras.any((c) => c.numeros.isNotEmpty)) f: Uint8List.sublistView(await rootBundle.load('assets/fuentes/$f.ttf'))};
+  await _enCola(() => Isolate.run(() => _Pdfium(lib).componer(origen, salida, caras, color, letra)));
 }
 
 extension on _Pdfium {
-  void componer(String origen, String salida, List<Cara> caras, bool color) {
+  void componer(String origen, String salida, List<Cara> caras, bool color, Map<String, Uint8List> letra) {
     final nuevo = _l.lookupFunction<_P Function(), _P Function()>('FPDF_CreateNewDocument');
     final hoja = _l.lookupFunction<_P Function(_P, Int, Double, Double), _P Function(_P, int, double, double)>('FPDFPage_New');
     final pegar = _l.lookupFunction<Int Function(_P, Int), int Function(_P, int)>('FPDFPage_Flatten');
@@ -24,7 +26,7 @@ extension on _Pdfium {
     final hechas = _conDocumento(origen, (doc) {
       final d = nuevo();
       if (d == nullptr) throw StateError('No se puede crear el PDF.');
-      final sacadas = <int, (_P, double)>{};
+      final sacadas = <int, (_P, double)>{}, letras = _cargar(d, letra);
       try {
         // El dibujo de cada página, una sola vez aunque se repita.
         for (final p in {for (final c in caras) for (final x in c.puestas) x.pagina}) {
@@ -48,10 +50,10 @@ extension on _Pdfium {
               if (n == nullptr) throw StateError('No se puede poner la página ${x.pagina + 1}.');
               // De los puntos del PDF a los de la página vista (d), y de ahí a la hoja, que cuenta desde abajo.
               Offset aHoja(Offset q) {
-                final dx = q.dx, dy = alto - q.dy;
+                final dx = q.dx * x.escala, dy = (alto - q.dy) * x.escalaAlto;
                 final s = x.girada
-                    ? Offset(x.sitio.right - dy * x.escala, x.sitio.top + dx * x.escala)
-                    : Offset(x.sitio.left + dx * x.escala, x.sitio.top + dy * x.escala);
+                    ? Offset(x.sitio.right - dy, x.sitio.top + dx)
+                    : Offset(x.sitio.left + dx, x.sitio.top + dy);
                 return Offset(s.dx, c.hoja.height - s.dy);
               }
 
@@ -67,6 +69,12 @@ extension on _Pdfium {
               using((a) => _mezcla(r, 'Saturation'.toNativeUtf8(allocator: a)));
               _enPagina(h, r);
             }
+            for (final (s, p) in c.numeros) {
+              final o = _objetoTexto(d, letras.values.single, Cara.letra);
+              using((a) => _Pdfium._bien(_ponerTexto(o, s.toNativeUtf16(allocator: a)), 'número'));
+              _colocar(o, 1, 0, 0, 1, p.dx, c.hoja.height - p.dy);
+              _enPagina(h, o);
+            }
             _Pdfium._bien(_generar(h), 'hoja');
           } finally {
             _cerrarPagina(h);
@@ -75,6 +83,7 @@ extension on _Pdfium {
         _grabar(d, salida);
         return _paginas(d);
       } finally {
+        letras.values.forEach(_soltarLetra);
         for (final (f, _) in sacadas.values) {
           soltar(f);
         }

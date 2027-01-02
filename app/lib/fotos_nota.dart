@@ -126,21 +126,31 @@ class _PantallaFotosState extends State<PantallaFotos> {
           controller: _hojas,
           physics: _ampliada ? const NeverScrollableScrollPhysics() : null,
           onPageChanged: (i) => setState(() => _i = i),
-          children: [for (final f in _a.fotos) _Ampliable(key: ValueKey(f), alAmpliar: (si) => si == _ampliada ? null : setState(() => _ampliada = si), child: FotoNota(_n.rutaFoto(f), entera: true))],
+          children: [for (final f in _a.fotos) Ampliable(key: ValueKey(f), alAmpliar: (si) => si == _ampliada ? null : setState(() => _ampliada = si), child: FotoNota(_n.rutaFoto(f), entera: true))],
         ),
       );
 }
 
-class _Ampliable extends StatefulWidget {
-  const _Ampliable({super.key, required this.child, required this.alAmpliar});
+/// Se amplía con dos dedos, con la rueda o con dos toques.
+class Ampliable extends StatefulWidget {
+  const Ampliable({super.key, required this.child, required this.alAmpliar});
   final Widget child;
   final ValueChanged<bool> alAmpliar;
   @override
-  State<_Ampliable> createState() => _AmpliableState();
+  State<Ampliable> createState() => _AmpliableState();
 }
 
-class _AmpliableState extends State<_Ampliable> {
+class _AmpliableState extends State<Ampliable> {
   final _t = TransformationController();
+  Offset _toque = Offset.zero;
+  bool get _grande => _t.value.getMaxScaleOnAxis() > 1.02;
+
+  void _dosToques() {
+    const k = 2.5;
+    _t.value = _grande ? Matrix4.identity() : (Matrix4.diagonal3Values(k, k, 1)..setTranslationRaw(_toque.dx * (1 - k), _toque.dy * (1 - k), 0));
+    widget.alAmpliar(_grande);
+  }
+
   @override
   void dispose() {
     _t.dispose();
@@ -148,6 +158,10 @@ class _AmpliableState extends State<_Ampliable> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      InteractiveViewer(transformationController: _t, maxScale: 8, onInteractionEnd: (_) => widget.alAmpliar(_t.value.getMaxScaleOnAxis() > 1.02), child: SizedBox.expand(child: widget.child));
+  Widget build(BuildContext context) => GestureDetector(
+        onDoubleTapDown: (d) => _toque = d.localPosition,
+        onDoubleTap: _dosToques,
+        child: InteractiveViewer(
+            transformationController: _t, maxScale: 8, onInteractionEnd: (_) => widget.alAmpliar(_grande), child: SizedBox.expand(child: widget.child)),
+      );
 }
