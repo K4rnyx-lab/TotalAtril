@@ -304,7 +304,7 @@ El repositorio es público: no subir partituras, datos personales ni enlaces pri
   `componerHojas`. De la galería, con `Archivos.elegirFotos`.
   **imprimir, guardar en PDF y compartir en DIN A4** (`nota_pdf.dart`, con la pantalla de imprimir de siempre). Falta sincronizarlas (con «Nube y compartir»).
 - **Notas en todos los aparatos** (hecho el 02/01/2027, sin probar con Google de verdad): `nube.dart` (entrar con un código que se escribe en otro aparato, para
-  que valga en la P605 y la P600, y el espacio reservado de su Drive, `drive.appdata`), `sincro.dart` (qué sube y qué baja) y `sincro_ui.dart` (botón de la
+  que valga en la P605 y la P600, y la carpeta «Notas de TotalAtril» de su Drive, con `drive.file`; `drive.appdata` no lo admite Google con código), `sincro.dart` (qué sube y qué baja) y `sincro_ui.dart` (botón de la
   nube en Notas y aviso en la nota abierta). Cada cambio es un archivo nuevo que dice a cuál sustituye: dos cambios sin verse dejan las dos versiones. No
   se fía de los relojes. Solo se elimina lo que está en `Apuntes.borradas`. Todo cambio de una nota pasa por `Apuntes.cambiar` (sube `Apunte.vuelta`).
   De la partitura solo va el nombre (`partituraLejos`). `raices_google.dart`: certificados que Android 5 no trae.

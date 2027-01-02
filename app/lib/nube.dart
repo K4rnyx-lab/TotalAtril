@@ -47,7 +47,7 @@ class FalloNube implements Exception {
 /// El código que se escribe en otro aparato para dar permiso a este.
 typedef Codigo = ({String codigo, String pagina, String secreto, int cada, DateTime hasta});
 
-/// Un archivo en el espacio de la aplicación. No se cambian nunca: lo nuevo es otro archivo que dice a cuáles [sustituye].
+/// Un archivo de la aplicación en el Drive del usuario. No se cambian nunca: lo nuevo es otro archivo que dice a cuáles [sustituye].
 typedef EnNube = ({String id, String nombre, String md5, DateTime creado, List<String> sustituye});
 
 typedef Direcciones = ({String codigo, String permiso, String api, String subir});
@@ -58,7 +58,8 @@ const Direcciones direccionesGoogle = (
   subir: 'https://www.googleapis.com/upload/drive/v3',
 );
 
-/// El espacio que el Drive del usuario reserva a esta aplicación. Con este permiso no se ve nada más de su Drive.
+/// Los archivos que esta aplicación guarda en el Drive del usuario, en una carpeta a la vista. Con este permiso no se ve nada más de su
+/// Drive. El espacio escondido (`drive.appdata`) no vale: Google no lo admite al entrar con un código.
 class Nube {
   Nube(this.quien, {this.permiso, this.en = direccionesGoogle});
   final Identificacion quien;
@@ -69,7 +70,7 @@ class Nube {
   String? _rato;
   DateTime _caduca = DateTime(0);
 
-  static const _alcance = 'https://www.googleapis.com/auth/drive.appdata';
+  static const _alcance = 'https://www.googleapis.com/auth/drive.file';
   static const _espera = Duration(seconds: 30);
 
   late final _http = HttpClient(context: SecurityContext(withTrustedRoots: true)..setTrustedCertificatesBytes(utf8.encode(raicesGoogle)))
@@ -225,6 +226,31 @@ class Nube {
     return switch (j) { {'user': {'emailAddress': final String c}} => c, _ => null };
   }
 
+  static const _esCarpeta = 'application/vnd.google-apps.folder', nombreCarpeta = 'Notas de TotalAtril';
+
+  /// Dónde se guardan. Para leerlos no hace falta: pueden estar en cualquier sitio.
+  String? _carpeta;
+
+  Future<String> _donde() async {
+    if (_carpeta case final c?) return c;
+    final j = _json((await _drive('GET',
+            '${en.api}/files?spaces=drive&orderBy=createdTime&fields=${Uri.encodeQueryComponent('files(id)')}&q=${Uri.encodeQueryComponent("mimeType = '$_esCarpeta' and trashed = false and properties has { key='totalatril' and value='notas' }")}'))
+        .$1);
+    // Si dos aparatos la crean a la vez, desde entonces todos usan la más antigua.
+    if (j case {'files': [{'id': final String c}, ...]}) return _carpeta = c;
+    final n = _json((await _drive('POST', '${en.api}/files?fields=id',
+            cabeceras: {'content-type': 'application/json; charset=UTF-8'},
+            cuerpo: utf8.encode(jsonEncode({
+              'name': nombreCarpeta,
+              'mimeType': _esCarpeta,
+              'description': 'La usa TotalAtril para llevar tus notas de un aparato a otro. No hace falta abrirla ni tocarla.',
+              'properties': {'totalatril': 'notas'},
+            }))))
+        .$1);
+    if (n['id'] case final String c) return _carpeta = c;
+    throw const FalloNube('Google ha contestado algo que no se entiende. Se volverá a intentar.', pasajero: true);
+  }
+
   static const _campos = 'id,name,md5Checksum,createdTime,properties';
 
   static EnNube _archivo(Map<dynamic, dynamic> j) {
@@ -240,12 +266,14 @@ class Nube {
 
   Future<List<EnNube>> lista() async {
     final l = <EnNube>[];
+    // Puede haberse eliminado en Drive: se vuelve a mirar en cada vuelta.
+    _carpeta = null;
     String? sigue;
     do {
       final j = _json((await _drive('GET',
-              '${en.api}/files?spaces=appDataFolder&pageSize=1000&fields=${Uri.encodeQueryComponent('nextPageToken,files($_campos)')}${sigue == null ? '' : '&pageToken=${Uri.encodeQueryComponent(sigue)}'}'))
+              '${en.api}/files?spaces=drive&pageSize=1000&q=${Uri.encodeQueryComponent("mimeType != '$_esCarpeta' and trashed = false")}&fields=${Uri.encodeQueryComponent('nextPageToken,files($_campos)')}${sigue == null ? '' : '&pageToken=${Uri.encodeQueryComponent(sigue)}'}'))
           .$1);
-      // Sin esto, una respuesta rara parecería un espacio vacío.
+      // Sin esto, una respuesta rara parecería que no hay nada.
       if (j['files'] is! List) throw const FalloNube('Google ha contestado algo que no se entiende. Se volverá a intentar.', pasajero: true);
       l.addAll([for (final f in j['files'] as List) _archivo(f as Map)]);
       sigue = j['nextPageToken'] as String?;
@@ -258,7 +286,7 @@ class Nube {
   Future<EnNube> subir(String nombre, List<int> b, {String tipo = 'application/octet-stream', Iterable<String> sustituye = const []}) async {
     final datos = utf8.encode(jsonEncode({
       'name': nombre,
-      'parents': ['appDataFolder'],
+      'parents': [await _donde()],
       // Google no admite más de 30.
       if (sustituye.isNotEmpty) 'properties': {for (final (i, x) in sustituye.take(28).indexed) 's$i': x},
     }));

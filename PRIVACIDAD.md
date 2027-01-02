@@ -6,11 +6,12 @@ TotalAtril es una aplicación gratuita, sin anuncios ni estadísticas. Quienes l
 Android, el sistema puede incluir en ella los datos de la aplicación.
 
 **Notas en varios aparatos (opcional).** Solo si entras con tu cuenta de Google, TotalAtril guarda tus notas, sus fotos y el nombre de la
-partitura a la que están unidas en el espacio que tu Google Drive reserva a la aplicación. No puede ver el resto de tu Drive. Tu correo se usa
+partitura a la que están unidas en tu Google Drive, en la carpeta «Notas de TotalAtril». Solo puede ver los archivos que crea ella, no el resto de
+tu Drive. Tu correo se usa
 solo para enseñarte en la aplicación con qué cuenta has entrado. Esos datos no se venden, ni se comparten, ni se usan para nada más.
 
 **Dejar de usarlo.** Puedes dejar de sincronizar desde Notas. Para retirar el permiso, entra en <https://myaccount.google.com/connections>; para
-borrar lo guardado, en Google Drive, Configuración, Gestionar aplicaciones.
+borrar lo guardado, elimina en Google Drive esa carpeta.
 
 **Otras conexiones.** Solo cuando tú lo pides: con impresoras, escáneres, teles y ordenadores de tu red, para descargar sonidos o para abrir una
 dirección de internet.

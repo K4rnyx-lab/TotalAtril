@@ -54,13 +54,16 @@ class _Google {
   }
 
   String _guardar(Map<String, dynamic> j, List<int> b) {
-    expect(j['parents'], ['appDataFolder']);
+    expect(carpetas, contains((j['parents'] as List).single));
     (j['properties'] as Map?)?.forEach((k, v) => expect(utf8.encode('$k$v').length, lessThanOrEqualTo(124)));
     final id = 'f${++_n}';
     archivos[id] = ({...j, 'id': id, 'md5Checksum': '${md5.convert(b)}', 'createdTime': DateTime.now().toUtc().toIso8601String()}, b);
     subidas++;
     return jsonEncode(archivos[id]!.$1);
   }
+
+  /// Las carpetas creadas, de la más antigua a la más nueva.
+  final carpetas = <String>[];
 
   final _largas = <String, Map<String, dynamic>>{};
 
@@ -77,7 +80,7 @@ class _Google {
       di(503, {});
     } else if (p == '/codigo') {
       final f = Uri.splitQueryString(utf8.decode(b));
-      f['client_id'] == 'yo' && f['scope']!.endsWith('drive.appdata')
+      f['client_id'] == 'yo' && f['scope']!.endsWith('drive.file')
           ? di(200, {'device_code': 'secreto', 'user_code': 'ABCD-EFGH', 'verification_url': 'https://www.google.com/device', 'expires_in': 1800, 'interval': 0})
           : di(401, {'error': 'invalid_client'});
     } else if (p == '/permiso') {
@@ -94,7 +97,7 @@ class _Google {
         di(428, {'error': 'authorization_pending'});
       } else {
         vivos.add('a');
-        di(200, {'access_token': 'a', 'refresh_token': 'dura', 'expires_in': 3600, 'scope': sinCasilla ? 'openid' : 'https://www.googleapis.com/auth/drive.appdata'});
+        di(200, {'access_token': 'a', 'refresh_token': 'dura', 'expires_in': 3600, 'scope': sinCasilla ? 'openid' : 'https://www.googleapis.com/auth/drive.file'});
       }
     } else if (!vivos.contains(r.headers.value('authorization')?.replaceFirst('Bearer ', ''))) {
       di(401, {});
@@ -102,8 +105,17 @@ class _Google {
       di(200, {
         'user': {'emailAddress': 'prueba@example.com'}
       });
+    } else if (p == '/drive/files' && r.method == 'POST') {
+      final j = jsonDecode(utf8.decode(b)) as Map;
+      expect((j['mimeType'], (j['properties'] as Map)['totalatril']), ('application/vnd.google-apps.folder', 'notas'));
+      carpetas.add('c${++_n}');
+      di(200, {'id': carpetas.last});
+    } else if (p == '/drive/files' && q['q']!.startsWith('mimeType = ')) {
+      di(200, {
+        'files': [for (final c in carpetas) {'id': c}]
+      });
     } else if (p == '/drive/files') {
-      expect(q['spaces'], 'appDataFolder');
+      expect((q['spaces'], q['q']!.contains('trashed = false')), ('drive', true));
       // De dos en dos, para que haya que pedir más páginas.
       final l = [for (final e in archivos.entries) if (!tardios.contains(e.key)) e.value.$1], i = int.parse(q['pageToken'] ?? '0');
       di(200, {'files': l.skip(i).take(2).toList(), if (i + 2 < l.length) 'nextPageToken': '${i + 2}'});

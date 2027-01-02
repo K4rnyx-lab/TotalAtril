@@ -135,7 +135,7 @@ class _VentanaNubeState extends State<VentanaNube> {
                 [
                   if (_s.conectada) p(_s.fallo!.texto, estilo: TextStyle(color: t.colorScheme.error)),
                   p('Lo que escribas aquí aparecerá en tus otros aparatos, y al revés. Sin internet se sigue escribiendo, y se pone al día después.'),
-                  p('Las notas y sus fotos se guardan en tu Google Drive, en un sitio reservado a TotalAtril. La aplicación no ve nada más de tu Drive.'),
+                  p('Las notas y sus fotos se guardan en tu Google Drive, en la carpeta «Notas de TotalAtril»: no la toques. La aplicación no ve nada más de tu Drive.'),
                 ],
                 [
                   cerrar,
